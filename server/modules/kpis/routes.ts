@@ -1,0 +1,50 @@
+import type { FastifyInstance } from 'fastify';
+import { hazardModeSchema, kpiQuerySchema, kpiModuleSchema } from '@shared';
+import { getKpiInsight } from './kpiInsight.js';
+import { resolveScenarioId, loadModuleKpis } from '../../lib/scenarioRepo.js';
+import { authenticate } from '../../plugins/auth.js';
+
+const moduleToDb = {
+  situational_awareness: 'SITUATIONAL_AWARENESS', resources: 'RESOURCES', ndrf: 'NDRF',
+  operations: 'OPERATIONS', after_action: 'AFTER_ACTION',
+} as const;
+
+export async function kpiRoutes(app: FastifyInstance) {
+  // Card-row for one module, e.g. GET /kpis?scenarioHazard=flood&module=resources
+  app.get('/', { preHandler: authenticate }, async (req, reply) => {
+    const query = req.query as Record<string, string>;
+    const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
+    const mod = kpiModuleSchema.safeParse(query.module);
+    if (!hazard.success || !mod.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard and module query params are required.' });
+      return;
+    }
+    const scenarioId = await resolveScenarioId(hazard.data);
+    if (!scenarioId) {
+      reply.code(404).send({ error: 'not_found', message: 'Scenario not found.' });
+      return;
+    }
+    reply.send(await loadModuleKpis(scenarioId, moduleToDb[mod.data]));
+  });
+
+  app.get('/:id', { preHandler: authenticate }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const query = req.query as Record<string, string>;
+    const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard query param is required.' });
+      return;
+    }
+    const q = kpiQuerySchema.safeParse(query);
+    if (!q.success) {
+      reply.code(400).send({ error: 'validation_error', message: q.error.issues[0]?.message ?? 'Invalid query.' });
+      return;
+    }
+    const insight = await getKpiInsight(hazard.data, id, q.data.horizon, q.data.district, q.data.forecast, q.data.compare);
+    if (!insight) {
+      reply.code(404).send({ error: 'not_found', message: 'KPI not found for this scenario.' });
+      return;
+    }
+    reply.send(insight);
+  });
+}

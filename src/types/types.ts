@@ -1,0 +1,484 @@
+export type LatLng = [number, number];
+
+export type Tone = 'accent' | 'info' | 'success' | 'warning' | 'danger' | 'neutral';
+export type HazardMode = 'cyclone' | 'flood' | 'landslide' | 'seismic';
+export type Severity = 'low' | 'medium' | 'high' | 'critical';
+export type Rag = 'normal' | 'warning' | 'critical';
+
+export type Role = 'admin' | 'commander' | 'agency_officer' | 'analyst' | 'viewer';
+
+export interface District {
+  name: string;
+  center: LatLng;
+  populationAffected: number;
+  severity: Severity;
+}
+
+export interface Sensor {
+  id: string;
+  kind: 'rain' | 'river' | 'wind' | 'tide' | 'seismo' | 'tilt' | 'cctv' | 'drone';
+  name: string;
+  pos: LatLng;
+  status: 'live' | 'offline';
+  reading?: string;
+}
+
+export interface SettlementPoint {
+  id: string;
+  name: string;
+  pos: LatLng;
+  kind: 'village' | 'town' | 'hospital' | 'shelter' | 'school-shelter';
+  population?: number;
+  occupancy?: number;
+}
+
+export interface InfraLink {
+  id: string;
+  kind: 'road' | 'bridge';
+  name: string;
+  path: LatLng[];
+  status: 'open' | 'damaged' | 'blocked';
+}
+
+export interface InfraPoint {
+  id: string;
+  kind: 'port' | 'airstrip' | 'helipad' | 'jetty';
+  name: string;
+  pos: LatLng;
+  status: 'open' | 'damaged' | 'blocked';
+}
+
+export interface UtilityStatus {
+  district: string;
+  power: number;
+  telecom: number;
+  water: number;
+}
+
+export interface MovingAsset {
+  id: string;
+  kind: 'team' | 'vehicle' | 'boat' | 'helicopter';
+  name: string;
+  path: LatLng[];
+}
+
+export interface HazardFootprint {
+  kind: HazardMode;
+  track?: LatLng[];
+  cone?: LatLng[];
+  extent?: LatLng[][];
+  zones?: { center: LatLng; radiusKm: number; label: string }[];
+}
+
+export interface AlertItem {
+  id: string;
+  severity: 'info' | 'warning' | 'danger';
+  title: string;
+  meaning: string;
+  action: string;
+  time: string;
+  acknowledged?: boolean;
+}
+
+export interface TimelineEvent {
+  hour: number;
+  text: string;
+  pos?: LatLng;
+}
+
+export interface IncidentReport {
+  id: string;
+  time: string;
+  location: string;
+  text: string;
+}
+
+// ---- KPI contract (shared by every KPI, card and drawer alike) ----
+
+export type KpiModule = 'situational_awareness' | 'resources' | 'ndrf' | 'operations' | 'after_action';
+export type KpiPolarity = 'higher_better' | 'lower_better' | 'neutral' | 'target_band';
+/** Live is reserved for a real production feed — this PoC never sets it; every seeded KPI is 'simulated' or 'derived'. */
+export type ProvenanceType = 'live' | 'periodic' | 'manual' | 'simulated' | 'derived';
+export type VerificationStatusValue = 'verified' | 'unverified' | 'illustrative';
+export type KpiDisplayTypeValue = 'chart' | 'table';
+export type KpiStatusValue = 'on_track' | 'watch' | 'critical';
+export type TrendDirection = 'up' | 'down' | 'flat';
+export type AdvisoryConfidenceValue = 'low' | 'medium' | 'high';
+
+export interface KpiTileDef {
+  id: string;
+  module: KpiModule;
+  label: string;
+  description: string;
+  value: number;
+  unit?: string;
+  target?: number;
+  tone: Tone;
+  footText: string;
+  goodUp: boolean;
+  fmt: 'count' | 'pct' | 'full';
+  status: KpiStatusValue;
+  statusReason: string;
+  trendDirection: TrendDirection;
+  trendPct: number;
+  provenance: ProvenanceType;
+  displayType: KpiDisplayTypeValue;
+  insightKind?: string;
+}
+
+export interface Asset {
+  id: string;
+  name: string;
+  category: string;
+  status: 'Available' | 'Deployed' | 'En-route' | 'Under repair';
+  pos: LatLng;
+  owner: string;
+  custodian: string;
+  requestableBy: string;
+  qty?: number;
+}
+
+export interface StockItem {
+  id: string;
+  name: string;
+  pct: number;
+  hoursLeft: number;
+  tone: Tone;
+}
+
+export interface NdrfTeam {
+  id: string;
+  battalion: string;
+  pos: LatLng;
+  responseHrs: number;
+  strength: number;
+  specialisation: string;
+  equipment: string[];
+  task: string;
+  status: 'Assigned' | 'En-route' | 'On-site' | 'Completed';
+  rescues: number;
+}
+
+export interface AgencyRow {
+  name: string;
+  role: string;
+  tasks: string;
+  liaison: string;
+}
+
+export interface CommsChannel {
+  id: string;
+  name: string;
+  fallback: 'VHF' | 'Satellite' | 'HAM' | 'Mobile';
+  priority: 'Routine' | 'Priority' | 'Flash';
+}
+
+export interface CommsMessage {
+  id: string;
+  channelId: string;
+  time: string;
+  from: string;
+  text: string;
+  ack: boolean;
+}
+
+export interface SupplyRoute {
+  id: string;
+  name: string;
+  path: LatLng[];
+  status: 'open' | 'blocked';
+  alternatePath?: LatLng[];
+}
+
+export interface StagingArea {
+  id: string;
+  name: string;
+  kind: 'staging' | 'camp' | 'distribution' | 'helipad' | 'jetty';
+  pos: LatLng;
+}
+
+export interface Convoy {
+  id: string;
+  origin: string;
+  destination: string;
+  eta: string;
+  load: string;
+  pos: LatLng;
+}
+
+export interface CutoffVillage {
+  id: string;
+  name: string;
+  pos: LatLng;
+  people: number;
+  access: 'road' | 'boat' | 'air';
+  etaHrs: number;
+}
+
+export interface ReliefDistrictProgress {
+  district: string;
+  familiesIdentified: number;
+  familiesReached: number;
+  gapSeverity: Severity;
+}
+
+export interface TempoItem {
+  phase: 'Search & Rescue' | 'Relief' | 'Restoration' | 'Recovery';
+  startHr: number;
+  endHr: number;
+  tone: Tone;
+}
+
+export interface GapItem {
+  id: string;
+  title: string;
+  location: string;
+  pos: LatLng;
+  impact: string;
+  rootCause: string;
+  severity: Severity;
+}
+
+export interface TrainingItem {
+  gapId: string;
+  recommendation: string;
+  kind: string;
+}
+
+export interface ReadinessCell {
+  district: string;
+  agency: string;
+  rag: Rag;
+}
+
+export interface OutcomeKpi {
+  id: string;
+  label: string;
+  value: number;
+  unit?: string;
+  tone: Tone;
+  fmt: 'count' | 'pct' | 'full';
+}
+
+export interface ScenarioData {
+  hazard: HazardMode;
+  title: string;
+  region: string;
+  narrative: string;
+  lessonsLearned: string;
+  districts: District[];
+  center: LatLng;
+  zoom: number;
+  footprint: HazardFootprint;
+  sensors: Sensor[];
+  settlements: SettlementPoint[];
+  roads: InfraLink[];
+  infraPoints: InfraPoint[];
+  utilities: UtilityStatus[];
+  movingAssets: MovingAsset[];
+  alerts: AlertItem[];
+  timeline: TimelineEvent[];
+  incidents: IncidentReport[];
+  kpis: KpiTileDef[];
+
+  assets: Asset[];
+  stock: StockItem[];
+
+  ndrfTeams: NdrfTeam[];
+  agencies: AgencyRow[];
+
+  commsChannels: CommsChannel[];
+  commsMessages: CommsMessage[];
+  supplyRoutes: SupplyRoute[];
+  stagingAreas: StagingArea[];
+  convoys: Convoy[];
+  cutoffVillages: CutoffVillage[];
+  reliefProgress: ReliefDistrictProgress[];
+  tempo: TempoItem[];
+
+  outcomeKpis: OutcomeKpi[];
+  execCharts: {
+    responseTimeByDistrict: { label: string; value: number }[];
+    rescuesPerHour: { label: string; value: number }[];
+    evacuationProgress: { label: string; value: number }[];
+    suppliesDeliveredVsPlanned: { label: string; delivered: number; planned: number }[];
+    agencyWorkload: { label: string; value: number }[];
+  };
+  gaps: GapItem[];
+  training: TrainingItem[];
+  readiness: ReadinessCell[];
+  trainingCalendar: { month: string; activity: string }[];
+  differentlyNextTime: string[];
+}
+
+// ---- KPI drawer contract (src/components/kpi) ----
+
+export type Horizon = '12H' | '24H' | '7D' | '30D' | '90D' | '180D' | '1Y';
+
+export interface KpiSeriesPoint {
+  t: string; // horizon-relative label, e.g. "T-12h" / "T+3d"
+  actual?: number;
+  previous?: number;
+  forecast?: number;
+  bandLow?: number;
+  bandHigh?: number;
+}
+
+export interface KpiBreakdownRow {
+  label: string;
+  value: number;
+}
+
+export interface KpiAdvisory {
+  id: string;
+  text: string;
+  applied: boolean;
+}
+
+export interface KpiProvenanceBlock {
+  sourceEntity: string;
+  sourceDocument: string;
+  provenance: ProvenanceType;
+  verification: VerificationStatusValue;
+  derivedFrom?: string[];
+  reportingArea: string;
+  /** ISO timestamp; the client formats it in IST per the contract. */
+  lastUpdatedAt: string;
+}
+
+/** The full mandatory KPI contract (brief §1), as returned by GET /kpis/:id for the drawer. */
+export interface KpiInsight {
+  id: string;
+  module: KpiModule;
+  label: string;
+  description: string;
+  unit?: string;
+  value: number;
+  target?: number;
+  tone: Tone;
+  fmt: 'count' | 'pct' | 'full';
+  status: KpiStatusValue;
+  statusReason: string;
+  trendDirection: TrendDirection;
+  trendPct: number;
+  previousValue: number;
+  comparisonPeriodLabel: string;
+  provenanceBlock: KpiProvenanceBlock;
+  polarity: KpiPolarity;
+  thresholdWarning?: number;
+  thresholdCritical?: number;
+  contextualExplanation: string;
+  drillDownTarget?: string;
+  displayType: KpiDisplayTypeValue;
+  insightKind?: string;
+  // Chart-only (displayType === 'chart'):
+  series: KpiSeriesPoint[];
+  forecastValue: number;
+  forecastRangePct: number;
+  vsPreviousPct: number;
+  breakdown: KpiBreakdownRow[];
+  breakdownDimensionLabel: string;
+  districts: string[];
+  advisory: KpiAdvisory;
+  definition: string;
+}
+
+// ---- Operational insights (table KPIs) ----
+
+export interface OperationalInsightRow {
+  id: string;
+  kind: string;
+  title: string;
+  district?: string;
+  status: string;
+  severity?: Severity;
+  reportingAgency: string;
+  lastUpdatedAt: string;
+  pos?: LatLng;
+  fields: Record<string, string | number>;
+}
+
+export interface OperationalInsightTable {
+  kind: string;
+  columns: string[];
+  rows: OperationalInsightRow[];
+}
+
+// ---- Sources panel ----
+
+export interface SourceEntry {
+  id: string;
+  name: string;
+  provides: string;
+  provenance: ProvenanceType;
+  externalUrl?: string;
+  verified: boolean;
+}
+
+// ---- Structured AI advisory (brief §6) ----
+
+export interface AdvisoryAction {
+  text: string;
+  ownerAgency: string;
+  etaHours: number;
+}
+
+export interface AdvisoryDetail {
+  id: string;
+  module?: KpiModule;
+  kpiId?: string;
+  label: string; // always "Rule-based advisory (simulated)" in this build
+  whatIsHappening: string;
+  whyItMatters: string;
+  actions: AdvisoryAction[];
+  expectedEffect: string;
+  confidence: AdvisoryConfidenceValue;
+  severity: Severity;
+  applied: boolean;
+  appliedResultType?: string;
+  appliedResultId?: string;
+}
+
+// ---- Auth ----
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  agencyId: string | null;
+  agencyName: string | null;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+}
+
+// ---- Advisories (server-computed) ----
+
+export interface AdvisorySummary {
+  gapCount: number;
+  criticalDistrictCount: number;
+  topGaps: { id: string; title: string; location: string; severity: Severity }[];
+}
+
+// ---- Exports ----
+
+export type ExportFormat = 'PDF' | 'EXCEL' | 'CSV' | 'PNG';
+
+export interface DocSectionSpec {
+  type: 'kpis' | 'chart' | 'table' | 'ai' | 'text' | 'kv';
+  title: string;
+  sheetOnly?: boolean;
+  include?: boolean;
+  data?: unknown;
+}
+
+export interface DocSpec {
+  title: string;
+  subtitle?: string;
+  filters?: string;
+  sections: DocSectionSpec[];
+}

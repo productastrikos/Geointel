@@ -1,0 +1,26 @@
+import type { FastifyInstance } from 'fastify';
+import { hazardModeSchema } from '@shared';
+import { prisma } from '../../db.js';
+import { authenticate } from '../../plugins/auth.js';
+import { resolveScenarioId } from '../../lib/scenarioRepo.js';
+
+export async function sourceRoutes(app: FastifyInstance) {
+  // The Sources panel — global sources plus this scenario's hazard-specific primary sources.
+  app.get('/', { preHandler: authenticate }, async (req, reply) => {
+    const query = req.query as Record<string, string>;
+    const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard query param is required.' });
+      return;
+    }
+    const scenarioId = await resolveScenarioId(hazard.data);
+    const rows = await prisma.source.findMany({
+      where: { OR: [{ scenarioId: null }, { scenarioId: scenarioId ?? undefined }] },
+      orderBy: { sortOrder: 'asc' },
+    });
+    reply.send(rows.map((s) => ({
+      id: s.id, name: s.name, provides: s.provides, provenance: s.provenance.toLowerCase(),
+      externalUrl: s.externalUrl ?? undefined, verified: s.verified,
+    })));
+  });
+}

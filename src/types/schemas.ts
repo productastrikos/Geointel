@@ -1,0 +1,106 @@
+import { z } from 'zod';
+
+export const hazardModeSchema = z.enum(['cyclone', 'flood', 'landslide', 'seismic']);
+export const roleSchema = z.enum(['admin', 'commander', 'agency_officer', 'analyst', 'viewer']);
+export const horizonSchema = z.enum(['12H', '24H', '7D', '30D', '90D', '180D', '1Y']);
+export const exportFormatSchema = z.enum(['PDF', 'EXCEL', 'CSV', 'PNG']);
+export const teamStatusSchema = z.enum(['Assigned', 'En-route', 'On-site', 'Completed']);
+export const assetStatusSchema = z.enum(['Available', 'Deployed', 'En-route', 'Under repair']);
+export const assetRequestStatusSchema = z.enum(['Pending', 'Approved', 'Rejected']);
+export const kpiModuleSchema = z.enum(['situational_awareness', 'resources', 'ndrf', 'operations', 'after_action']);
+
+export const loginSchema = z.object({
+  email: z.string().min(1),
+  password: z.string().min(1),
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export const refreshSchema = z.object({
+  refreshToken: z.string().min(10),
+});
+export type RefreshInput = z.infer<typeof refreshSchema>;
+
+export const kpiQuerySchema = z.object({
+  horizon: horizonSchema.optional().default('24H'),
+  district: z.string().optional(),
+  forecast: z.coerce.boolean().optional().default(true),
+  compare: z.coerce.boolean().optional().default(true),
+});
+export type KpiQueryInput = z.infer<typeof kpiQuerySchema>;
+
+export const assetRequestCreateSchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  category: z.string().min(1),
+  notes: z.string().max(500).optional(),
+});
+export type AssetRequestCreateInput = z.infer<typeof assetRequestCreateSchema>;
+
+export const assetRequestDecisionSchema = z.object({
+  decision: z.enum(['Approved', 'Rejected']),
+  assetId: z.string().uuid().optional(),
+});
+export type AssetRequestDecisionInput = z.infer<typeof assetRequestDecisionSchema>;
+
+export const teamStatusUpdateSchema = z.object({
+  status: teamStatusSchema,
+});
+export type TeamStatusUpdateInput = z.infer<typeof teamStatusUpdateSchema>;
+
+export const messageCreateSchema = z.object({
+  channelId: z.string().uuid(),
+  text: z.string().min(1).max(2000),
+});
+export type MessageCreateInput = z.infer<typeof messageCreateSchema>;
+
+export const messageAckSchema = z.object({
+  ack: z.boolean(),
+});
+export type MessageAckInput = z.infer<typeof messageAckSchema>;
+
+export const planBuilderRequestSchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  need: z.string().min(1),
+  targetLat: z.number().min(-90).max(90),
+  targetLng: z.number().min(-180).max(180),
+});
+export type PlanBuilderRequestInput = z.infer<typeof planBuilderRequestSchema>;
+
+export const advisoryApplySchema = z.object({
+  advisoryId: z.string().min(1),
+  scenarioHazard: hazardModeSchema,
+});
+export type AdvisoryApplyInput = z.infer<typeof advisoryApplySchema>;
+
+export const operationalInsightQuerySchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  kind: z.string().min(1),
+  search: z.string().optional(),
+  district: z.string().optional(),
+  status: z.string().optional(),
+  sortBy: z.string().optional(),
+  sortDir: z.enum(['asc', 'desc']).optional().default('asc'),
+});
+export type OperationalInsightQueryInput = z.infer<typeof operationalInsightQuerySchema>;
+
+export const exportCreateSchema = z.object({
+  scenarioHazard: hazardModeSchema.optional(),
+  format: exportFormatSchema,
+  title: z.string().min(1).max(200),
+  subtitle: z.string().max(300).optional(),
+  sections: z.array(z.object({
+    type: z.enum(['kpis', 'chart', 'table', 'ai', 'text', 'kv']),
+    title: z.string(),
+    include: z.boolean().optional(),
+    data: z.unknown().optional(),
+  })),
+});
+export type ExportCreateInput = z.infer<typeof exportCreateSchema>;
+
+export const userCreateSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  name: z.string().min(1),
+  role: roleSchema,
+  agencyId: z.string().uuid().nullable().optional(),
+});
+export type UserCreateInput = z.infer<typeof userCreateSchema>;

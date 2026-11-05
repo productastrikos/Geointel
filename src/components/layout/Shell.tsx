@@ -1,0 +1,49 @@
+import { useState } from 'react';
+import { Outlet } from 'react-router-dom';
+import { Header } from './Header';
+import { Sidebar } from './Sidebar';
+import { HazardSwitcher } from './HazardSwitcher';
+import { useStore } from '../../store/uiStore';
+import { ToastStack } from '../ui/Toasts';
+import { KpiDrawer } from '../kpi/KpiDrawer';
+import { PreviewDrawer } from '../kpi/PreviewDrawer';
+import { DocumentStudio } from '../studio/DocumentStudio';
+import { PresentationOverlay } from './PresentationMode';
+import { ScenarioBoundary } from './ScenarioBoundary';
+import { useLiveUpdates } from '../../hooks/useLiveUpdates';
+
+export function Shell() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const presentationMode = useStore((s) => s.presentationMode);
+  const kpiOpen = useStore((s) => s.kpiOpen);
+  const previewOpen = useStore((s) => s.previewOpen);
+  const studioOpen = useStore((s) => s.studioOpen);
+  const closeKpi = useStore((s) => s.closeKpi);
+  const closePreview = useStore((s) => s.closePreview);
+  const hazardMode = useStore((s) => s.hazardMode);
+  useLiveUpdates(hazardMode);
+
+  return (
+    <div className={`app-shell ${presentationMode ? 'presentation-mode' : ''}`}>
+      <ScenarioBoundary>
+        <Header onToggleMobile={() => setMobileOpen(true)} />
+        <div className="hazard-bar">
+          <span className="hazard-bar-label">Hazard mode</span>
+          <HazardSwitcher />
+        </div>
+        <div className="app-body">
+          <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
+          <main className="app-main">
+            <Outlet />
+          </main>
+        </div>
+
+        {kpiOpen && <KpiDrawer k={kpiOpen} onClose={closeKpi} />}
+        {!kpiOpen && previewOpen && <PreviewDrawer spec={previewOpen} onClose={closePreview} />}
+        {studioOpen && <DocumentStudio />}
+        {presentationMode && <PresentationOverlay />}
+      </ScenarioBoundary>
+      <ToastStack />
+    </div>
+  );
+}

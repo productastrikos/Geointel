@@ -1,0 +1,169 @@
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { apiJson, apiFetch } from './client';
+import { useStore } from '../store/uiStore';
+import type {
+  ScenarioData, HazardMode, KpiInsight, KpiTileDef, Horizon, AdvisorySummary, AdvisoryDetail, DocSpec, ExportFormat,
+  KpiModule, OperationalInsightTable, SourceEntry,
+} from '@shared';
+
+export interface ReplayEvent {
+  tick: number;
+  at: string;
+  kind: string;
+  entityType: string;
+  entityId?: string;
+  data: Record<string, unknown>;
+}
+export interface AfterActionReplay {
+  onsetTick: number;
+  onsetAt: string | null;
+  lastTick: number;
+  firstRescueMinutes: number | null;
+  totalRescueEvents: number;
+  totalEvacuationEvents: number;
+  events: ReplayEvent[];
+}
+
+/** Real replay history from the simulation's own event log — response times and dispatch records, not static content. */
+export function useAfterActionReplay(hazard: HazardMode) {
+  return useQuery({
+    queryKey: ['afterAction', 'replay', hazard],
+    queryFn: () => apiJson<AfterActionReplay>(`/after-action/replay?scenarioHazard=${hazard}`),
+  });
+}
+
+export function useScenario(): ScenarioData {
+  const hazardMode = useStore((s) => s.hazardMode);
+  const { data } = useSuspenseQuery({
+    queryKey: ['scenario', hazardMode],
+    queryFn: () => apiJson<ScenarioData>(`/scenarios/${hazardMode}`),
+    staleTime: 10_000,
+  });
+  return data;
+}
+
+export function useKpiInsight(
+  hazard: HazardMode,
+  kpiId: string,
+  horizon: Horizon,
+  district: string | undefined,
+  forecast: boolean,
+  compare: boolean,
+  enabled: boolean,
+) {
+  const params = new URLSearchParams({ scenarioHazard: hazard, horizon, forecast: String(forecast), compare: String(compare) });
+  if (district) params.set('district', district);
+  return useQuery({
+    queryKey: ['kpi', hazard, kpiId, horizon, district, forecast, compare],
+    queryFn: () => apiJson<KpiInsight>(`/kpis/${kpiId}?${params.toString()}`),
+    enabled,
+  });
+}
+
+export function useAdvisories(hazard: HazardMode) {
+  return useQuery({
+    queryKey: ['advisories', hazard],
+    queryFn: () => apiJson<AdvisorySummary>(`/advisories?scenarioHazard=${hazard}`),
+    staleTime: 15_000,
+  });
+}
+
+/** Top-3 priority actions for a module's page-level advisory strip (brief §6). */
+export function useModuleAdvisories(hazard: HazardMode, module: KpiModule) {
+  return useQuery({
+    queryKey: ['advisories', 'module', hazard, module],
+    queryFn: () => apiJson<AdvisoryDetail[]>(`/advisories/module/${module}?scenarioHazard=${hazard}`),
+    staleTime: 15_000,
+  });
+}
+
+/** The structured advisory shown in a KPI's detail drawer. */
+export function useKpiAdvisory(hazard: HazardMode, kpiId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['advisories', 'kpi', hazard, kpiId],
+    queryFn: () => apiJson<AdvisoryDetail>(`/advisories/kpi/${kpiId}?scenarioHazard=${hazard}`),
+    enabled,
+  });
+}
+
+export function useApplyAdvisory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { scenarioHazard: HazardMode; advisoryId: string; module?: KpiModule; kpiId?: string }) =>
+      apiJson<{ id: string; applied: boolean; appliedResultType: string | null; appliedResultId: string | null }>('/advisories/apply', {
+        method: 'POST', body: JSON.stringify({ scenarioHazard: vars.scenarioHazard, advisoryId: vars.advisoryId }),
+      }),
+    onSuccess: (_data, vars) => {
+      if (vars.kpiId) {
+        qc.invalidateQueries({ queryKey: ['kpi', vars.scenarioHazard, vars.kpiId] });
+        qc.invalidateQueries({ queryKey: ['advisories', 'kpi', vars.scenarioHazard, vars.kpiId] });
+      }
+      if (vars.module) qc.invalidateQueries({ queryKey: ['advisories', 'module', vars.scenarioHazard, vars.module] });
+      qc.invalidateQueries({ queryKey: ['advisories', vars.scenarioHazard] });
+      qc.invalidateQueries({ queryKey: ['scenario', vars.scenarioHazard] });
+    },
+  });
+}
+
+/** Pause/resume/speed/reset/freeze — the simulation's own state change is pushed back over the WS `tick` message, not the mutation response. */
+export function useSimulationControl() {
+  return useMutation({
+    mutationFn: (vars: { scenarioHazard: HazardMode; action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset'; speed?: 1 | 10 | 60 }) =>
+      apiJson('/simulation/control', { method: 'POST', body: JSON.stringify(vars) }),
+  });
+}
+
+/** KPI card row for one module (brief §1/§4) — real-time status/provenance/trend computed server-side. */
+export function useModuleKpis(hazard: HazardMode, module: KpiModule) {
+  return useQuery({
+    queryKey: ['moduleKpis', hazard, module],
+    queryFn: () => apiJson<KpiTileDef[]>(`/kpis?scenarioHazard=${hazard}&module=${module}`),
+  });
+}
+
+/** Sortable/searchable/filterable rows for a table KPI (brief §3/§7). */
+export function useOperationalInsights(hazard: HazardMode, kind: string, opts?: { search?: string; district?: string; status?: string; sortBy?: string; sortDir?: 'asc' | 'desc' }) {
+  const params = new URLSearchParams({ scenarioHazard: hazard, kind });
+  if (opts?.search) params.set('search', opts.search);
+  if (opts?.district) params.set('district', opts.district);
+  if (opts?.status) params.set('status', opts.status);
+  if (opts?.sortBy) params.set('sortBy', opts.sortBy);
+  if (opts?.sortDir) params.set('sortDir', opts.sortDir);
+  return useQuery({
+    queryKey: ['operationalInsights', hazard, kind, opts],
+    queryFn: () => apiJson<OperationalInsightTable>(`/operational-insights?${params.toString()}`),
+  });
+}
+
+export function useSources(hazard: HazardMode) {
+  return useQuery({
+    queryKey: ['sources', hazard],
+    queryFn: () => apiJson<SourceEntry[]>(`/sources?scenarioHazard=${hazard}`),
+    staleTime: 60_000,
+  });
+}
+
+const EXT: Record<ExportFormat, string> = { PDF: 'pdf', EXCEL: 'xlsx', CSV: 'csv', PNG: 'png' };
+
+export async function downloadExport(spec: DocSpec, format: ExportFormat, hazard?: HazardMode) {
+  const res = await apiFetch('/exports', {
+    method: 'POST',
+    body: JSON.stringify({ scenarioHazard: hazard, format, title: spec.title, subtitle: spec.subtitle, sections: spec.sections }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ message: 'Export failed.' }));
+    throw new Error(body.message ?? 'Export failed.');
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const match = /filename="([^"]+)"/.exec(disposition);
+  const fileName = match?.[1] ?? `export.${EXT[format]}`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

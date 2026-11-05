@@ -1,0 +1,47 @@
+import { ExternalLink, ShieldAlert } from 'lucide-react';
+import { PageHeader } from '../../components/layout/PageHeader';
+import { Panel } from '../../components/ui/Primitives';
+import { ProvenanceChip } from '../../components/kpi/badges';
+import { useSources } from '../../api/queries';
+import { useStore } from '../../store/uiStore';
+
+export default function Sources() {
+  const hazardMode = useStore((s) => s.hazardMode);
+  const { data } = useSources(hazardMode);
+
+  return (
+    <div className="page">
+      <PageHeader
+        title="Sources"
+        subtitle="Every reporting agency or system referenced by a KPI or table in this scenario, what it provides, and its data provenance"
+      />
+
+      <Panel title="Reference sources" eyebrow="External links are [VERIFY] until a human confirms them" flush>
+        <div className="table-wrap">
+          <table className="app-table">
+            <thead><tr><th>Source</th><th>Provides</th><th>Provenance</th><th>Link</th></tr></thead>
+            <tbody>
+              {(data ?? []).map((s) => (
+                <tr key={s.id}>
+                  <td style={{ fontWeight: 700 }}>{s.name}</td>
+                  <td>{s.provides}</td>
+                  <td><ProvenanceChip provenance={s.provenance} /></td>
+                  <td>
+                    {s.externalUrl ? (
+                      <a href={s.externalUrl} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex' }}>
+                        {!s.verified && <ShieldAlert size={11} style={{ marginRight: 4, color: 'var(--app-warning)' }} />}
+                        {s.verified ? 'Open' : 'Open [VERIFY]'} <ExternalLink size={11} />
+                      </a>
+                    ) : (
+                      <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file [VERIFY]</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </div>
+  );
+}

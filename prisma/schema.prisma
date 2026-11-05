@@ -1,0 +1,985 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Auth / RBAC
+// ---------------------------------------------------------------------------
+
+enum RoleKey {
+  ADMIN
+  COMMANDER
+  AGENCY_OFFICER
+  ANALYST
+  VIEWER
+}
+
+model Role {
+  id          String  @id @default(uuid())
+  key         RoleKey @unique
+  label       String
+  description String
+
+  users User[]
+}
+
+model Agency {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  kind      String
+  createdAt DateTime @default(now())
+
+  users     User[]
+  assets    Asset[]
+  ndrfTeams NdrfTeam[]
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  roleId       String
+  role         Role      @relation(fields: [roleId], references: [id])
+  agencyId     String?
+  agency       Agency?   @relation(fields: [agencyId], references: [id])
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastLoginAt  DateTime?
+
+  refreshTokens     RefreshToken[]
+  assetRequests     AssetRequest[] @relation("RequestedBy")
+  decisions         AssetRequest[] @relation("DecidedBy")
+  auditLogs         AuditLog[]
+  exports           Export[]
+  appliedAdvisories Advisory[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Scenario
+// ---------------------------------------------------------------------------
+
+enum HazardMode {
+  CYCLONE
+  FLOOD
+  LANDSLIDE
+  SEISMIC
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model Scenario {
+  id             String     @id @default(uuid())
+  hazard         HazardMode @unique
+  title          String
+  region         String
+  narrative      String
+  lessonsLearned String
+  zoom           Int
+  isSimulated    Boolean    @default(true)
+  simClockStart  DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  // center: Unsupported("geometry(Point,4326)") -- see migration; accessed via raw SQL
+
+  districts           District[]
+  villages            Village[]
+  sensors             Sensor[]
+  hazardFootprint     HazardFootprint?
+  infrastructure      Infrastructure[]
+  utilities           UtilityStatus[]
+  movingAssets        MovingAsset[]
+  alerts              Alert[]
+  timelineEvents      TimelineEvent[]
+  incidents           Incident[]
+  fieldReports        FieldReport[]
+  kpiDefinitions      ScenarioKpi[]
+  assets              Asset[]
+  assetRequests       AssetRequest[]
+  stockLevels         StockLevel[]
+  ndrfTeams           NdrfTeam[]
+  agencyRows          AgencyRow[]
+  channels            Channel[]
+  supplyRoutes        LogisticsRoute[]
+  stagingAreas        StagingArea[]
+  convoys             Convoy[]
+  sorties             Sortie[]
+  cutoffVillages      CutoffVillage[]
+  reliefCamps         ReliefCamp[]
+  reliefDistributions ReliefDistribution[]
+  tempoItems          TempoItem[]
+  outcomeKpis         OutcomeKpi[]
+  execCharts          ExecChart?
+  gaps                Gap[]
+  readiness           ReadinessScore[]
+  trainingCalendar    TrainingCalendarItem[]
+  differentlyNextTime DifferentlyNextTimeItem[]
+  advisories          Advisory[]
+  exports             Export[]
+  operationalInsights OperationalInsightRow[]
+  sources             Source[]
+  planItems           OperationsPlanItem[]
+  simulationSnapshots SimulationSnapshot[]
+  simulationEvents    SimulationEvent[]
+
+  @@index([hazard])
+}
+
+model District {
+  id                 String   @id @default(uuid())
+  scenarioId         String
+  scenario           Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name               String
+  populationAffected Int
+  severity           Severity
+  // center: Unsupported("geometry(Point,4326)")
+
+  @@index([scenarioId])
+}
+
+enum SettlementKind {
+  VILLAGE
+  TOWN
+  HOSPITAL
+  SHELTER
+  SCHOOL_SHELTER
+}
+
+model Village {
+  id         String         @id @default(uuid())
+  scenarioId String
+  scenario   Scenario       @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  kind       SettlementKind
+  population Int?
+  occupancy  Int?
+  // pos: Unsupported("geometry(Point,4326)")
+
+  @@index([scenarioId])
+}
+
+enum SensorKind {
+  RAIN
+  RIVER
+  WIND
+  TIDE
+  SEISMO
+  TILT
+  CCTV
+  DRONE
+}
+
+enum SensorStatus {
+  LIVE
+  OFFLINE
+}
+
+model Sensor {
+  id         String       @id @default(uuid())
+  scenarioId String
+  scenario   Scenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  kind       SensorKind
+  name       String
+  status     SensorStatus
+  // pos: Unsupported("geometry(Point,4326)")
+
+  readings SensorReading[]
+
+  @@index([scenarioId])
+}
+
+model SensorReading {
+  id         String   @id @default(uuid())
+  sensorId   String
+  sensor     Sensor   @relation(fields: [sensorId], references: [id], onDelete: Cascade)
+  reading    String
+  value      Float?
+  recordedAt DateTime @default(now())
+
+  @@index([sensorId, recordedAt])
+}
+
+model HazardFootprint {
+  id         String     @id @default(uuid())
+  scenarioId String     @unique
+  scenario   Scenario   @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  kind       HazardMode
+  track      Json?
+  cone       Json?
+  extent     Json?
+  zones      Json?
+}
+
+enum InfraKind {
+  ROAD
+  BRIDGE
+  PORT
+  AIRSTRIP
+  HELIPAD
+  JETTY
+}
+
+enum InfraStatus {
+  OPEN
+  DAMAGED
+  BLOCKED
+}
+
+model Infrastructure {
+  id         String      @id @default(uuid())
+  scenarioId String
+  scenario   Scenario    @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  kind       InfraKind
+  name       String
+  status     InfraStatus
+  path       Json?
+  // pos: Unsupported("geometry(Point,4326)") -- for point kinds (port/airstrip/helipad/jetty)
+
+  @@index([scenarioId])
+}
+
+model UtilityStatus {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  district   String
+  power      Int
+  telecom    Int
+  water      Int
+
+  @@index([scenarioId])
+}
+
+enum MovingAssetKind {
+  TEAM
+  VEHICLE
+  BOAT
+  HELICOPTER
+}
+
+model MovingAsset {
+  id         String          @id @default(uuid())
+  scenarioId String
+  scenario   Scenario        @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  kind       MovingAssetKind
+  name       String
+  path       Json
+
+  @@index([scenarioId])
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  DANGER
+}
+
+model Alert {
+  id           String        @id @default(uuid())
+  scenarioId   String
+  scenario     Scenario      @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  severity     AlertSeverity
+  title        String
+  meaning      String
+  action       String
+  time         DateTime
+  acknowledged Boolean       @default(false)
+
+  @@index([scenarioId])
+}
+
+model TimelineEvent {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  hour       Int
+  text       String
+
+  @@index([scenarioId])
+}
+
+model Incident {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  time       DateTime
+  location   String
+  text       String
+
+  @@index([scenarioId])
+}
+
+model FieldReport {
+  id                String   @id @default(uuid())
+  scenarioId        String
+  scenario          Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  submittedByUserId String?
+  text              String
+  status            String   @default("new")
+  createdAt         DateTime @default(now())
+  // pos: Unsupported("geometry(Point,4326)")
+
+  @@index([scenarioId])
+}
+
+enum KpiFmt {
+  COUNT
+  PCT
+  FULL
+}
+
+enum Tone {
+  ACCENT
+  INFO
+  SUCCESS
+  WARNING
+  DANGER
+  NEUTRAL
+}
+
+enum KpiModuleKey {
+  SITUATIONAL_AWARENESS
+  RESOURCES
+  NDRF
+  OPERATIONS
+  AFTER_ACTION
+}
+
+enum KpiPolarity {
+  HIGHER_BETTER
+  LOWER_BETTER
+  NEUTRAL
+  TARGET_BAND
+}
+
+enum ProvenanceType {
+  LIVE
+  PERIODIC
+  MANUAL
+  SIMULATED
+  DERIVED
+}
+
+enum VerificationStatus {
+  VERIFIED
+  UNVERIFIED
+  ILLUSTRATIVE
+}
+
+enum KpiDisplayType {
+  CHART
+  TABLE
+}
+
+enum KpiStatus {
+  ON_TRACK
+  WATCH
+  CRITICAL
+}
+
+// The mandatory KPI contract (every field here is required by the seed
+// validator in seed/validateKpiContract.ts — see README "The KPI contract").
+// `status` and `trend` are NOT stored: they're computed on every read from
+// `value`/`target`/thresholds/polarity (see src/lib/kpiStatus.ts) and from
+// the KpiSnapshot history, so they can never drift from the numbers they
+// describe.
+model ScenarioKpi {
+  id          String       @id @default(uuid())
+  scenarioId  String
+  scenario    Scenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  key         String
+  module      KpiModuleKey
+  label       String
+  description String // one-line plain-language description
+  unit        String?
+  tone        Tone
+  footText    String
+  goodUp      Boolean
+  fmt         KpiFmt
+  definition  String       @default("")
+
+  target                Float?
+  comparisonPeriodLabel String   @default("vs previous period")
+  lastUpdatedAt         DateTime @default(now())
+
+  sourceEntity   String
+  sourceDocument String
+  provenance     ProvenanceType
+  verification   VerificationStatus
+  derivedFrom    Json? // list of input dataset names, required when provenance = DERIVED
+
+  polarity          KpiPolarity
+  thresholdWarning  Float?
+  thresholdCritical Float?
+
+  contextualExplanation String
+  drillDownTarget       String? // e.g. "/operations?filter=blocked-routes" — module/filter the card deep-links to
+
+  displayType KpiDisplayType @default(CHART)
+  insightKind String? // when displayType = TABLE, the OperationalInsightRow.kind this KPI summarises
+
+  snapshots KpiSnapshot[]
+
+  @@unique([scenarioId, key])
+  @@index([scenarioId])
+  @@index([module])
+}
+
+model KpiSnapshot {
+  id         String      @id @default(uuid())
+  kpiId      String
+  kpi        ScenarioKpi @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  value      Float
+  recordedAt DateTime
+
+  @@index([kpiId, recordedAt])
+}
+
+// Full-state blob of the simulation engine's in-memory world state, written
+// every 30 seconds and on pause — crash/restart recovery only. The engine's
+// in-memory state.ts is the live source of truth while the server runs; this
+// table is not read on every request.
+model SimulationSnapshot {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  tick       Int
+  at         DateTime
+  state      Json
+  createdAt  DateTime @default(now())
+
+  @@index([scenarioId, tick])
+}
+
+// One row per meaningful state transition the simulation engine makes
+// (rescue, road blocked/cleared, advisory applied, request approved,
+// aftershock, …) — the history After-Action replay reads response times and
+// dispatch records from, since KpiSnapshot only ever holds a bare value.
+model SimulationEvent {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  tick       Int
+  at         DateTime
+  kind       String
+  entityType String
+  entityId   String?
+  data       Json
+  createdAt  DateTime @default(now())
+
+  @@index([scenarioId, tick])
+  @@index([scenarioId, kind])
+}
+
+// Backs every "table KPI" (Critical Zones, Missing Persons, Blocked Routes…).
+// One flexible table rather than ten bespoke ones: `kind` discriminates the
+// row type, `fields` holds its kind-specific columns as the brief defines
+// them (see seed/kpiCatalog.ts for the exact column list per kind). Common
+// columns (status/severity/district/reportingAgency/lastUpdatedAt/pos) are
+// real columns since every kind needs them for sorting, filtering and the
+// map drill-down.
+model OperationalInsightRow {
+  id              String   @id @default(uuid())
+  scenarioId      String
+  scenario        Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  kind            String
+  title           String
+  district        String?
+  status          String
+  severity        String?
+  reportingAgency String
+  lastUpdatedAt   DateTime @default(now())
+  fields          Json
+  // pos: Unsupported("geometry(Point,4326)") — nullable, set only when the row has a map location
+
+  @@index([scenarioId, kind])
+}
+
+// The "Sources" panel: every reporting agency/system referenced by a KPI or
+// table row, what it provides, its provenance type, and an external link
+// (tagged [VERIFY] until a human confirms it — see seed/kpiCatalog.ts).
+model Source {
+  id          String         @id @default(uuid())
+  scenarioId  String?
+  scenario    Scenario?      @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name        String
+  provides    String
+  provenance  ProvenanceType
+  externalUrl String?
+  verified    Boolean        @default(false)
+  sortOrder   Int            @default(0)
+
+  @@index([scenarioId])
+}
+
+enum AssetStatus {
+  AVAILABLE
+  DEPLOYED
+  EN_ROUTE
+  UNDER_REPAIR
+}
+
+model Asset {
+  id            String      @id @default(uuid())
+  scenarioId    String
+  scenario      Scenario    @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name          String
+  category      String
+  status        AssetStatus
+  ownerAgencyId String?
+  ownerAgency   Agency?     @relation(fields: [ownerAgencyId], references: [id])
+  custodian     String
+  requestableBy String
+  qty           Int?
+  // pos: Unsupported("geometry(Point,4326)")
+
+  requests AssetRequest[]
+
+  @@index([scenarioId])
+  @@index([category])
+}
+
+model StockLevel {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  pct        Int
+  hoursLeft  Int
+  tone       Tone
+
+  @@index([scenarioId])
+}
+
+enum AssetRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AssetRequest {
+  id                String             @id @default(uuid())
+  scenarioId        String
+  scenario          Scenario           @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  category          String
+  notes             String?
+  status            AssetRequestStatus @default(PENDING)
+  assetId           String?
+  asset             Asset?             @relation(fields: [assetId], references: [id])
+  requestedByUserId String
+  requestedBy       User               @relation("RequestedBy", fields: [requestedByUserId], references: [id])
+  decidedByUserId   String?
+  decidedBy         User?              @relation("DecidedBy", fields: [decidedByUserId], references: [id])
+  createdAt         DateTime           @default(now())
+  decidedAt         DateTime?
+
+  @@index([scenarioId, status])
+}
+
+enum TeamStatus {
+  ASSIGNED
+  EN_ROUTE
+  ON_SITE
+  COMPLETED
+}
+
+model NdrfTeam {
+  id             String     @id @default(uuid())
+  scenarioId     String
+  scenario       Scenario   @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  agencyId       String?
+  agency         Agency?    @relation(fields: [agencyId], references: [id])
+  battalion      String
+  responseHrs    Float
+  strength       Int
+  specialisation String
+  equipment      Json
+  task           String
+  status         TeamStatus
+  rescues        Int        @default(0)
+  dutyHours      Float      @default(0)
+  // pos: Unsupported("geometry(Point,4326)")
+
+  assignments TeamAssignment[]
+
+  @@index([scenarioId])
+}
+
+model TeamAssignment {
+  id          String     @id @default(uuid())
+  teamId      String
+  team        NdrfTeam   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  task        String
+  status      TeamStatus
+  startedAt   DateTime   @default(now())
+  completedAt DateTime?
+
+  @@index([teamId])
+}
+
+model AgencyRow {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  role       String
+  tasks      String
+  liaison    String
+
+  @@index([scenarioId])
+}
+
+enum CommsFallback {
+  VHF
+  SATELLITE
+  HAM
+  MOBILE
+}
+
+enum CommsPriority {
+  ROUTINE
+  PRIORITY
+  FLASH
+}
+
+model Channel {
+  id         String        @id @default(uuid())
+  scenarioId String
+  scenario   Scenario      @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  fallback   CommsFallback
+  priority   CommsPriority
+
+  messages Message[]
+
+  @@index([scenarioId])
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  channelId  String
+  channel    Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  fromLabel  String
+  fromUserId String?
+  text       String
+  sentAt     DateTime @default(now())
+  ack        Boolean  @default(false)
+
+  @@index([channelId, sentAt])
+}
+
+model LogisticsRoute {
+  id            String   @id @default(uuid())
+  scenarioId    String
+  scenario      Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name          String
+  path          Json
+  status        String
+  alternatePath Json?
+
+  @@index([scenarioId])
+}
+
+model StagingArea {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  kind       String
+  // pos: Unsupported("geometry(Point,4326)")
+
+  @@index([scenarioId])
+}
+
+model Convoy {
+  id          String   @id @default(uuid())
+  scenarioId  String
+  scenario    Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  origin      String
+  destination String
+  eta         DateTime
+  load        String
+  status      String   @default("in_transit")
+  // pos: Unsupported("geometry(Point,4326)")
+
+  @@index([scenarioId])
+}
+
+// An accepted plan-builder suggestion, or an advisory "Apply" result — a real persisted task, not just a UI toast.
+model OperationsPlanItem {
+  id              String   @id @default(uuid())
+  scenarioId      String
+  scenario        Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  need            String
+  assetId         String?
+  routeName       String?
+  distanceKm      Float?
+  etaHours        Float?
+  status          String   @default("planned") // 'planned' | 'in_progress' | 'done'
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  @@index([scenarioId])
+}
+
+model Sortie {
+  id          String   @id @default(uuid())
+  scenarioId  String
+  scenario    Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  assetName   String
+  origin      String
+  destination String
+  eta         DateTime
+  purpose     String
+  status      String   @default("planned")
+
+  @@index([scenarioId])
+}
+
+enum CutoffAccess {
+  ROAD
+  BOAT
+  AIR
+}
+
+model CutoffVillage {
+  id         String       @id @default(uuid())
+  scenarioId String
+  scenario   Scenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  people     Int
+  access     CutoffAccess
+  etaHrs     Float
+  // pos: Unsupported("geometry(Point,4326)")
+
+  @@index([scenarioId])
+}
+
+model ReliefCamp {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  name       String
+  capacity   Int?
+  occupancy  Int?
+  // pos: Unsupported("geometry(Point,4326)")
+
+  distributions ReliefDistribution[]
+
+  @@index([scenarioId])
+}
+
+model ReliefDistribution {
+  id                 String      @id @default(uuid())
+  scenarioId         String
+  scenario           Scenario    @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  campId             String?
+  camp               ReliefCamp? @relation(fields: [campId], references: [id])
+  district           String
+  familiesIdentified Int
+  familiesReached    Int
+  gapSeverity        Severity
+
+  @@index([scenarioId])
+}
+
+enum TempoPhase {
+  SEARCH_RESCUE
+  RELIEF
+  RESTORATION
+  RECOVERY
+}
+
+model TempoItem {
+  id         String     @id @default(uuid())
+  scenarioId String
+  scenario   Scenario   @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  phase      TempoPhase
+  startHr    Int
+  endHr      Int
+  tone       Tone
+
+  @@index([scenarioId])
+}
+
+model OutcomeKpi {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  key        String
+  label      String
+  value      Float
+  unit       String?
+  tone       Tone
+  fmt        KpiFmt
+
+  @@index([scenarioId])
+}
+
+model ExecChart {
+  id         String   @id @default(uuid())
+  scenarioId String   @unique
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  data       Json
+}
+
+model Gap {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  title      String
+  location   String
+  impact     String
+  rootCause  String
+  severity   Severity
+  // pos: Unsupported("geometry(Point,4326)")
+
+  training TrainingRecommendation[]
+
+  @@index([scenarioId])
+}
+
+model TrainingRecommendation {
+  id             String @id @default(uuid())
+  gapId          String
+  gap            Gap    @relation(fields: [gapId], references: [id], onDelete: Cascade)
+  recommendation String
+  kind           String
+}
+
+enum Rag {
+  NORMAL
+  WARNING
+  CRITICAL
+}
+
+model ReadinessScore {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  district   String
+  agency     String
+  rag        Rag
+
+  @@index([scenarioId])
+}
+
+model TrainingCalendarItem {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  month      String
+  activity   String
+
+  @@index([scenarioId])
+}
+
+model DifferentlyNextTimeItem {
+  id         String   @id @default(uuid())
+  scenarioId String
+  scenario   Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  text       String
+  sortOrder  Int      @default(0)
+
+  @@index([scenarioId])
+}
+
+enum AdvisoryConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// Rule-based advisory (simulated) — see server/src/lib/advisoryEngine.ts. The
+// engine is isolated behind computeAdvisories() so a real model can replace
+// it later without touching this table or the API routes.
+model Advisory {
+  id                String             @id @default(uuid())
+  scenarioId        String
+  scenario          Scenario           @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  kpiId             String?
+  module            KpiModuleKey?
+  sourceRuleKey     String
+  text              String
+  whatIsHappening   String             @default("")
+  whyItMatters      String             @default("")
+  actions           Json               @default("[]") // { text, ownerAgency, etaHours }[]
+  expectedEffect    String             @default("")
+  confidence        AdvisoryConfidence @default(MEDIUM)
+  severity          Severity           @default(MEDIUM)
+  appliedByUserId   String?
+  appliedBy         User?              @relation(fields: [appliedByUserId], references: [id])
+  appliedAt         DateTime?
+  appliedResultType String? // 'AssetRequest' | 'NdrfTask' | 'OperationsPlan'
+  appliedResultId   String?
+  createdAt         DateTime           @default(now())
+
+  @@index([scenarioId, kpiId])
+  @@index([scenarioId, module])
+}
+
+enum ExportFormat {
+  PDF
+  EXCEL
+  CSV
+  PNG
+}
+
+enum ExportStatus {
+  PENDING
+  READY
+  FAILED
+}
+
+model Export {
+  id                String       @id @default(uuid())
+  scenarioId        String?
+  scenario          Scenario?    @relation(fields: [scenarioId], references: [id])
+  requestedByUserId String
+  requestedBy       User         @relation(fields: [requestedByUserId], references: [id])
+  format            ExportFormat
+  title             String
+  status            ExportStatus @default(PENDING)
+  fileName          String?
+  createdAt         DateTime     @default(now())
+  completedAt       DateTime?
+
+  @@index([requestedByUserId])
+}
