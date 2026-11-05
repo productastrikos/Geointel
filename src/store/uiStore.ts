@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { ReactNode } from 'react';
 import type { ThemeMode } from '../lib/theme';
 import { applyTheme, initTheme } from '../lib/theme';
-import type { HazardMode, Tone, KpiStatusValue, ProvenanceType, TrendDirection, KpiDisplayTypeValue } from '@shared';
+import type { HazardMode, Tone, KpiStatusValue, ProvenanceType, TrendDirection, KpiDisplayTypeValue, KpiPolarity } from '@shared';
 
 export type { HazardMode, Tone };
 
@@ -23,6 +23,14 @@ export interface KpiOpen {
   trendPct?: number;
   displayType?: KpiDisplayTypeValue;
   insightKind?: string;
+  description?: string;
+  rawValue?: number;
+  target?: number;
+  polarity?: KpiPolarity;
+  thresholdWarning?: number;
+  thresholdCritical?: number;
+  comparisonPeriodLabel?: string;
+  fmt?: 'count' | 'pct' | 'full';
 }
 
 export interface DocSection {
@@ -72,6 +80,14 @@ interface AppState {
   openStudio: (spec: DocSpec) => void;
   closeStudio: () => void;
 
+  alertOpen: { id: string } | null;
+  openAlert: (id: string) => void;
+  closeAlert: () => void;
+
+  alertsOverviewOpen: boolean;
+  openAlertsOverview: () => void;
+  closeAlertsOverview: () => void;
+
   advisoryOpen: boolean;
   toggleAdvisory: () => void;
 
@@ -98,7 +114,7 @@ export const useStore = create<AppState>((set, get) => ({
     } catch {
       /* ignore */
     }
-    set({ hazardMode: m, kpiOpen: null });
+    set({ hazardMode: m, kpiOpen: null, alertOpen: null });
   },
 
   theme: initTheme(),
@@ -115,16 +131,24 @@ export const useStore = create<AppState>((set, get) => ({
   setTimelineHour: (h) => set({ timelineHour: h }),
 
   kpiOpen: null,
-  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false }),
+  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false, alertOpen: null }),
   closeKpi: () => set({ kpiOpen: null }),
 
   previewOpen: null,
-  openPreview: (p) => set({ previewOpen: p, kpiOpen: null }),
+  openPreview: (p) => set({ previewOpen: p, kpiOpen: null, alertOpen: null }),
   closePreview: () => set({ previewOpen: null }),
 
   studioOpen: null,
   openStudio: (spec) => set({ studioOpen: spec }),
   closeStudio: () => set({ studioOpen: null }),
+
+  alertOpen: null,
+  openAlert: (id) => set({ alertOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false }),
+  closeAlert: () => set({ alertOpen: null }),
+
+  alertsOverviewOpen: false,
+  openAlertsOverview: () => set({ alertsOverviewOpen: true }),
+  closeAlertsOverview: () => set({ alertsOverviewOpen: false }),
 
   advisoryOpen: false,
   toggleAdvisory: () => set((s) => ({ advisoryOpen: !s.advisoryOpen })),

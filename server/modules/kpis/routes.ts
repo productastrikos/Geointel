@@ -24,7 +24,7 @@ export async function kpiRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Scenario not found.' });
       return;
     }
-    reply.send(await loadModuleKpis(scenarioId, moduleToDb[mod.data]));
+    reply.send(await loadModuleKpis(scenarioId, moduleToDb[mod.data], hazard.data));
   });
 
   app.get('/:id', { preHandler: authenticate }, async (req, reply) => {

@@ -7,13 +7,13 @@ import {
   sensorsToWire, roadsToWire, infraPointsToWire, assetsToWire, stockToWire, ndrfTeamsToWire,
   convoysToWire, cutoffVillagesToWire, settlementsToWire,
 } from '../simulation/mappers.js';
-import { deriveReliefProgress } from '@simulation';
+import { deriveReliefProgress, deriveKpis } from '@simulation';
 import type {
   ScenarioData, HazardMode, District, Sensor, SettlementPoint, InfraLink, InfraPoint,
   UtilityStatus, MovingAsset, HazardFootprint, AlertItem, TimelineEvent, IncidentReport,
   KpiTileDef, Asset, StockItem, NdrfTeam, AgencyRow, CommsChannel, CommsMessage, SupplyRoute,
   StagingArea, Convoy, CutoffVillage, ReliefDistrictProgress, TempoItem, GapItem, TrainingItem,
-  ReadinessCell, OutcomeKpi, KpiPolarity,
+  ReadinessCell, OutcomeKpi, KpiPolarity, KpiModule, KpiThresholdInfo,
 } from '@shared';
 import type { ScenarioBaseline } from '@simulation';
 import type { KpiModuleKey } from '@prisma/client';
@@ -46,13 +46,21 @@ export async function getScenarioRegion(scenarioId: string): Promise<string> {
   return row?.region ?? '';
 }
 
-/** KPI card summaries for one module — the full contract's card-level fields (brief §1), status computed server-side. */
-export async function loadModuleKpis(scenarioId: string, moduleDb: KpiModuleKey): Promise<KpiTileDef[]> {
+/**
+ * KPI card summaries for one module — the full contract's card-level fields (brief §1), status
+ * computed server-side. `value` is always the live engine's current number (`deriveKpis`), exactly
+ * what the card's WebSocket feed uses — `KpiSnapshot` rows are consulted only for the *previous*
+ * value (trend-vs-last-persisted), never for "now". This is what keeps the card, the drawer
+ * (`kpiInsight.ts`, same rule) and the REST/export payloads that read this function in agreement.
+ */
+export async function loadModuleKpis(scenarioId: string, moduleDb: KpiModuleKey, hazard: HazardMode): Promise<KpiTileDef[]> {
   const defs = await prisma.scenarioKpi.findMany({ where: { scenarioId, module: moduleDb } });
+  const engine = getEngine(hazard);
+  const liveKpis = engine ? deriveKpis(engine.state) : null;
   const out: KpiTileDef[] = [];
   for (const k of defs) {
-    const [latest, previous] = await prisma.kpiSnapshot.findMany({ where: { kpiId: k.id }, orderBy: { recordedAt: 'desc' }, take: 2 });
-    const value = latest?.value ?? 0;
+    const [previous] = await prisma.kpiSnapshot.findMany({ where: { kpiId: k.id }, orderBy: { recordedAt: 'desc' }, take: 1 });
+    const value = liveKpis?.[k.key] ?? previous?.value ?? 0;
     const polarity = k.polarity.toLowerCase() as KpiPolarity;
     const { status, reason } = computeKpiStatus(k.label, value, k.unit ?? undefined, polarity, k.target, k.thresholdWarning, k.thresholdCritical);
     out.push({
@@ -62,6 +70,8 @@ export async function loadModuleKpis(scenarioId: string, moduleDb: KpiModuleKey)
       status, statusReason: reason, trendDirection: trendDirection(value, previous?.value ?? value),
       trendPct: computeTrendPct(value, previous?.value ?? value), provenance: k.provenance.toLowerCase() as KpiTileDef['provenance'],
       displayType: k.displayType.toLowerCase() as KpiTileDef['displayType'], insightKind: k.insightKind ?? undefined,
+      polarity, thresholdWarning: k.thresholdWarning ?? undefined, thresholdCritical: k.thresholdCritical ?? undefined,
+      comparisonPeriodLabel: k.comparisonPeriodLabel,
     });
   }
   return out;
@@ -223,10 +233,24 @@ export async function loadBaselineFromDb(hazard: HazardMode): Promise<{ scenario
   const differentlyNextTime = (await prisma.differentlyNextTimeItem.findMany({ where: { scenarioId: id }, orderBy: { sortOrder: 'asc' } }))
     .map((t) => t.text);
 
+  // Per-KPI warning/critical/target/polarity — the alert engine's "crossed critical" rule needs this
+  // on `state` itself (isomorphic, no server-only catalog import), so it's read once here and carried
+  // on the baseline exactly like `districts` is.
+  const kpiRows = await prisma.scenarioKpi.findMany({ where: { scenarioId: id } });
+  const kpiThresholds: Record<string, KpiThresholdInfo> = {};
+  for (const k of kpiRows) {
+    if (k.thresholdWarning === null || k.thresholdCritical === null) continue;
+    kpiThresholds[k.key] = {
+      warning: k.thresholdWarning, critical: k.thresholdCritical, target: k.target ?? undefined,
+      polarity: k.polarity.toLowerCase() as KpiPolarity, module: k.module.toLowerCase() as KpiModule,
+      label: k.label, unit: k.unit ?? undefined,
+    };
+  }
+
   const baseline: ScenarioBaseline = {
     hazard, title: scenario.title, region: scenario.region, narrative: scenario.narrative, lessonsLearned: scenario.lessonsLearned,
     districts, center: rowToLatLng(centerRow), zoom: scenario.zoom, footprint, sensors, settlements, roads, infraPoints, utilities,
-    movingAssets, alerts, timeline, incidents, assets, stock, ndrfTeams, agencies, commsChannels, commsMessages, supplyRoutes,
+    movingAssets, alerts, liveAlerts: [], kpiThresholds, timeline, incidents, assets, stock, ndrfTeams, agencies, commsChannels, commsMessages, supplyRoutes,
     stagingAreas, convoys, cutoffVillages, reliefProgress, tempo, outcomeKpis, execCharts, gaps, training, readiness, trainingCalendar,
     differentlyNextTime,
   };
@@ -237,7 +261,7 @@ export async function loadBaselineFromDb(hazard: HazardMode): Promise<{ scenario
  * The live, per-request read — assembles `ScenarioData` from the simulation engine's in-memory state
  * (entities the engine owns) plus the static baseline (everything else: districts, footprint, timeline,
  * agencies, tempo, AAR content — unchanged since seeding, see `loadBaselineFromDb` above) and the
- * KPI cards (still DB-backed via `loadModuleKpis`, refreshed every 10s by the engine's persistence pass).
+ * KPI cards (card value always live off the engine via `loadModuleKpis`, history/trend DB-backed).
  * Falls back to a fresh DB read if no engine instance exists yet for this hazard (e.g. engines disabled).
  */
 export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData | null> {
@@ -245,12 +269,12 @@ export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData 
   if (!engine) {
     const loaded = await loadBaselineFromDb(hazard);
     if (!loaded) return null;
-    const kpis = await loadModuleKpis(loaded.scenarioId, 'SITUATIONAL_AWARENESS');
+    const kpis = await loadModuleKpis(loaded.scenarioId, 'SITUATIONAL_AWARENESS', hazard);
     return { ...loaded.baseline, kpis };
   }
 
   const { baseline, state } = engine;
-  const kpis = await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS');
+  const kpis = await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS', hazard);
   const hospitalSettlements = baseline.settlements.filter((s) => s.kind === 'hospital');
 
   return {
@@ -258,7 +282,8 @@ export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData 
     districts: baseline.districts, center: baseline.center, zoom: baseline.zoom, footprint: baseline.footprint,
     sensors: sensorsToWire(state), settlements: settlementsToWire(state, hospitalSettlements),
     roads: roadsToWire(state), infraPoints: infraPointsToWire(state), utilities: baseline.utilities,
-    movingAssets: baseline.movingAssets, alerts: baseline.alerts, timeline: baseline.timeline, incidents: baseline.incidents,
+    movingAssets: baseline.movingAssets, alerts: baseline.alerts, liveAlerts: state.alerts, kpiThresholds: state.kpiThresholds,
+    timeline: baseline.timeline, incidents: baseline.incidents,
     kpis, assets: assetsToWire(state), stock: stockToWire(state), ndrfTeams: ndrfTeamsToWire(state), agencies: baseline.agencies,
     commsChannels: baseline.commsChannels, commsMessages: baseline.commsMessages, supplyRoutes: baseline.supplyRoutes,
     stagingAreas: baseline.stagingAreas, convoys: convoysToWire(state), cutoffVillages: cutoffVillagesToWire(state),

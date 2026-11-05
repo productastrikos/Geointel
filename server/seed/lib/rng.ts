@@ -15,11 +15,12 @@ function hashSeed(s: string): number {
 }
 
 /**
- * Deterministic ~14-day hourly history ending exactly at `currentValue`, so the
- * KPI drawer's trend chart has real historical rows to query instead of
- * client-side randomness. Same seed -> same series, every run.
+ * Deterministic ~95-day hourly history ending exactly at `currentValue`, so the KPI drawer's trend
+ * chart has real historical rows to query for every horizon up to 90D (not just the 24H/7D ones) —
+ * this is the "pre-event baseline" backfill the live engine's own history then continues forward
+ * from. Same seed -> same series, every run.
  */
-export function kpiHistory(seedKey: string, currentValue: number, points = 14 * 24): { hoursAgo: number; value: number }[] {
+export function kpiHistory(seedKey: string, currentValue: number, points = 95 * 24): { hoursAgo: number; value: number }[] {
   const rng = mulberry32(hashSeed(seedKey));
   const startValue = Math.max(0, currentValue * (0.35 + rng() * 0.25));
   const out: { hoursAgo: number; value: number }[] = [];

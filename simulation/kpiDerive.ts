@@ -58,6 +58,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   const totalVulnerable = villages.reduce((s, v) => s + v.vulnerable, 0);
   const totalEvacuated = villages.reduce((s, v) => s + v.evacuated, 0);
   const totalMissing = villages.reduce((s, v) => s + v.missing, 0);
+  const totalCasualties = villages.reduce((s, v) => s + v.casualties, 0);
   const totalWarnedPop = villages.filter((v) => v.warned).reduce((s, v) => s + v.population, 0);
   const vulnerableRemaining = villages.reduce((s, v) => s + Math.max(0, v.vulnerable - v.evacuated), 0);
   const villagesReachedWithRelief = villages.filter((v) => v.reliefDelivered).length;
@@ -125,7 +126,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   const out: Record<string, number> = {
     // ---- Situational Awareness ----
     total_affected_population: totalPopulation,
-    confirmed_casualties: Math.round(totalMissing * 0.12),
+    confirmed_casualties: totalCasualties,
     displaced_population: totalEvacuated,
     critical_zones: criticalZoneDistricts(state).length,
     infrastructure_damage: pct(infraDamaged, Math.max(1, infraTotal)),

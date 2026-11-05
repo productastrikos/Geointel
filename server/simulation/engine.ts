@@ -1,7 +1,9 @@
 import type { HazardMode, NdrfTeam } from '@shared';
 import {
   createInitialState, advanceTick, applyAdvisory as rulesApplyAdvisory, completeTask as rulesCompleteTask,
-  deriveKpis, type SimulationState, type ScenarioBaseline, type SimulationEventRecord,
+  deriveKpis, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert, createFollowUpTask,
+  PHASE_TICKS, DEFAULT_BOOT_PHASE,
+  type SimulationState, type ScenarioBaseline, type SimulationEventRecord, type ScenarioPhase,
 } from '@simulation';
 import { env } from '../config.js';
 import { broadcast } from '../plugins/websocket.js';
@@ -12,6 +14,7 @@ const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
 const KPI_PERSIST_EVERY_TICKS = 10;
 const SNAPSHOT_PERSIST_EVERY_TICKS = 30;
 export type EngineSpeed = 1 | 10 | 60;
+export type { ScenarioPhase };
 
 export interface EngineInstance {
   hazard: HazardMode;
@@ -38,7 +41,24 @@ function driftSensors(instance: EngineInstance) {
   s.reading = unit ? `${s.value} ${unit}`.trim() : `${s.value}`;
 }
 
-/** Builds (or returns the existing) engine instance for a hazard, without starting its tick interval — safe to call from tests. */
+/**
+ * Headlessly advances `instance` to `targetTick` — the pure `advanceTick` loop, with no per-tick WS
+ * broadcast (there's no one watching yet) and no KPI-snapshot/state-snapshot writes (the seed's own
+ * pre-event backfill already covers "history before now" for chart purposes — see docs). Events are
+ * still collected and persisted in one batch at the end, so AAR replay still sees the lead-up.
+ */
+async function fastForwardTo(instance: EngineInstance, targetTick: number): Promise<void> {
+  const collected: SimulationEventRecord[] = [];
+  while (instance.state.tick < targetTick) {
+    const result = advanceTick(instance.state);
+    instance.state = result.state;
+    collected.push(...result.events);
+  }
+  if (collected.length > 0) await persistEvents(instance.scenarioId, collected).catch((err) => console.error('[engine] fastForward persistEvents', instance.hazard, err));
+}
+
+/** Builds (or returns the existing) engine instance for a hazard, without starting its tick interval — safe to call from tests.
+ * A brand-new instance boots already fast-forwarded to `DEFAULT_BOOT_PHASE` (Peak response), not tick 0. */
 export async function ensureEngine(hazard: HazardMode): Promise<EngineInstance | null> {
   const existing = engines.get(hazard);
   if (existing) return existing;
@@ -53,6 +73,23 @@ export async function ensureEngine(hazard: HazardMode): Promise<EngineInstance |
   // A fresh in-memory lifetime restarts tick numbering at 0 — any SimulationEvent/SimulationSnapshot
   // rows from a previous server lifetime would otherwise collide with (and duplicate in) this run's.
   await clearSimulationHistory(loaded.scenarioId).catch((err) => console.error('[engine] clearSimulationHistory', hazard, err));
+  await fastForwardTo(instance, PHASE_TICKS[hazard][DEFAULT_BOOT_PHASE]);
+  return instance;
+}
+
+/** "Jump to phase" control — rebuilds the engine from the baseline and fast-forwards to that phase's tick. */
+export async function jumpToPhase(hazard: HazardMode, phase: ScenarioPhase): Promise<EngineInstance | null> {
+  const loaded = await loadBaselineFromDb(hazard);
+  if (!loaded) return null;
+  const seed = `${hazard}-v1-${phase}-${Date.now()}`;
+  const state = createInitialState(hazard, loaded.baseline, seed);
+  const instance: EngineInstance = {
+    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false,
+  };
+  engines.set(hazard, instance);
+  await clearSimulationHistory(loaded.scenarioId).catch((err) => console.error('[engine] clearSimulationHistory', hazard, err));
+  await fastForwardTo(instance, PHASE_TICKS[hazard][phase]);
+  broadcastState(instance);
   return instance;
 }
 
@@ -64,6 +101,7 @@ export function tickPayload(instance: EngineInstance, events: SimulationEventRec
     kpis: deriveKpis(instance.state),
     positions: Object.fromEntries(instance.state.movers.map((m) => [m.id, m.pos])),
     ndrfPositions: Object.fromEntries(instance.state.ndrfTeams.map((t) => [t.id, t.pos])),
+    alerts: instance.state.alerts,
     paused: instance.paused,
     frozen: instance.frozen,
     speed: instance.speed,
@@ -142,18 +180,9 @@ export function setFrozen(hazard: HazardMode, frozen: boolean): void {
   broadcastState(i);
 }
 
+/** "Reset scenario" — back to the same demo starting point (Peak response), not tick 0. */
 export async function resetEngine(hazard: HazardMode): Promise<EngineInstance | null> {
-  const loaded = await loadBaselineFromDb(hazard);
-  if (!loaded) return null;
-  const seed = `${hazard}-v1-${Date.now()}`;
-  const state = createInitialState(hazard, loaded.baseline, seed);
-  const instance: EngineInstance = {
-    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false,
-  };
-  engines.set(hazard, instance);
-  await clearSimulationHistory(loaded.scenarioId).catch((err) => console.error('[engine] clearSimulationHistory', hazard, err));
-  broadcastState(instance);
-  return instance;
+  return jumpToPhase(hazard, DEFAULT_BOOT_PHASE);
 }
 
 // ---- Mutation primitives HTTP routes call so the live state (and anything derived from it) updates within one tick ----
@@ -180,4 +209,37 @@ export function setTeamStatusInEngine(hazard: HazardMode, teamId: string, status
     team.status = status;
     if (status === 'Completed') rulesCompleteTask(i!.state, teamId, i!.state.tick);
   }
+}
+
+// ---- Alert drill-down actions — each one mutates the live engine state, and the route calling it
+// broadcasts 'alert.updated' immediately afterward so every open tab reflects it the same tick. ----
+
+export function acknowledgeAlertInEngine(hazard: HazardMode, alertId: string, by: string) {
+  const i = engines.get(hazard);
+  return i ? acknowledgeAlert(i.state, alertId, by) : undefined;
+}
+
+export function assignAlertInEngine(hazard: HazardMode, alertId: string, agency: string) {
+  const i = engines.get(hazard);
+  return i ? assignAlert(i.state, alertId, agency) : undefined;
+}
+
+export function escalateAlertInEngine(hazard: HazardMode, alertId: string) {
+  const i = engines.get(hazard);
+  return i ? escalateAlert(i.state, alertId) : undefined;
+}
+
+export function resolveAlertInEngine(hazard: HazardMode, alertId: string, note: string) {
+  const i = engines.get(hazard);
+  return i ? resolveAlert(i.state, alertId, note) : undefined;
+}
+
+export function snoozeAlertInEngine(hazard: HazardMode, alertId: string, minutes: number) {
+  const i = engines.get(hazard);
+  return i ? snoozeAlert(i.state, alertId, minutes) : undefined;
+}
+
+export function applyAlertActionInEngine(hazard: HazardMode, alertId: string, actionText: string, ownerAgency: string) {
+  const i = engines.get(hazard);
+  return i ? createFollowUpTask(i.state, alertId, actionText, ownerAgency) : undefined;
 }

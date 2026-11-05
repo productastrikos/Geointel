@@ -1,7 +1,8 @@
 import { Radio, Clock, UserRound, Calculator, FlaskConical } from 'lucide-react';
 import type { Tone } from '../../store/uiStore';
-import type { ProvenanceType, KpiStatusValue, TrendDirection } from '@shared';
+import type { ProvenanceType, KpiStatusValue, TrendDirection, KpiPolarity } from '@shared';
 import { RagLabel } from '../ui/Primitives';
+import { trendTone } from '../../lib/kpiTrend';
 
 const PROVENANCE_CONFIG: Record<ProvenanceType, { label: string; icon: typeof Radio; tone: Tone }> = {
   live: { label: 'Live', icon: Radio, tone: 'success' },
@@ -34,11 +35,25 @@ export function KpiStatusBadge({ status, title }: { status: KpiStatusValue; titl
   return <span title={title}><RagLabel rag={cfg.rag} text={cfg.label} /></span>;
 }
 
-export function TrendArrow({ direction, pct }: { direction: TrendDirection; pct?: number }) {
-  const symbol = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '—';
+const TONE_CLASS: Record<ReturnType<typeof trendTone>, string> = {
+  good: 'is-good', watch: 'is-watch', bad: 'is-bad', neutral: 'is-flat',
+};
+
+/**
+ * Arrow direction is purely informational (▲/▼/–); the badge's colour is the good/watch/bad/neutral
+ * rule from `trendTone` — never colour alone, the sign + magnitude text is always shown too.
+ */
+export function TrendArrow({
+  direction, pct, status, polarity, comparisonPeriodLabel,
+}: {
+  direction: TrendDirection; pct?: number; status?: KpiStatusValue; polarity?: KpiPolarity; comparisonPeriodLabel?: string;
+}) {
+  const symbol = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '–';
+  const tone = status && polarity ? trendTone({ status, direction, trendPct: pct ?? 0, polarity }) : direction === 'flat' ? 'neutral' : 'neutral';
+  const sign = direction === 'up' ? '+' : direction === 'down' ? '-' : '';
   return (
-    <span className={`trend-badge ${direction === 'flat' ? 'is-flat' : 'is-neutral'}`}>
-      {symbol}{pct !== undefined && direction !== 'flat' ? ` ${Math.abs(pct).toFixed(1)}%` : ''}
+    <span className={`trend-badge ${TONE_CLASS[tone]}`} title={comparisonPeriodLabel ? `vs ${comparisonPeriodLabel}` : undefined}>
+      {symbol}{pct !== undefined ? ` ${sign}${Math.abs(pct).toFixed(1)}%` : ''}
     </span>
   );
 }

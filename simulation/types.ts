@@ -1,6 +1,7 @@
 import type {
   LatLng, HazardMode, Severity, ScenarioData, Sensor, InfraLink, InfraPoint, UtilityStatus,
   Asset, StockItem, NdrfTeam, CommsMessage, Convoy, CutoffVillage, District, MovingAsset,
+  AlertRecord, KpiThresholdInfo,
 } from '@shared';
 
 /** The fixture shape the engine is seeded from — the initial-state baseline, not final numbers. */
@@ -17,6 +18,8 @@ export interface LiveVillage {
   rescued: number;
   /** People unaccounted for (distinct from `vulnerable` — not-yet-evacuated risk). Only ever decreases, as search-and-rescue resolves cases. */
   missing: number;
+  /** Confirmed dead — only ever increases, stepped at shock events then trickling slowly from the missing pool (never from `rescued`). */
+  casualties: number;
   warned: boolean;
   reliefDelivered: boolean;
   cutOff: boolean;
@@ -166,18 +169,22 @@ export interface SimulationState {
   lessons: LiveLesson[];
   training: LiveTraining[];
   movers: LiveMover[];
+  alerts: AlertRecord[];
+  alertSeq: number;
 
   /** Real per-district baseline rows (name/severity/center/population) — static, but kept on
    * live state (not re-fetched from the baseline elsewhere) so district-aware derivations stay
    * pure functions of `state`. */
   districts: District[];
   districtsTotal: number;
-  severityIndex: number; // 0-1, carried from the baseline's average district severity
+  /** Per-KPI warning/critical/target/polarity, static but carried on state (not server-only catalog
+   * code) so the alert engine's "KPI crossed critical" rule works identically in static/browser mode. */
+  kpiThresholds: Record<string, KpiThresholdInfo>;
 
   // Hazard-specific extras (undefined/empty when not applicable to `hazard`)
   structuresAssessed?: { total: number; assessed: number };
   aftershocks: Aftershock[];
-  riverLevel?: { current: number; dangerMark: number };
+  riverLevel?: { current: number; dangerMark: number; laggedRain: number; surge: number };
   inundatedAreaKm2?: number;
   hospitalBeds?: { total: number; occupied: number };
   fuelStockHoursLeft?: number;

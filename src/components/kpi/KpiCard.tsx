@@ -1,11 +1,67 @@
-import { ChevronRight, Table2 } from 'lucide-react';
+import { ChevronRight, Info, Table2 } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { ProvenanceChip, KpiStatusBadge, TrendArrow } from './badges';
+import { fmtOf } from '../../lib/format';
+import type { KpiPolarity } from '@shared';
+
+interface ThresholdSegment {
+  tone: 'good' | 'watch' | 'bad';
+  label: string;
+  active: boolean;
+}
+
+/** The threshold line's 3 coloured segments, in ascending-value order, respecting polarity — the
+ * middle segment is a closed range, the two ends are open ("≤ x" / "> y"). `target_band` shows
+ * distance-from-target bands instead, since it has no single "good direction". */
+function thresholdSegments(
+  polarity: KpiPolarity, warning: number, critical: number, target: number | undefined,
+  rawValue: number, fmt: (n: number) => string,
+): ThresholdSegment[] {
+  if (polarity === 'target_band' && target !== undefined) {
+    const wDist = Math.abs(warning - target);
+    const cDist = Math.abs(critical - target);
+    const deviation = Math.abs(rawValue - target);
+    return [
+      { tone: 'good', label: `± ${fmt(wDist)} of ${fmt(target)}`, active: deviation < wDist },
+      { tone: 'watch', label: `± ${fmt(cDist)}`, active: deviation >= wDist && deviation < cDist },
+      { tone: 'bad', label: 'beyond', active: deviation >= cDist },
+    ];
+  }
+  if (polarity === 'higher_better') {
+    return [
+      { tone: 'bad', label: `≤ ${fmt(critical)}`, active: rawValue <= critical },
+      { tone: 'watch', label: `${fmt(critical)}–${fmt(warning)}`, active: rawValue > critical && rawValue <= warning },
+      { tone: 'good', label: `> ${fmt(warning)}`, active: rawValue > warning },
+    ];
+  }
+  // lower_better
+  return [
+    { tone: 'good', label: `≤ ${fmt(warning)}`, active: rawValue <= warning },
+    { tone: 'watch', label: `${fmt(warning)}–${fmt(critical)}`, active: rawValue > warning && rawValue <= critical },
+    { tone: 'bad', label: `> ${fmt(critical)}`, active: rawValue > critical },
+  ];
+}
+
+function ThresholdLine({ p }: { p: KpiOpen }) {
+  if (p.polarity === undefined || p.polarity === 'neutral' || p.thresholdWarning === undefined || p.thresholdCritical === undefined) return null;
+  const fmt = fmtOf(p.fmt ?? 'count');
+  const segments = thresholdSegments(p.polarity, p.thresholdWarning, p.thresholdCritical, p.target, p.rawValue ?? 0, fmt);
+  return (
+    <div className="kpi-threshold-line">
+      {segments.map((s, i) => (
+        <span key={i} className={`kpi-threshold-seg tone-${s.tone} ${s.active ? 'is-active' : ''}`}>
+          <span className="kpi-threshold-dot" />{s.label}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode }) {
   const kpiOpen = useStore((s) => s.kpiOpen);
   const openKpi = useStore((s) => s.openKpi);
   const isOpen = kpiOpen?.id === p.id;
+  const fmt = fmtOf(p.fmt ?? 'count');
 
   return (
     <button
@@ -17,25 +73,31 @@ export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode })
       aria-label={`${p.label}: ${p.value}${p.unit ? ' ' + p.unit : ''}. Open details`}
     >
       <div className="kpi-top">
-        <span className="kpi-label">{p.label}</span>
         <span className={`kpi-icon tone-${p.tone ?? 'accent'} ${p.ai ? 'is-ai' : ''}`}>{p.icon}</span>
+        <span className="kpi-label">{p.label}</span>
+        {p.description && (
+          <span className="kpi-info-icon" title={p.description}><Info size={12} aria-hidden="true" /></span>
+        )}
+        {p.trend ?? (p.trendDirection && (
+          <TrendArrow
+            direction={p.trendDirection} pct={p.trendPct} status={p.status} polarity={p.polarity}
+            comparisonPeriodLabel={p.comparisonPeriodLabel}
+          />
+        ))}
       </div>
       <div className="kpi-value-row">
         <div className="kpi-value astk-numeric">
           {p.displayType === 'table' && <Table2 size={16} style={{ marginRight: 6, color: 'var(--app-text-faint)' }} />}
-          {p.value}{p.unit ? <span style={{ fontSize: 16, marginLeft: 4, color: 'var(--app-text-faint)' }}>{p.unit}</span> : null}
+          {p.value}{p.unit ? <span className="kpi-unit">{p.unit}</span> : null}
         </div>
-        {p.trend ?? (p.trendDirection && <TrendArrow direction={p.trendDirection} pct={p.trendPct} />)}
+        {p.target !== undefined && <span className="kpi-target">Target {fmt(p.target)}{p.unit ? ` ${p.unit}` : ''}</span>}
       </div>
-      {(p.status || p.provenance) && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2, marginBottom: 2 }}>
-          {p.status && <KpiStatusBadge status={p.status} />}
-          {p.provenance && <ProvenanceChip provenance={p.provenance} />}
-        </div>
-      )}
+      {p.description && <div className="kpi-description">{p.description}</div>}
+      <ThresholdLine p={p} />
       <div className="kpi-foot">
-        <span className="kpi-foot-text">{p.foot ?? p.sub}</span>
-        <span className="kpi-more">Details <ChevronRight size={12} /></span>
+        {p.status && <KpiStatusBadge status={p.status} />}
+        {p.provenance && <ProvenanceChip provenance={p.provenance} />}
+        <span className="kpi-more">View details <ChevronRight size={12} /></span>
       </div>
     </button>
   );

@@ -2,12 +2,66 @@ import { prisma } from '../../db.js';
 import { computeKpiStatus, trendDirection, trendPct as trendPctFn } from './kpiStatus.js';
 import type { HazardMode, Horizon, KpiInsight, KpiSeriesPoint, KpiModule, KpiPolarity, ProvenanceType, VerificationStatusValue } from '@shared';
 import { resolveScenarioId, getScenarioRegion } from '../../lib/scenarioRepo.js';
+import { getEngine } from '../../simulation/engine.js';
+import { deriveKpis } from '@simulation';
 
 const HORIZON_HOURS: Record<Horizon, number> = { '12H': 12, '24H': 24, '7D': 168, '30D': 720, '90D': 2160, '180D': 4320, '1Y': 8760 };
-const HORIZON_STEP_HOURS: Record<Horizon, number> = { '12H': 1, '24H': 2, '7D': 12, '30D': 48, '90D': 144, '180D': 288, '1Y': 576 };
 const HORIZON_POINTS = 12;
+/** Event kinds worth marking on a chart — narrative/causal moments, not every minor state nudge. */
+const NOTABLE_EVENT_KINDS = [
+  'hazard.onset', 'warning', 'landfall', 'breach', 'inundation', 'main_shock', 'aftershock',
+  'slides', 'roads_blocked', 'road_blocked', 'rescue_peak', 'rescue', 'search_and_rescue',
+  'clearance_underway', 'recede', 'restoration', 'relief', 'camps',
+];
 
 const toneFromDb: Record<string, string> = { ACCENT: 'accent', INFO: 'info', SUCCESS: 'success', WARNING: 'warning', DANGER: 'danger', NEUTRAL: 'neutral' };
+
+/** Forward-fills `pointCount` evenly-spaced buckets across [windowStart, windowEnd] from snapshots
+ * (ascending by `recordedAt`) — each bucket takes the last known value recorded at or before its own
+ * end, so the chart shows "what was true at that time," not an interpolated guess. */
+function bucketValues(snapshots: { value: number; recordedAt: Date }[], windowStart: number, windowEnd: number, pointCount: number): number[] {
+  if (snapshots.length === 0) return new Array(pointCount).fill(0);
+  const bucketMs = Math.max(1, (windowEnd - windowStart) / pointCount);
+  const before = snapshots.filter((s) => s.recordedAt.getTime() <= windowStart);
+  const inWindow = snapshots.filter((s) => s.recordedAt.getTime() > windowStart);
+  let lastKnown = before.length ? before[before.length - 1].value : snapshots[0].value;
+  let idx = 0;
+  const out: number[] = [];
+  for (let b = 0; b < pointCount; b++) {
+    const bucketEnd = windowStart + bucketMs * (b + 1);
+    while (idx < inWindow.length && inWindow[idx].recordedAt.getTime() <= bucketEnd) {
+      lastKnown = inWindow[idx].value;
+      idx++;
+    }
+    out.push(lastKnown);
+  }
+  return out;
+}
+
+/** Holt's linear-trend exponential smoothing: fits a level + trend from real bucketed history, then
+ * projects forward — a real (if simple, and honestly labelled "simulated") statistical forecast,
+ * replacing a flat/linear-only projection. */
+function holtForecast(values: number[], periods: number, alpha = 0.3, beta = 0.15): number[] {
+  if (values.length === 0) return new Array(periods).fill(0);
+  let level = values[0];
+  let trend = values.length > 1 ? values[1] - values[0] : 0;
+  for (let i = 1; i < values.length; i++) {
+    const v = values[i];
+    const prevLevel = level;
+    level = alpha * v + (1 - alpha) * (level + trend);
+    trend = beta * (level - prevLevel) + (1 - beta) * trend;
+  }
+  const out: number[] = [];
+  for (let h = 1; h <= periods; h++) out.push(level + trend * h);
+  return out;
+}
+
+function labelFor(hoursAgo: number, totalHours: number): string {
+  if (Math.abs(hoursAgo) < 1e-6) return 'NOW';
+  const sign = hoursAgo > 0 ? '-' : '+';
+  const mag = Math.abs(hoursAgo);
+  return totalHours > 48 ? `T${sign}${Math.round(mag / 24)}d` : `T${sign}${Math.round(mag)}h`;
+}
 
 export async function getKpiInsight(
   hazard: HazardMode,
@@ -27,8 +81,14 @@ export async function getKpiInsight(
   if (snapshots.length === 0) return null;
 
   const latest = snapshots[snapshots.length - 1];
+  // The "current" value is always the live engine's own number (exactly what the card's WS feed
+  // shows) — `latest` (a persisted KpiSnapshot) is consulted only for history/previous-value/trend,
+  // never for "now". This is what keeps the card, this drawer and the export that embeds this same
+  // payload from ever disagreeing for the same tick.
+  const engine = getEngine(hazard);
+  const currentValue = (engine ? deriveKpis(engine.state)[kpiKey] : undefined) ?? latest.value;
   const polarity = def.polarity.toLowerCase() as KpiPolarity;
-  const { status, reason } = computeKpiStatus(def.label, latest.value, def.unit ?? undefined, polarity, def.target, def.thresholdWarning, def.thresholdCritical);
+  const { status, reason } = computeKpiStatus(def.label, currentValue, def.unit ?? undefined, polarity, def.target, def.thresholdWarning, def.thresholdCritical);
   const region = await getScenarioRegion(scenarioId);
 
   const provenanceBlock = {
@@ -47,7 +107,7 @@ export async function getKpiInsight(
     label: def.label,
     description: def.description,
     unit: def.unit ?? undefined,
-    value: latest.value,
+    value: currentValue,
     target: def.target ?? undefined,
     tone: toneFromDb[def.tone] as KpiInsight['tone'],
     fmt: def.fmt.toLowerCase() as KpiInsight['fmt'],
@@ -71,57 +131,75 @@ export async function getKpiInsight(
     const prevSnap = snapshots[snapshots.length - 2] ?? latest;
     return {
       ...base,
-      trendDirection: trendDirection(latest.value, prevSnap.value),
-      trendPct: trendPctFn(latest.value, prevSnap.value),
+      trendDirection: trendDirection(currentValue, prevSnap.value),
+      trendPct: trendPctFn(currentValue, prevSnap.value),
       previousValue: prevSnap.value,
-      series: [], forecastValue: latest.value, forecastRangePct: 0, vsPreviousPct: 0,
+      series: [], forecastValue: currentValue, forecastRangePct: 0, vsPreviousPct: 0,
       breakdown: [], breakdownDimensionLabel: '', districts: [],
       advisory: { id: `rule.${def.key}`, text: reason, applied: false },
     };
   }
 
-  const stepHours = HORIZON_STEP_HOURS[horizon];
   const totalHours = HORIZON_HOURS[horizon];
-  const pointCount = Math.min(HORIZON_POINTS, Math.max(4, Math.round(totalHours / stepHours)));
+  const totalMs = totalHours * 3600 * 1000;
+  const now = Date.now();
+  const windowStart = now - totalMs;
+  const bucketed = bucketValues(snapshots, windowStart, now, HORIZON_POINTS);
+  const previousBucketed = withCompare ? bucketValues(snapshots, windowStart - totalMs, windowStart, HORIZON_POINTS) : [];
+
+  // Notable events placed onto this horizon window by tick-proximity to "now" — an approximation
+  // (1 tick ≈ 1 real second at 1x speed; this doesn't correct for time spent at 10x/60x or the
+  // headless boot fast-forward), good enough to place a marker near the right spot on the chart.
+  const eventsByBucket = new Map<number, string[]>();
+  if (engine) {
+    const notable = await prisma.simulationEvent.findMany({
+      where: { scenarioId, kind: { in: NOTABLE_EVENT_KINDS } }, orderBy: { tick: 'desc' }, take: 40,
+    });
+    for (const e of notable) {
+      const hoursAgo = (engine.state.tick - e.tick) / 3600;
+      if (hoursAgo < 0 || hoursAgo > totalHours) continue;
+      const b = Math.min(HORIZON_POINTS - 1, Math.max(0, Math.round(HORIZON_POINTS - (hoursAgo / totalHours) * HORIZON_POINTS)));
+      const list = eventsByBucket.get(b) ?? [];
+      list.push(e.kind);
+      eventsByBucket.set(b, list);
+    }
+  }
 
   const series: KpiSeriesPoint[] = [];
-  const histLen = snapshots.length;
-  for (let i = pointCount; i >= 1; i--) {
-    const idx = Math.max(0, histLen - 1 - Math.round((i * stepHours) / 1));
-    const snap = snapshots[idx] ?? snapshots[0];
-    const prevIdx = Math.max(0, idx - Math.round(totalHours / stepHours));
-    const prevSnap = snapshots[prevIdx] ?? snap;
-    const hoursBack = i * stepHours;
-    const label = labelFor(-hoursBack, stepHours);
-    series.push({ t: label, actual: snap.value, previous: withCompare ? prevSnap.value : undefined });
+  for (let b = 0; b < HORIZON_POINTS; b++) {
+    const hoursAgo = (totalHours * (HORIZON_POINTS - b)) / HORIZON_POINTS;
+    series.push({
+      t: labelFor(hoursAgo, totalHours),
+      actual: bucketed[b],
+      previous: withCompare ? previousBucketed[b] : undefined,
+      events: eventsByBucket.get(b),
+    });
   }
-  const periodAgoIdx = Math.max(0, histLen - 1 - Math.round(totalHours / 1));
-  series.push({ t: 'NOW', actual: latest.value, previous: withCompare ? snapshots[periodAgoIdx]?.value : undefined });
+  series.push({ t: 'NOW', actual: currentValue, previous: withCompare ? previousBucketed[HORIZON_POINTS - 1] : undefined });
 
-  const trailing = snapshots.slice(-Math.min(snapshots.length, pointCount + 1)).map((s) => s.value);
-  const trend = trailing.length >= 2 ? (trailing[trailing.length - 1] - trailing[0]) / (trailing.length - 1) : 0;
-  const bandPct = 0.12;
+  const forecastSeries = withForecast ? holtForecast([...bucketed, currentValue], HORIZON_POINTS) : [];
   if (withForecast) {
-    for (let i = 1; i <= pointCount; i++) {
-      const projected = latest.value + trend * i;
+    for (let h = 1; h <= HORIZON_POINTS; h++) {
+      const projected = Math.max(0, forecastSeries[h - 1]);
+      const bandPct = 0.05 * Math.sqrt(h); // widens with forecast distance — an approximate 95% band, not a true statistical CI
       series.push({
-        t: labelFor(i * stepHours, stepHours),
-        forecast: Math.max(0, Math.round(projected)),
+        t: labelFor(-((totalHours * h) / HORIZON_POINTS), totalHours),
+        forecast: Math.round(projected),
         bandLow: Math.max(0, Math.round(projected * (1 - bandPct))),
-        bandHigh: Math.max(0, Math.round(projected * (1 + bandPct))),
+        bandHigh: Math.round(projected * (1 + bandPct)),
       });
     }
   }
 
-  const forecastValue = Math.max(0, Math.round(latest.value + trend * pointCount));
-  const prevPeriodVal = snapshots[periodAgoIdx]?.value ?? latest.value;
-  const vsPreviousPct = prevPeriodVal !== 0 ? Math.round(((latest.value - prevPeriodVal) / prevPeriodVal) * 1000) / 10 : 0;
+  const forecastValue = withForecast ? Math.max(0, Math.round(forecastSeries[forecastSeries.length - 1])) : currentValue;
+  const prevPeriodVal = previousBucketed.length ? previousBucketed[previousBucketed.length - 1] : currentValue;
+  const vsPreviousPct = prevPeriodVal !== 0 ? Math.round(((currentValue - prevPeriodVal) / prevPeriodVal) * 1000) / 10 : 0;
 
   const districtRows = await prisma.district.findMany({ where: { scenarioId } });
   const totalPop = districtRows.reduce((a, d) => a + d.populationAffected, 0) || 1;
   const filtered = district && district !== 'All' ? districtRows.filter((d) => d.name === district) : districtRows;
   const breakdown = filtered
-    .map((d) => ({ label: d.name, value: Math.round(latest.value * (d.populationAffected / totalPop)) }))
+    .map((d) => ({ label: d.name, value: Math.round(currentValue * (d.populationAffected / totalPop)) }))
     .sort((a, b) => b.value - a.value);
 
   const appliedAdvisory = await prisma.advisory.findFirst({ where: { scenarioId, kpiId: kpiKey, appliedAt: { not: null } }, orderBy: { appliedAt: 'desc' } });
@@ -129,22 +207,16 @@ export async function getKpiInsight(
 
   return {
     ...base,
-    trendDirection: trendDirection(latest.value, prevSnapForTrend.value),
-    trendPct: trendPctFn(latest.value, prevSnapForTrend.value),
+    trendDirection: trendDirection(currentValue, prevSnapForTrend.value),
+    trendPct: trendPctFn(currentValue, prevSnapForTrend.value),
     previousValue: prevPeriodVal,
     series,
     forecastValue,
-    forecastRangePct: Math.round(bandPct * 100),
+    forecastRangePct: Math.round(0.05 * Math.sqrt(HORIZON_POINTS) * 100),
     vsPreviousPct,
     breakdown,
     breakdownDimensionLabel: 'by district',
     districts: districtRows.map((d) => d.name),
     advisory: { id: appliedAdvisory?.id ?? `rule.${def.key}`, text: appliedAdvisory?.text ?? reason, applied: !!appliedAdvisory },
   };
-}
-
-function labelFor(hoursOffset: number, stepHours: number): string {
-  const sign = hoursOffset > 0 ? '+' : hoursOffset < 0 ? '-' : '';
-  const mag = Math.abs(hoursOffset);
-  return stepHours >= 24 ? `T${sign}${Math.round(mag / 24)}d` : `T${sign}${mag}h`;
 }

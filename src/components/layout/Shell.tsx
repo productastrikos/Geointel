@@ -8,6 +8,8 @@ import { ToastStack } from '../ui/Toasts';
 import { KpiDrawer } from '../kpi/KpiDrawer';
 import { PreviewDrawer } from '../kpi/PreviewDrawer';
 import { DocumentStudio } from '../studio/DocumentStudio';
+import { AlertDrawer } from '../alerts/AlertDrawer';
+import { AlertsOverviewPanel } from '../alerts/AlertsOverviewPanel';
 import { PresentationOverlay } from './PresentationMode';
 import { ScenarioBoundary } from './ScenarioBoundary';
 import { useLiveUpdates } from '../../hooks/useLiveUpdates';
@@ -41,6 +43,8 @@ export function Shell() {
         {kpiOpen && <KpiDrawer k={kpiOpen} onClose={closeKpi} />}
         {!kpiOpen && previewOpen && <PreviewDrawer spec={previewOpen} onClose={closePreview} />}
         {studioOpen && <DocumentStudio />}
+        <AlertDrawer />
+        <AlertsOverviewPanel />
         {presentationMode && <PresentationOverlay />}
       </ScenarioBoundary>
       <ToastStack />

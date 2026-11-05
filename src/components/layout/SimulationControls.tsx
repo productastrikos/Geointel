@@ -5,6 +5,11 @@ import { useSimulationControl } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
 
 const SPEEDS: (1 | 10 | 60)[] = [1, 10, 60];
+type Phase = 'warning' | 'impact' | 'peak_response' | 'recovery';
+const PHASES: { value: Phase; label: string }[] = [
+  { value: 'warning', label: 'Warning' }, { value: 'impact', label: 'Impact' },
+  { value: 'peak_response', label: 'Peak response' }, { value: 'recovery', label: 'Recovery' },
+];
 
 /** Header controls: pause/resume, speed, freeze-for-presentation, reset — plus the "Simulation · Tick N · time" badge. */
 export function SimulationControls() {
@@ -17,6 +22,10 @@ export function SimulationControls() {
 
   function send(action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset', speedArg?: 1 | 10 | 60) {
     control.mutate({ scenarioHazard: hazardMode, action, speed: speedArg });
+  }
+
+  function jumpToPhase(phase: Phase) {
+    control.mutate({ scenarioHazard: hazardMode, action: 'jumpToPhase', phase });
   }
 
   const timeLabel = at ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--';
@@ -62,6 +71,14 @@ export function SimulationControls() {
           <button className="icon-btn" type="button" aria-label="Reset scenario" title="Reset scenario" onClick={() => send('reset')}>
             <RotateCcw size={14} />
           </button>
+
+          <select
+            className="app-select sim-phase-select" aria-label="Jump to phase" title="Jump to phase"
+            value="" onChange={(e) => { if (e.target.value) jumpToPhase(e.target.value as Phase); }}
+          >
+            <option value="" disabled>Jump to phase…</option>
+            {PHASES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
         </>
       )}
     </div>

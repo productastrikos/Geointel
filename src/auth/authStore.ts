@@ -52,6 +52,7 @@ const CAN_SEE: Record<string, AuthUser['role'][]> = {
   buildPlan: ['admin', 'commander'],
   controlSimulation: ['admin', 'commander'],
   applyAdvisory: ['admin', 'commander', 'agency_officer'],
+  manageAlerts: ['admin', 'commander', 'agency_officer'],
   manageUsers: ['admin'],
 };
 

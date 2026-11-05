@@ -8,6 +8,7 @@ import { createInitialState } from './state.js';
 import { advanceTick } from './rules.js';
 import { deriveKpis } from './kpiDerive.js';
 import { deriveOperationalInsights } from './insightRows.js';
+import { PHASE_TICKS } from './realism.js';
 import type { SimulationState } from './types.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
@@ -30,6 +31,8 @@ describe('simulation consistency rules (brief: conservation and monotonicity, 10
       let prevDelivered = 0;
       let prevRestored = 0;
       let prevMissing = state.villages.reduce((s, v) => s + v.missing, 0);
+      let prevCasualties = 0;
+      let restoredAtLandfall: number | null = null;
       let prevGroundPositions = new Map(state.ndrfTeams.map((t) => [t.id, t.pos]));
 
       for (let tick = 1; tick <= TICKS; tick++) {
@@ -40,15 +43,22 @@ describe('simulation consistency rules (brief: conservation and monotonicity, 10
         const delivered = state.convoys.filter((c) => c.delivered).length;
         const restored = state.utilities.reduce((s, u) => s + u.restoredShare, 0);
         const missing = state.villages.reduce((s, v) => s + v.missing, 0);
+        const casualties = state.villages.reduce((s, v) => s + v.casualties, 0);
 
-        // Monotonic: rescued/evacuated/delivered/restored never decrease tick-over-tick; missing never increases.
+        // Monotonic: rescued/evacuated/delivered/casualties never decrease tick-over-tick; missing never increases.
+        // `restored` is exempted for cyclone only — landfall deliberately knocks utilities down sharply
+        // (brief: "power and telecom outages jump at landfall... recover on a restoration curve"),
+        // checked separately below instead of as a blanket non-decrease invariant.
         expect(rescued).toBeGreaterThanOrEqual(prevRescued);
         expect(evacuated).toBeGreaterThanOrEqual(prevEvacuated);
         expect(delivered).toBeGreaterThanOrEqual(prevDelivered);
-        expect(restored).toBeGreaterThanOrEqual(prevRestored);
+        if (hazard !== 'cyclone') expect(restored).toBeGreaterThanOrEqual(prevRestored);
         expect(missing).toBeLessThanOrEqual(prevMissing);
         expect(missing).toBeGreaterThanOrEqual(0);
-        prevRescued = rescued; prevEvacuated = evacuated; prevDelivered = delivered; prevRestored = restored; prevMissing = missing;
+        expect(casualties).toBeGreaterThanOrEqual(prevCasualties);
+        prevRescued = rescued; prevEvacuated = evacuated; prevDelivered = delivered; prevRestored = restored; prevMissing = missing; prevCasualties = casualties;
+
+        if (hazard === 'cyclone' && state.tick === 181) restoredAtLandfall = restored; // one tick after landfall's sharp drop
 
         // Ground movement respects blocked roads: while any road is blocked, no NDRF team position changes.
         const roadsBlockedNow = state.roads.some((r) => r.status === 'blocked');
@@ -103,7 +113,27 @@ describe('simulation consistency rules (brief: conservation and monotonicity, 10
       for (const v of state.villages) {
         expect(v.evacuated).toBeLessThanOrEqual(v.population);
         expect(v.evacuated).toBeGreaterThanOrEqual(0);
+        expect(v.missing).toBeGreaterThanOrEqual(0);
+        expect(v.casualties).toBeGreaterThanOrEqual(0);
       }
+
+      // Cyclone's utilities genuinely recover after the landfall dip, rather than staying knocked out.
+      if (hazard === 'cyclone' && restoredAtLandfall !== null) {
+        const finalRestored = state.utilities.reduce((s, u) => s + u.restoredShare, 0);
+        expect(finalRestored).toBeGreaterThan(restoredAtLandfall);
+      }
+
+      // Flood: inundated area only exists while the river is above its danger mark — the causal link
+      // the hydrograph is supposed to create, not two independently-moving numbers.
+      if (hazard === 'flood' && state.riverLevel && state.inundatedAreaKm2 !== undefined) {
+        if (state.riverLevel.current <= state.riverLevel.dangerMark) expect(state.inundatedAreaKm2).toBe(0);
+        else expect(state.inundatedAreaKm2).toBeGreaterThan(0);
+      }
+
+      // Evacuation and camp occupancy move together: nobody is in a camp who wasn't evacuated from somewhere.
+      const totalEvacuatedFinal = state.villages.reduce((s, v) => s + v.evacuated, 0);
+      const totalCampOccupancy = state.reliefCamps.reduce((s, c) => s + c.occupancy, 0);
+      expect(totalCampOccupancy).toBeLessThanOrEqual(totalEvacuatedFinal);
     });
   }
 });
@@ -157,5 +187,47 @@ describe('KPI derivation matches independently-recomputed sums (brief: sample ti
     const missing = KPI_CATALOG.map((k) => k.key).filter((key) => !(key in kpis));
     expect(missing).toEqual([]);
     expect(KPI_CATALOG.length).toBe(69);
+  });
+});
+
+/**
+ * Data-sanity checks (brief, stage 4): at the demo's own default boot phase (Peak response — see
+ * PHASE_TICKS), the hazard-specific headline numbers that drove this stage's work must look like an
+ * active incident, not a cold-start placeholder. This only checks keys genuinely meaningful for that
+ * specific hazard's own storyline (e.g. seismic has no "evacuation" — it was never scripted here).
+ */
+describe('data sanity at Peak response (brief: no placeholder 0%/100% headline values mid-incident)', () => {
+  function atPeakResponse(hazard: HazardMode, seed: string): SimulationState {
+    return runTicks(hazard, seed, PHASE_TICKS[hazard].peak_response);
+  }
+
+  it('cyclone: evacuation, landfall-driven progress and lifeline restoration are all genuinely mid-range', () => {
+    const kpis = deriveKpis(atPeakResponse('cyclone', 'peak-sanity-cyclone'));
+    expect(kpis.people_evacuated).toBeGreaterThan(0);
+    expect(kpis.evacuated_before_landfall).toBeGreaterThan(0);
+    expect(kpis.fishermen_accounted_for).toBeGreaterThan(0);
+    expect(kpis.fishermen_accounted_for).toBeLessThan(100); // brief: rises toward, never exactly to, 100%
+    expect(kpis.lifelines_restored).toBeGreaterThan(0);
+    expect(kpis.lifelines_restored).toBeLessThan(100);
+  });
+
+  it('flood: the river is genuinely mid-hydrograph, not at a placeholder reading', () => {
+    const kpis = deriveKpis(atPeakResponse('flood', 'peak-sanity-flood'));
+    expect(kpis.people_evacuated).toBeGreaterThan(0);
+    expect(kpis.river_level_vs_danger_mark).toBeGreaterThan(0);
+    expect(kpis.inundated_area).toBeGreaterThan(0);
+  });
+
+  it('landslide: rescue and evacuation have genuinely progressed from the scripted slide', () => {
+    const kpis = deriveKpis(atPeakResponse('landslide', 'peak-sanity-landslide'));
+    expect(kpis.people_evacuated).toBeGreaterThan(0);
+    expect(kpis.people_rescued).toBeGreaterThan(0);
+  });
+
+  it('seismic: structural assessment and rescue have genuinely progressed from the main shock', () => {
+    const kpis = deriveKpis(atPeakResponse('seismic', 'peak-sanity-seismic'));
+    expect(kpis.people_rescued).toBeGreaterThan(0);
+    expect(kpis.structures_assessed).toBeGreaterThan(0);
+    expect(kpis.structures_assessed).toBeLessThan(100);
   });
 });

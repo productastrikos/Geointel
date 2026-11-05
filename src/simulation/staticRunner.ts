@@ -21,6 +21,7 @@ export function startStaticEngine(hazard: HazardMode, baseline: ScenarioBaseline
       tick: state.tick, at: state.at, kpis: deriveKpis(state),
       positions: Object.fromEntries(state.movers.map((m) => [m.id, m.pos])),
       ndrfPositions: Object.fromEntries(state.ndrfTeams.map((t) => [t.id, t.pos])),
+      alerts: state.alerts,
       paused: false, frozen: false, speed: 1,
     };
     applyPayload(hazard, payload);

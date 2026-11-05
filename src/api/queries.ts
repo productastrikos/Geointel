@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { apiJson, apiFetch } from './client';
 import { useStore } from '../store/uiStore';
+import { useSimulationStore } from '../store/simulationStore';
 import type {
   ScenarioData, HazardMode, KpiInsight, KpiTileDef, Horizon, AdvisorySummary, AdvisoryDetail, DocSpec, ExportFormat,
-  KpiModule, OperationalInsightTable, SourceEntry,
+  KpiModule, OperationalInsightTable, SourceEntry, AlertRecord,
 } from '@shared';
 
 export interface ReplayEvent {
@@ -108,8 +109,12 @@ export function useApplyAdvisory() {
 /** Pause/resume/speed/reset/freeze — the simulation's own state change is pushed back over the WS `tick` message, not the mutation response. */
 export function useSimulationControl() {
   return useMutation({
-    mutationFn: (vars: { scenarioHazard: HazardMode; action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset'; speed?: 1 | 10 | 60 }) =>
-      apiJson('/simulation/control', { method: 'POST', body: JSON.stringify(vars) }),
+    mutationFn: (vars: {
+      scenarioHazard: HazardMode;
+      action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset' | 'jumpToPhase';
+      speed?: 1 | 10 | 60;
+      phase?: 'warning' | 'impact' | 'peak_response' | 'recovery';
+    }) => apiJson('/simulation/control', { method: 'POST', body: JSON.stringify(vars) }),
   });
 }
 
@@ -166,4 +171,54 @@ export async function downloadExport(spec: DocSpec, format: ExportFormat, hazard
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+// ---- Alert engine (banner / bell / drill-down) — the live records themselves are read from
+// `useSimAlerts` (fed by the WS tick + 'alert.updated' broadcasts), not refetched here; these
+// mutations just POST the action and apply the result to that same store immediately. ----
+
+function useAlertMutation<TVars extends { scenarioHazard: HazardMode; alertId: string }>(
+  path: (v: TVars) => string, body: (v: TVars) => Record<string, unknown>,
+) {
+  return useMutation({
+    mutationFn: (vars: TVars) =>
+      apiJson<AlertRecord>(path(vars), { method: 'POST', body: JSON.stringify({ scenarioHazard: vars.scenarioHazard, ...body(vars) }) }),
+    onSuccess: (alert, vars) => useSimulationStore.getState().applyAlertUpdate(vars.scenarioHazard, alert),
+  });
+}
+
+export function useAcknowledgeAlert() {
+  return useAlertMutation<{ scenarioHazard: HazardMode; alertId: string }>(
+    (v) => `/alerts/${v.alertId}/acknowledge`, () => ({}),
+  );
+}
+export function useAssignAlert() {
+  return useAlertMutation<{ scenarioHazard: HazardMode; alertId: string; agency: string }>(
+    (v) => `/alerts/${v.alertId}/assign`, (v) => ({ agency: v.agency }),
+  );
+}
+export function useEscalateAlert() {
+  return useAlertMutation<{ scenarioHazard: HazardMode; alertId: string }>(
+    (v) => `/alerts/${v.alertId}/escalate`, () => ({}),
+  );
+}
+export function useResolveAlert() {
+  return useAlertMutation<{ scenarioHazard: HazardMode; alertId: string; note: string }>(
+    (v) => `/alerts/${v.alertId}/resolve`, (v) => ({ note: v.note }),
+  );
+}
+export function useSnoozeAlert() {
+  return useAlertMutation<{ scenarioHazard: HazardMode; alertId: string; minutes?: number }>(
+    (v) => `/alerts/${v.alertId}/snooze`, (v) => ({ minutes: v.minutes ?? 15 }),
+  );
+}
+
+export function useApplyAlertAction() {
+  return useMutation({
+    mutationFn: (vars: { scenarioHazard: HazardMode; alertId: string; actionText: string; ownerAgency: string }) =>
+      apiJson<{ task: { id: string }; alert: AlertRecord | null }>(`/alerts/${vars.alertId}/apply`, {
+        method: 'POST', body: JSON.stringify({ scenarioHazard: vars.scenarioHazard, actionText: vars.actionText, ownerAgency: vars.ownerAgency }),
+      }),
+    onSuccess: (data, vars) => { if (data.alert) useSimulationStore.getState().applyAlertUpdate(vars.scenarioHazard, data.alert); },
+  });
 }

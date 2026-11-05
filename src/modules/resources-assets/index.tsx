@@ -7,6 +7,7 @@ import { Modal } from '../../components/ui/Modal';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
+import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { MapPanel, LegendRow } from '../../components/map/MapPanel';
 import { useScenario, useModuleKpis } from '../../api/queries';
 import { useCreateAssetRequest, useAssetRequests, useDecideAssetRequest } from './queries';
@@ -86,6 +87,7 @@ export default function Resources() {
         )}
       />
 
+      <AttentionBanner module="resources" />
       <AdvisoryStrip pageId="resources" module="resources" />
 
       <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Boxes} />

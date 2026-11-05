@@ -2,7 +2,7 @@ import type { KpiTileDef } from '@shared';
 import { KpiCard } from './KpiCard';
 import { MoreIndicators } from './MoreIndicators';
 import { partitionKpis } from '../../lib/kpiTiers';
-import { fmtOf } from '../../lib/format';
+import { fmtOf, pluralizeUnit } from '../../lib/format';
 import { useStore } from '../../store/uiStore';
 import { useSimKpis } from '../../store/simulationStore';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
@@ -18,9 +18,12 @@ function LiveKpiCard({ k, icons, defaultIcon: DefaultIcon, liveValue }: {
   const displayed = k.fmt === 'full' ? animated : Math.round(animated);
   return (
     <KpiCard
-      id={k.id} label={k.label} value={fmt(displayed)} unit={k.unit} tone={k.tone}
+      id={k.id} label={k.label} value={fmt(displayed)} unit={k.unit ? pluralizeUnit(k.unit, displayed) : undefined} tone={k.tone}
       icon={<Icon size={16} />} foot={k.footText} status={k.status} provenance={k.provenance}
       trendDirection={k.trendDirection} trendPct={k.trendPct} displayType={k.displayType} insightKind={k.insightKind}
+      description={k.description} rawValue={displayed} target={k.target} polarity={k.polarity}
+      thresholdWarning={k.thresholdWarning} thresholdCritical={k.thresholdCritical}
+      comparisonPeriodLabel={k.comparisonPeriodLabel} fmt={k.fmt}
     />
   );
 }

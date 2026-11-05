@@ -6,6 +6,7 @@ import { Panel, ProgressBar, StatusChip, EmptyState } from '../../components/ui/
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
+import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { MapPanel, LegendRow } from '../../components/map/MapPanel';
 import { HeatLayer } from '../../components/map/HeatLayer';
 import { useScenario, useModuleKpis } from '../../api/queries';
@@ -72,6 +73,7 @@ export default function Operations() {
     <div className="page">
       <PageHeader title="Operations & Logistics Planning" subtitle="Inter-agency communication, supply routes, last-mile relief and operational tempo" />
 
+      <AttentionBanner module="operations" />
       <AdvisoryStrip pageId="operations" module="operations" />
 
       <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={ListChecks} />

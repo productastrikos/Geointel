@@ -14,14 +14,19 @@ async function kpiIdsFor(scenarioId: string): Promise<Record<string, string>> {
   return map;
 }
 
-/** Writes one KpiSnapshot row per catalog KPI the scenario actually seeded (brief: every 10 seconds). */
+/**
+ * Writes one KpiSnapshot row per catalog KPI the scenario actually seeded, at 1-minute resolution.
+ * `recordedAt` is real wall-clock time (not `state.at`, which is simulated time anchored to a fixed
+ * epoch far in the past) — history ordering depends on these rows always sorting after the seeded
+ * `SEED` backfill, which they only do if they carry a real, ever-increasing timestamp.
+ */
 export async function persistKpiSnapshots(scenarioId: string, state: SimulationState): Promise<void> {
   const ids = await kpiIdsFor(scenarioId);
   const values = deriveKpis(state);
-  const recordedAt = new Date(state.at);
+  const recordedAt = new Date();
   const data = Object.entries(values)
     .filter(([key]) => ids[key])
-    .map(([key, value]) => ({ kpiId: ids[key], value, recordedAt }));
+    .map(([key, value]) => ({ kpiId: ids[key], value, recordedAt, source: 'LIVE' as const }));
   if (data.length === 0) return;
   await prisma.kpiSnapshot.createMany({ data });
 }
@@ -52,5 +57,8 @@ export async function clearSimulationHistory(scenarioId: string): Promise<void> 
   await prisma.$transaction([
     prisma.simulationEvent.deleteMany({ where: { scenarioId } }),
     prisma.simulationSnapshot.deleteMany({ where: { scenarioId } }),
+    // Only ever the LIVE rows a previous engine lifetime wrote — the SEED backfill (the pre-event
+    // baseline history) must survive every restart/reset.
+    prisma.kpiSnapshot.deleteMany({ where: { source: 'LIVE', kpi: { scenarioId } } }),
   ]);
 }

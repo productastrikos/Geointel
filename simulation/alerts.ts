@@ -1,0 +1,279 @@
+import type {
+  AlertRecord, AlertEntityRef, AlertSeverityValue, KpiModule, HazardMode, LatLng,
+} from '@shared';
+import { deriveKpis } from './kpiDerive.js';
+import type { SimulationState, LiveTask } from './types.js';
+
+const HAZARD_CODE: Record<HazardMode, string> = { cyclone: 'CYC', flood: 'FLD', landslide: 'LND', seismic: 'SEI' };
+const SEVERITY_RANK: Record<AlertSeverityValue, number> = { info: 0, medium: 1, high: 2, critical: 3 };
+/** How many consecutive ticks a condition must stay clear before its alert auto-resolves — the
+ * hysteresis that stops alerts flapping open/closed on a borderline reading. */
+const HYSTERESIS_TICKS = 10;
+
+interface AlertCondition {
+  dedupeKey: string;
+  rule: string;
+  severity: AlertSeverityValue;
+  module: KpiModule;
+  title: string;
+  summary: string;
+  pos?: LatLng;
+  kpiKeys: string[];
+  entityRefs: AlertEntityRef[];
+  peopleAffected?: number;
+  assetsAffected?: number;
+}
+
+type AlertRule = (state: SimulationState) => AlertCondition[];
+
+function kpiCriticalRule(state: SimulationState): AlertCondition[] {
+  const kpis = deriveKpis(state);
+  const out: AlertCondition[] = [];
+  for (const [key, info] of Object.entries(state.kpiThresholds)) {
+    const value = kpis[key];
+    if (value === undefined) continue;
+    const isCritical =
+      info.polarity === 'higher_better' ? value <= info.critical :
+      info.polarity === 'lower_better' ? value >= info.critical :
+      info.polarity === 'target_band' && info.target !== undefined ? Math.abs(value - info.target) >= Math.abs(info.critical - info.target) :
+      false;
+    if (!isCritical) continue;
+    const u = info.unit ? ` ${info.unit}` : '';
+    out.push({
+      dedupeKey: `kpi:${key}`, rule: 'kpi_critical', severity: 'critical', module: info.module,
+      title: `${info.label} at critical level`,
+      summary: `${info.label} is ${value}${u}, past the ${info.critical}${u} critical limit.`,
+      kpiKeys: [key], entityRefs: [],
+    });
+  }
+  return out;
+}
+
+function riverAboveDangerRule(state: SimulationState): AlertCondition[] {
+  if (!state.riverLevel) return [];
+  const { current, dangerMark } = state.riverLevel;
+  if (current <= dangerMark) return [];
+  const severity: AlertSeverityValue = current >= dangerMark * 1.3 ? 'critical' : current >= dangerMark * 1.1 ? 'high' : 'medium';
+  return [{
+    dedupeKey: 'river_level', rule: 'river_above_danger', severity, module: 'situational_awareness',
+    title: 'River above danger mark',
+    summary: `River level ${current.toFixed(2)}m is above the ${dangerMark.toFixed(2)}m danger mark.`,
+    kpiKeys: ['river_level_vs_danger_mark'], entityRefs: [],
+  }];
+}
+
+function sensorOfflineRule(state: SimulationState): AlertCondition[] {
+  return state.sensors.filter((s) => s.status === 'offline').map((s) => ({
+    dedupeKey: `sensor:${s.id}`, rule: 'sensor_offline', severity: 'medium' as const, module: 'situational_awareness' as const,
+    title: `${s.name} offline`, summary: `${s.name} (${s.kind}) has stopped reporting.`,
+    pos: s.pos, kpiKeys: [], entityRefs: [{ kind: 'sensor' as const, id: s.id, label: s.name }],
+  }));
+}
+
+function roadBlockedRule(state: SimulationState): AlertCondition[] {
+  const roads = state.roads.filter((r) => r.status === 'blocked').map((r) => ({
+    dedupeKey: `road:${r.id}`, rule: 'road_blocked', severity: 'high' as const, module: 'operations' as const,
+    title: `${r.name} blocked`, summary: `${r.name} (${r.kind}) is blocked — rerouting may be needed.`,
+    kpiKeys: ['blocked_routes', 'villages_cut_off'], entityRefs: [{ kind: 'route' as const, id: r.id, label: r.name }],
+  }));
+  const infra = state.infraPoints.filter((p) => p.status !== 'open').map((p) => ({
+    dedupeKey: `infra:${p.id}`, rule: 'infra_damaged', severity: 'high' as const, module: 'operations' as const,
+    title: `${p.name} ${p.status}`, summary: `${p.name} (${p.kind}) is ${p.status}.`,
+    pos: p.pos, kpiKeys: ['infrastructure_damage'], entityRefs: [{ kind: 'route' as const, id: p.id, label: p.name }],
+  }));
+  return [...roads, ...infra];
+}
+
+function shelterOvercrowdedRule(state: SimulationState): AlertCondition[] {
+  return state.reliefCamps.filter((c) => c.capacity > 0 && c.occupancy / c.capacity > 0.8).map((c) => {
+    const ratio = c.occupancy / c.capacity;
+    return {
+      dedupeKey: `camp:${c.id}`, rule: 'shelter_overcrowded', severity: (ratio >= 0.95 ? 'critical' : 'high') as AlertSeverityValue,
+      module: 'resources' as const, title: `${c.name} over 80% capacity`,
+      summary: `${c.name} is at ${Math.round(ratio * 100)}% occupancy (${c.occupancy}/${c.capacity}).`,
+      pos: c.pos, peopleAffected: c.occupancy, kpiKeys: ['shelter_capacity_utilization'],
+      entityRefs: [{ kind: 'camp' as const, id: c.id, label: c.name }],
+    };
+  });
+}
+
+function stockLowRule(state: SimulationState): AlertCondition[] {
+  return state.stock.filter((s) => s.hoursLeft < 48).map((s) => ({
+    dedupeKey: `stock:${s.id}`, rule: 'stock_low', severity: (s.hoursLeft < 24 ? 'critical' : 'medium') as AlertSeverityValue,
+    module: 'resources' as const, title: `${s.name} below 2 days of cover`,
+    summary: `${s.name} has ${Math.round(s.hoursLeft)}h of cover left (${Math.round(s.pct)}%).`,
+    kpiKeys: ['resource_shortages'], entityRefs: [{ kind: 'asset' as const, id: s.id, label: s.name }],
+  }));
+}
+
+function teamOverdutyRule(state: SimulationState): AlertCondition[] {
+  return state.ndrfTeams.filter((t) => t.dutyHours > 12 && t.status !== 'Completed').map((t) => ({
+    dedupeKey: `team:${t.id}`, rule: 'team_overduty', severity: (t.dutyHours > 18 ? 'high' : 'medium') as AlertSeverityValue,
+    module: 'ndrf' as const, title: `${t.battalion} past 12 duty hours`,
+    summary: `${t.battalion} has been on duty for ${t.dutyHours.toFixed(1)}h.`,
+    pos: t.pos, kpiKeys: ['team_duty_hours'], entityRefs: [{ kind: 'team' as const, id: t.id, label: t.battalion }],
+  }));
+}
+
+/** A convoy stuck mid-route while any road is blocked — the honest proxy available: nothing else in
+ * this build tracks a convoy's own expected-vs-actual schedule yet. */
+function convoyDelayedRule(state: SimulationState): AlertCondition[] {
+  const anyBlocked = state.roads.some((r) => r.status === 'blocked');
+  if (!anyBlocked) return [];
+  return state.convoys.filter((c) => !c.delivered && c.progress > 0).map((c) => ({
+    dedupeKey: `convoy:${c.id}`, rule: 'convoy_delayed', severity: 'medium' as const, module: 'operations' as const,
+    title: `Convoy to ${c.destination} delayed`,
+    summary: `Convoy carrying ${c.load} from ${c.origin} to ${c.destination} is delayed by a blocked route.`,
+    pos: c.pos, kpiKeys: ['pending_deliveries'], entityRefs: [{ kind: 'convoy' as const, id: c.id, label: `${c.origin} → ${c.destination}` }],
+  }));
+}
+
+function aftershockRule(state: SimulationState): AlertCondition[] {
+  return state.aftershocks
+    .filter((a) => a.magnitude >= 5 && state.tick - a.tick <= 60)
+    .map((a) => ({
+      dedupeKey: `aftershock:${a.tick}`, rule: 'aftershock', severity: (a.magnitude >= 6 ? 'critical' : 'high') as AlertSeverityValue,
+      module: 'situational_awareness' as const, title: `Magnitude ${a.magnitude.toFixed(1)} aftershock`,
+      summary: `An M${a.magnitude.toFixed(1)} aftershock occurred at tick ${a.tick}.`,
+      kpiKeys: ['aftershock_count', 'aftershock_max_magnitude'], entityRefs: [],
+    }));
+}
+
+/**
+ * Not implemented: "a request unanswered beyond its limit" — there is no real request-SLA entity in
+ * this build (`state.requests` is never populated by any route; see Stage 1's report). The other ten
+ * example triggers from the brief are implemented above (landslide-dam-surge is added in Stage 4,
+ * once that scripted event itself exists).
+ */
+const ALERT_RULES: AlertRule[] = [
+  kpiCriticalRule, riverAboveDangerRule, sensorOfflineRule, roadBlockedRule, shelterOvercrowdedRule,
+  stockLowRule, teamOverdutyRule, convoyDelayedRule, aftershockRule,
+];
+
+/**
+ * Advances the alert engine by one tick: evaluates every rule against the current state, opens a new
+ * stateful `AlertRecord` for any condition seen for the first time (deduped by `dedupeKey`), updates
+ * (and escalates the severity of) any already-open alert whose condition is still active, and — once
+ * a condition has been clear for `HYSTERESIS_TICKS` consecutive ticks, not just one — auto-resolves
+ * it. Snoozed alerts un-snooze early if they worsen or if any new Critical alert appears this tick.
+ */
+export function advanceAlerts(state: SimulationState): void {
+  const tick = state.tick;
+  const activeConditions = ALERT_RULES.flatMap((rule) => rule(state));
+  const activeKeys = new Set(activeConditions.map((c) => c.dedupeKey));
+  let newCriticalRaisedThisTick = false;
+
+  for (const cond of activeConditions) {
+    const existing = state.alerts.find((a) => a.dedupeKey === cond.dedupeKey && a.status !== 'resolved');
+    if (existing) {
+      existing.lastSeenTick = tick;
+      existing.clearStreak = 0;
+      existing.summary = cond.summary;
+      if (SEVERITY_RANK[cond.severity] > SEVERITY_RANK[existing.severity]) {
+        existing.severity = cond.severity;
+        existing.history.push({ at: state.at, tick, kind: 'updated', note: `Severity increased to ${cond.severity}.` });
+        if (cond.severity === 'critical') newCriticalRaisedThisTick = true;
+      }
+      continue;
+    }
+    state.alertSeq += 1;
+    const record: AlertRecord = {
+      id: `ALR-${HAZARD_CODE[state.hazard]}-${String(state.alertSeq).padStart(5, '0')}`,
+      dedupeKey: cond.dedupeKey, rule: cond.rule, severity: cond.severity, status: 'new',
+      module: cond.module, hazard: state.hazard, title: cond.title, summary: cond.summary,
+      place: cond.entityRefs[0]?.label, pos: cond.pos, kpiKeys: cond.kpiKeys, entityRefs: cond.entityRefs,
+      peopleAffected: cond.peopleAffected, assetsAffected: cond.assetsAffected,
+      raisedAtTick: tick, raisedAt: state.at, lastSeenTick: tick, clearStreak: 0,
+      history: [{ at: state.at, tick, kind: 'raised' }],
+    };
+    state.alerts.push(record);
+    if (cond.severity === 'critical') newCriticalRaisedThisTick = true;
+  }
+
+  for (const alert of state.alerts) {
+    if (alert.status === 'resolved' || activeKeys.has(alert.dedupeKey)) continue;
+    alert.clearStreak += 1;
+    if (alert.clearStreak >= HYSTERESIS_TICKS) {
+      alert.status = 'resolved';
+      alert.resolvedAtTick = tick;
+      alert.resolvedAt = state.at;
+      alert.history.push({ at: state.at, tick, kind: 'resolved', note: 'Condition cleared automatically.' });
+    }
+  }
+
+  for (const alert of state.alerts) {
+    if (!alert.snoozedUntilTick) continue;
+    const worsenedSinceSnooze = alert.snoozedAtSeverity !== undefined && SEVERITY_RANK[alert.severity] > SEVERITY_RANK[alert.snoozedAtSeverity];
+    if (tick >= alert.snoozedUntilTick || worsenedSinceSnooze || newCriticalRaisedThisTick) {
+      alert.snoozedUntilTick = undefined;
+      alert.snoozedAtSeverity = undefined;
+    }
+  }
+}
+
+// ---- Discrete mutation primitives the drill-down panel's actions call ----
+
+function findAlert(state: SimulationState, alertId: string): AlertRecord | undefined {
+  return state.alerts.find((a) => a.id === alertId);
+}
+
+export function acknowledgeAlert(state: SimulationState, alertId: string, by: string): AlertRecord | undefined {
+  const alert = findAlert(state, alertId);
+  if (!alert || alert.status === 'resolved') return alert;
+  alert.status = 'acknowledged';
+  alert.acknowledgedBy = by;
+  alert.history.push({ at: state.at, tick: state.tick, kind: 'acknowledged', note: `Acknowledged by ${by}.` });
+  return alert;
+}
+
+export function assignAlert(state: SimulationState, alertId: string, agency: string): AlertRecord | undefined {
+  const alert = findAlert(state, alertId);
+  if (!alert || alert.status === 'resolved') return alert;
+  alert.status = 'assigned';
+  alert.assignedAgency = agency;
+  alert.history.push({ at: state.at, tick: state.tick, kind: 'assigned', note: `Assigned to ${agency}.` });
+  return alert;
+}
+
+const SEVERITY_ORDER: AlertSeverityValue[] = ['info', 'medium', 'high', 'critical'];
+
+export function escalateAlert(state: SimulationState, alertId: string): AlertRecord | undefined {
+  const alert = findAlert(state, alertId);
+  if (!alert || alert.status === 'resolved') return alert;
+  const next = SEVERITY_ORDER[Math.min(SEVERITY_ORDER.length - 1, SEVERITY_ORDER.indexOf(alert.severity) + 1)];
+  alert.severity = next;
+  alert.history.push({ at: state.at, tick: state.tick, kind: 'escalated', note: `Escalated to ${next}.` });
+  return alert;
+}
+
+export function resolveAlert(state: SimulationState, alertId: string, note: string): AlertRecord | undefined {
+  const alert = findAlert(state, alertId);
+  if (!alert) return alert;
+  alert.status = 'resolved';
+  alert.resolvedAtTick = state.tick;
+  alert.resolvedAt = state.at;
+  alert.history.push({ at: state.at, tick: state.tick, kind: 'resolved', note });
+  return alert;
+}
+
+export function snoozeAlert(state: SimulationState, alertId: string, minutes = 15): AlertRecord | undefined {
+  const alert = findAlert(state, alertId);
+  if (!alert || alert.status === 'resolved') return alert;
+  alert.snoozedUntilTick = state.tick + minutes * 60;
+  alert.snoozedAtSeverity = alert.severity;
+  alert.history.push({ at: state.at, tick: state.tick, kind: 'snoozed', note: `Snoozed for ${minutes} minutes.` });
+  return alert;
+}
+
+/** The drill-down's "Apply" button on a recommended action — creates a real task, not just a toast. */
+export function createFollowUpTask(state: SimulationState, alertId: string, actionText: string, ownerAgency: string): LiveTask {
+  const alert = findAlert(state, alertId);
+  const teamId = alert?.entityRefs.find((r) => r.kind === 'team')?.id;
+  const targetTeam = teamId ? state.ndrfTeams.find((t) => t.id === teamId) : state.ndrfTeams.find((t) => t.status === 'Assigned');
+  const task: LiveTask = {
+    id: `alert-task-${alertId}-${state.tasks.length}`, teamId: targetTeam?.id ?? 'unassigned', targetEtaHours: 4, completed: false,
+  };
+  state.tasks.push(task);
+  if (alert) alert.history.push({ at: state.at, tick: state.tick, kind: 'task_created', note: `${actionText} (${ownerAgency})` });
+  return task;
+}

@@ -2,9 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema } from '@shared';
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
-import { getEngine, pauseEngine, resumeEngine, setSpeed, setFrozen, resetEngine, tickPayload, type EngineSpeed } from '../../simulation/engine.js';
+import {
+  getEngine, pauseEngine, resumeEngine, setSpeed, setFrozen, resetEngine, tickPayload, jumpToPhase,
+  type EngineSpeed, type ScenarioPhase,
+} from '../../simulation/engine.js';
 
 const SPEEDS: EngineSpeed[] = [1, 10, 60];
+const PHASES: ScenarioPhase[] = ['warning', 'impact', 'peak_response', 'recovery'];
 
 function statusFor(hazard: ReturnType<typeof hazardModeSchema.parse>) {
   const engine = getEngine(hazard);
@@ -28,7 +32,7 @@ export async function simulationRoutes(app: FastifyInstance) {
   });
 
   app.post('/control', { preHandler: [authenticate, requireRole(CAPABILITIES.controlSimulation)] }, async (req, reply) => {
-    const body = req.body as { scenarioHazard?: string; action?: string; speed?: number };
+    const body = req.body as { scenarioHazard?: string; action?: string; speed?: number; phase?: string };
     const hazard = hazardModeSchema.safeParse(body.scenarioHazard);
     if (!hazard.success) {
       reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard is required.' });
@@ -59,6 +63,15 @@ export async function simulationRoutes(app: FastifyInstance) {
       case 'reset':
         await resetEngine(hazard.data);
         break;
+      case 'jumpToPhase': {
+        const phase = PHASES.includes(body.phase as ScenarioPhase) ? (body.phase as ScenarioPhase) : null;
+        if (!phase) {
+          reply.code(400).send({ error: 'validation_error', message: `phase must be one of ${PHASES.join(', ')}.` });
+          return;
+        }
+        await jumpToPhase(hazard.data, phase);
+        break;
+      }
       default:
         reply.code(400).send({ error: 'validation_error', message: 'Unknown action.' });
         return;

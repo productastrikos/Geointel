@@ -6,6 +6,7 @@ import { Panel, StatusChip } from '../../components/ui/Primitives';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
+import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { MapPanel, LegendRow } from '../../components/map/MapPanel';
 import { useScenario, useModuleKpis } from '../../api/queries';
 import { useUpdateTeamStatus } from './queries';
@@ -63,6 +64,7 @@ export default function Ndrf() {
     <div className="page">
       <PageHeader title="NDRF" subtitle="National Disaster Response Force — pre-positioned teams and tri-service coordination" />
 
+      <AttentionBanner module="ndrf" />
       <AdvisoryStrip pageId="ndrf" module="ndrf" />
 
       <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Users2} />

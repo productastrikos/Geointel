@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Download, X, Info, ArrowRight, Sparkles, Check, ShieldCheck, Clock } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { useKpiInsight, useApplyAdvisory, useKpiAdvisory } from '../../api/queries';
-import { fmtOf, fmtDateTimeIST } from '../../lib/format';
+import { fmtOf, fmtDateTimeIST, fmtUnit } from '../../lib/format';
 import { TrendChart } from './TrendChart';
 import { BreakdownChart } from './BreakdownChart';
 import { KpiStatusBadge, ProvenanceChip } from './badges';
@@ -58,8 +58,8 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
     ];
     const sections = [
       { type: 'kpis' as const, title: 'Headline', data: [
-        { label: 'Current', value: fmt(data.value) + (k.unit ?? ''), sub: data.statusReason },
-        { label: 'Target', value: data.target != null ? fmt(data.target) + (k.unit ?? '') : '—' },
+        { label: 'Current', value: fmtUnit(fmt(data.value), data.value, k.unit), sub: data.statusReason },
+        { label: 'Target', value: data.target != null ? fmtUnit(fmt(data.target), data.target, k.unit) : '—' },
         { label: 'Status', value: data.status.replace('_', ' ') },
         ...(isTable ? [] : [{ label: 'vs previous period', value: `${data.vsPreviousPct >= 0 ? '+' : ''}${data.vsPreviousPct.toFixed(1)}%` }]),
       ] },
@@ -74,7 +74,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
     ];
     openStudio({
       title: k.label,
-      subtitle: `KPI detail · current ${fmt(data.value)}${k.unit ?? ''} · ${data.provenanceBlock.sourceEntity}`,
+      subtitle: `KPI detail · current ${fmtUnit(fmt(data.value), data.value, k.unit)} · ${data.provenanceBlock.sourceEntity}`,
       filters: isTable ? {} : { Horizon: horizon, ...(dim !== 'All' ? { District: dim } : {}) },
       sections,
     });
@@ -186,7 +186,11 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                             {data.target != null && <span><span className="sw-line is-dashed" style={{ borderColor: 'var(--app-success)' }} /> Target</span>}
                           </div>
                         </div>
-                        <TrendChart series={data.series} showForecast={showForecast} showCompare={showCompare} fmt={fmt} label={k.label} target={data.target} />
+                        <TrendChart
+                          series={data.series} showForecast={showForecast} showCompare={showCompare} fmt={fmt} label={k.label} target={data.target}
+                          thresholdWarning={data.thresholdWarning} thresholdCritical={data.thresholdCritical} polarity={data.polarity}
+                          stepped={data.fmt === 'count'}
+                        />
                       </section>
 
                       {/* Mini stats */}

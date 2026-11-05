@@ -19,6 +19,7 @@ export const CAPABILITIES = {
   buildPlan: ['admin', 'commander'] as Role[],
   controlSimulation: ['admin', 'commander'] as Role[],
   applyAdvisory: ['admin', 'commander', 'agency_officer'] as Role[],
+  manageAlerts: ['admin', 'commander', 'agency_officer'] as Role[],
   createExport: ['admin', 'commander', 'agency_officer', 'analyst', 'viewer'] as Role[],
   readOnly: ['admin', 'commander', 'agency_officer', 'analyst', 'viewer'] as Role[],
 };

@@ -1,11 +1,9 @@
-import type { HazardMode, Severity } from '@shared';
+import type { HazardMode } from '@shared';
 import { createRng, rngInt, type Rng } from './rng.js';
 import type {
   SimulationState, ScenarioBaseline, LiveVillage, LiveSensor, LiveRoad, LiveUtility, LiveAsset,
   LiveStock, LiveNdrfTeam, LiveReliefCamp, LiveConvoy, LiveSortie, LiveTask, LiveMover, LiveLesson,
 } from './types.js';
-
-const SEVERITY_WEIGHT: Record<Severity, number> = { low: 0.25, medium: 0.5, high: 0.75, critical: 1 };
 
 // A fixed epoch + 1 tick = 1 simulated second, so `at` is a pure function of `tick` — never
 // wall-clock — which is required for "same seed gives same run" (byte-identical state) to hold.
@@ -18,10 +16,6 @@ function istAt(tick: number): string {
 /** Builds the engine's live in-memory starting state from the seeded fixture baseline (the initial state, not final numbers). */
 export function createInitialState(hazard: HazardMode, baseline: ScenarioBaseline, seed: string): SimulationState {
   const rng = createRng(`${hazard}:${seed}`);
-
-  const severityIndex = baseline.districts.length
-    ? baseline.districts.reduce((sum, d) => sum + SEVERITY_WEIGHT[d.severity], 0) / baseline.districts.length
-    : 0.5;
 
   // A road may already be blocked in the baseline fixture itself (e.g. the flood scenario's NH 13
   // section) — villages must start cut off consistently with that, not just once a later scripted
@@ -39,7 +33,7 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
       return {
         id: s.id, name: s.name, pos: s.pos, kind: s.kind,
         population, vulnerable: Math.round(population * 0.08),
-        evacuated: 0, rescued: 0, missing,
+        evacuated: 0, rescued: 0, missing, casualties: 0,
         warned: false, reliefDelivered: false, cutOff: initiallyCutOff,
         fishermenCount, fishermenAccountedFor: 0,
       };
@@ -102,18 +96,19 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     : undefined;
 
   const riverLevel = hazard === 'flood'
-    ? { current: 1.0 + rng() * 0.6, dangerMark: 1.0 }
+    ? { current: 0.55, dangerMark: 1.0, laggedRain: 0, surge: 0 }
     : undefined;
 
-  const inundatedAreaKm2 = hazard === 'flood' ? Math.round(baseline.districts.length * 2 * severityIndex) : undefined;
+  const inundatedAreaKm2 = hazard === 'flood' ? 0 : undefined;
 
   return {
     hazard, seed, tick: 0, at: istAt(0), onsetTick: 0,
     villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, reliefCamps,
     convoys, sorties, requests: [], messages: [], tasks, cutoffVillages: baseline.cutoffVillages.map((c) => ({ ...c })),
-    lessons, training, movers,
+    lessons, training, movers, alerts: [], alertSeq: 0,
     districts: baseline.districts.map((d) => ({ ...d })),
-    districtsTotal: baseline.districts.length, severityIndex,
+    districtsTotal: baseline.districts.length,
+    kpiThresholds: baseline.kpiThresholds ?? {},
     structuresAssessed, aftershocks: [], riverLevel, inundatedAreaKm2, hospitalBeds, fuelStockHoursLeft,
     events: [],
   };

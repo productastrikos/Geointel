@@ -8,6 +8,8 @@ export const teamStatusSchema = z.enum(['Assigned', 'En-route', 'On-site', 'Comp
 export const assetStatusSchema = z.enum(['Available', 'Deployed', 'En-route', 'Under repair']);
 export const assetRequestStatusSchema = z.enum(['Pending', 'Approved', 'Rejected']);
 export const kpiModuleSchema = z.enum(['situational_awareness', 'resources', 'ndrf', 'operations', 'after_action']);
+export const alertSeveritySchema = z.enum(['info', 'medium', 'high', 'critical']);
+export const alertStatusSchema = z.enum(['new', 'acknowledged', 'assigned', 'resolved']);
 
 export const loginSchema = z.object({
   email: z.string().min(1),
@@ -70,6 +72,32 @@ export const advisoryApplySchema = z.object({
   scenarioHazard: hazardModeSchema,
 });
 export type AdvisoryApplyInput = z.infer<typeof advisoryApplySchema>;
+
+export const alertListQuerySchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  severity: alertSeveritySchema.optional(),
+  module: kpiModuleSchema.optional(),
+  status: alertStatusSchema.optional(),
+  agency: z.string().optional(),
+});
+export type AlertListQueryInput = z.infer<typeof alertListQuerySchema>;
+
+export const alertActionSchema = z.object({ scenarioHazard: hazardModeSchema });
+export type AlertActionInput = z.infer<typeof alertActionSchema>;
+
+export const alertAssignSchema = z.object({ scenarioHazard: hazardModeSchema, agency: z.string().min(1).max(100) });
+export type AlertAssignInput = z.infer<typeof alertAssignSchema>;
+
+export const alertResolveSchema = z.object({ scenarioHazard: hazardModeSchema, note: z.string().min(1).max(500) });
+export type AlertResolveInput = z.infer<typeof alertResolveSchema>;
+
+export const alertSnoozeSchema = z.object({ scenarioHazard: hazardModeSchema, minutes: z.number().min(1).max(120).optional().default(15) });
+export type AlertSnoozeInput = z.infer<typeof alertSnoozeSchema>;
+
+export const alertApplyActionSchema = z.object({
+  scenarioHazard: hazardModeSchema, actionText: z.string().min(1).max(300), ownerAgency: z.string().min(1).max(100),
+});
+export type AlertApplyActionInput = z.infer<typeof alertApplyActionSchema>;
 
 export const operationalInsightQuerySchema = z.object({
   scenarioHazard: hazardModeSchema,

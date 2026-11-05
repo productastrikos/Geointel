@@ -12,6 +12,21 @@ export function fmtPct(v: number): string {
   return `${v.toFixed(1)}%`;
 }
 
+const IRREGULAR_SINGULAR: Record<string, string> = { people: 'person' };
+const INVARIANT_UNITS = new Set(['%', 'Mw', 'sq km', 'items short', 'families/day', 'personnel']);
+
+/** Singularizes a KPI's unit word when the value rounds to exactly 1 ("1 person", "1 village") — never for invariant/compound units like "%" or "Mw". */
+export function pluralizeUnit(unit: string, value: number): string {
+  if (INVARIANT_UNITS.has(unit)) return unit;
+  if (Math.round(value) !== 1) return unit;
+  return IRREGULAR_SINGULAR[unit] ?? (unit.endsWith('s') ? unit.slice(0, -1) : unit);
+}
+
+/** Combines an already-formatted value with its unit, one space apart, singular/plural-correct ("3.4k people", "1 person"). */
+export function fmtUnit(formattedValue: string, rawValue: number, unit?: string): string {
+  return unit ? `${formattedValue} ${pluralizeUnit(unit, rawValue)}` : formattedValue;
+}
+
 export function fmtOf(fmt: string) {
   switch (fmt) {
     case 'pct':

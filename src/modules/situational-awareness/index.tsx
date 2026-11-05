@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { Polyline, Polygon, Circle, CircleMarker, Tooltip } from 'react-leaflet';
 import { Users, UserCheck, Skull, MapPinned, Building2, MapPin, HeartHandshake, Search, AlertTriangle, AlertOctagon, Info, ShieldAlert, BellRing, Waves, Anchor, Droplets, HardHat, Activity, Zap } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { Panel } from '../../components/ui/Primitives';
+import { Panel, EmptyState } from '../../components/ui/Primitives';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OverviewAdvisoryPanel } from '../../components/advisory/OverviewAdvisoryPanel';
+import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { MapPanel, LegendRow, LayerToggle } from '../../components/map/MapPanel';
 import { MovingMarker } from '../../components/map/MovingMarker';
 import { useScenario } from '../../api/queries';
 import { useLivePositions } from '../../hooks/useLiveUpdates';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { useStore } from '../../store/uiStore';
+import { useSimAlerts } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 
 const MOVING_TONE: Record<string, keyof ReturnType<typeof useMapTokens>> = { team: 'accent', vehicle: 'warning', boat: 'info', helicopter: 'danger' };
@@ -25,7 +27,8 @@ const KPI_ICON: Record<string, any> = {
   structures_assessed: HardHat, aftershock_count: Activity, aftershock_max_magnitude: Zap,
 };
 
-const ALERT_ICON: Record<string, any> = { danger: AlertOctagon, warning: AlertTriangle, info: Info };
+const ALERT_ICON: Record<string, any> = { critical: AlertOctagon, high: AlertOctagon, medium: AlertTriangle, info: Info };
+const ALERT_CALLOUT_TONE: Record<string, string> = { critical: 'danger', high: 'warning', medium: 'warning', info: 'info' };
 
 export default function SituationalAwareness() {
   const scenario = useScenario();
@@ -33,6 +36,8 @@ export default function SituationalAwareness() {
   const theme = useStore((s) => s.theme);
   const mt = useMapTokens(theme);
   const livePositions = useLivePositions(hazardMode);
+  const liveAlerts = useSimAlerts(hazardMode);
+  const openAlert = useStore((s) => s.openAlert);
   const timelineHour = useStore((s) => s.timelineHour);
   const setTimelineHour = useStore((s) => s.setTimelineHour);
 
@@ -48,6 +53,7 @@ export default function SituationalAwareness() {
         subtitle={<>{scenario.title} · {hazardLabels[hazardMode]} scenario · {scenario.region}</>}
       />
 
+      <AttentionBanner />
       <OverviewAdvisoryPanel />
 
       <KpiRow kpis={scenario.kpis} icons={KPI_ICON} defaultIcon={Users} />
@@ -127,18 +133,24 @@ export default function SituationalAwareness() {
       </Panel>
 
       <div className="split-wide">
-        <Panel title="Alerts" eyebrow="What this means, and what to do" flush>
+        <Panel title="Alerts" eyebrow="Rule-generated, live — click one for the full drill-down" flush>
           <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {scenario.alerts.map((a) => {
-              const Icon = ALERT_ICON[a.severity];
+            {liveAlerts.filter((a) => a.status !== 'resolved').length === 0 ? (
+              <EmptyState title="No open alerts" text="Nothing currently needs attention for this scenario." />
+            ) : liveAlerts.filter((a) => a.status !== 'resolved').map((a) => {
+              const Icon = ALERT_ICON[a.severity] ?? Info;
               return (
-                <div className={`callout callout-${a.severity === 'danger' ? 'danger' : a.severity === 'warning' ? 'warning' : 'info'}`} key={a.id} style={{ marginBottom: 0 }}>
+                <button
+                  key={a.id} type="button" className={`callout callout-${ALERT_CALLOUT_TONE[a.severity]}`}
+                  style={{ marginBottom: 0, textAlign: 'left', cursor: 'pointer', width: '100%', font: 'inherit', color: 'inherit' }}
+                  onClick={() => openAlert(a.id)}
+                >
                   <div className="callout-icon"><Icon size={16} /></div>
                   <div>
                     <div className="callout-title">{a.title}</div>
-                    <div className="callout-body">{a.meaning} <strong style={{ color: 'var(--app-text)' }}>What to do:</strong> {a.action}</div>
+                    <div className="callout-body">{a.summary} <span style={{ color: 'var(--app-text-faint)' }}>{a.id}</span></div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Menu, Sparkles, Bell, Sun, Moon, UserRound, Presentation, LogOut } from 'lucide-react';
 import { useStore } from '../../store/uiStore';
 import { useScenario } from '../../api/queries';
+import { useSimAlerts } from '../../store/simulationStore';
 import { useAuthStore } from '../../auth/authStore';
 import { AdvisoryPopover } from '../advisory/AdvisoryPopover';
 import { SimulationControls } from './SimulationControls';
@@ -19,11 +20,14 @@ export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
   const presentationMode = useStore((s) => s.presentationMode);
   const setPresentationMode = useStore((s) => s.setPresentationMode);
   const scenario = useScenario();
-  const [notifOpen, setNotifOpen] = useState(false);
+  const hazardMode = useStore((s) => s.hazardMode);
+  const liveAlerts = useSimAlerts(hazardMode);
+  const openAlertsOverview = useStore((s) => s.openAlertsOverview);
   const [profileOpen, setProfileOpen] = useState(false);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
+  const openAlertsCount = liveAlerts.filter((a) => a.status !== 'resolved').length;
 
   async function handleLogout() {
     await logout();
@@ -76,33 +80,13 @@ export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
 
       <SimulationControls />
 
-      <div style={{ position: 'relative' }}>
-        <button className="icon-btn" aria-label="Notifications" onClick={() => setNotifOpen((v) => !v)} type="button">
-          <Bell size={16} />
-          <span className="notif-dot">{scenario.incidents.length}</span>
-        </button>
-        {notifOpen && (
-          <div className="profile-menu notif-menu">
-            <div className="profile-menu-header">
-              <div>
-                <div className="name">Field reports</div>
-                <div className="notif-sub">{scenario.incidents.length} new</div>
-              </div>
-            </div>
-            <div className="notif-feed profile-menu-section">
-              {scenario.incidents.map((i) => (
-                <div key={i.id} className="profile-menu-item is-unread" style={{ alignItems: 'flex-start' }}>
-                  <span className="feed-dot" data-kind="workorder" />
-                  <div>
-                    <div className="feed-text">{i.location}: {i.text}</div>
-                    <div className="feed-time">{new Date(i.time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      <button
+        className={`icon-btn ${openAlertsCount > 0 ? 'is-urgent' : ''}`} aria-label={`Alerts: ${openAlertsCount} open`}
+        title={`${openAlertsCount} open alert${openAlertsCount === 1 ? '' : 's'}`} onClick={openAlertsOverview} type="button"
+      >
+        <Bell size={16} />
+        {openAlertsCount > 0 && <span className="notif-dot">{openAlertsCount}</span>}
+      </button>
 
       <button className="icon-btn" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={toggleTheme} type="button">
         {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}

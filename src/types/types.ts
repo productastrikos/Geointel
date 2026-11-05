@@ -124,6 +124,70 @@ export interface KpiTileDef {
   provenance: ProvenanceType;
   displayType: KpiDisplayTypeValue;
   insightKind?: string;
+  polarity: KpiPolarity;
+  thresholdWarning?: number;
+  thresholdCritical?: number;
+  comparisonPeriodLabel: string;
+}
+
+// ---- Alert engine (rule-generated, stateful, lives on SimulationState — see simulation/alerts.ts) ----
+
+export type AlertSeverityValue = 'info' | 'medium' | 'high' | 'critical';
+export type AlertStatusValue = 'new' | 'acknowledged' | 'assigned' | 'resolved';
+
+export interface AlertHistoryEntry {
+  at: string;
+  tick: number;
+  kind: 'raised' | 'updated' | 'acknowledged' | 'assigned' | 'escalated' | 'resolved' | 'snoozed' | 'task_created';
+  note?: string;
+}
+
+export interface AlertEntityRef {
+  kind: 'team' | 'route' | 'camp' | 'convoy' | 'sensor' | 'asset' | 'village';
+  id: string;
+  label: string;
+}
+
+/** One rule-generated alert — real, stateful (not re-derived from scratch each tick, see advanceAlerts). */
+export interface AlertRecord {
+  id: string;
+  dedupeKey: string;
+  rule: string;
+  severity: AlertSeverityValue;
+  status: AlertStatusValue;
+  module: KpiModule;
+  hazard: HazardMode;
+  title: string;
+  summary: string;
+  place?: string;
+  pos?: LatLng;
+  kpiKeys: string[];
+  entityRefs: AlertEntityRef[];
+  peopleAffected?: number;
+  assetsAffected?: number;
+  raisedAtTick: number;
+  raisedAt: string;
+  lastSeenTick: number;
+  clearStreak: number;
+  resolvedAtTick?: number;
+  resolvedAt?: string;
+  acknowledgedBy?: string;
+  assignedAgency?: string;
+  snoozedUntilTick?: number;
+  snoozedAtSeverity?: AlertSeverityValue;
+  history: AlertHistoryEntry[];
+}
+
+/** The static (per-KPI) threshold info the alert engine needs to evaluate "crossed critical" purely
+ * from `SimulationState`, without reaching into server-only catalog/DB code (brief: isomorphic). */
+export interface KpiThresholdInfo {
+  warning: number;
+  critical: number;
+  target?: number;
+  polarity: KpiPolarity;
+  module: KpiModule;
+  label: string;
+  unit?: string;
 }
 
 export interface Asset {
@@ -277,6 +341,12 @@ export interface ScenarioData {
   utilities: UtilityStatus[];
   movingAssets: MovingAsset[];
   alerts: AlertItem[];
+  /** The live, rule-generated alert engine's current records — see simulation/alerts.ts. Supersedes
+   * `alerts` above (kept only because nothing else references it) for the Attention Required banner,
+   * the notification bell and the alert drill-down panel. Optional only because hand-authored
+   * fixtures (the one-time seed baseline) never set it — the live engine always does. */
+  liveAlerts?: AlertRecord[];
+  kpiThresholds?: Record<string, KpiThresholdInfo>;
   timeline: TimelineEvent[];
   incidents: IncidentReport[];
   kpis: KpiTileDef[];
@@ -322,6 +392,9 @@ export interface KpiSeriesPoint {
   forecast?: number;
   bandLow?: number;
   bandHigh?: number;
+  /** Notable simulation-event kinds (landfall, breach, road blocked, aftershock…) that landed
+   * nearest this point in time — rendered as a marker on the chart. */
+  events?: string[];
 }
 
 export interface KpiBreakdownRow {

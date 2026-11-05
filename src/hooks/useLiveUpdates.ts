@@ -4,6 +4,7 @@ import { wsUrl } from '../api/client';
 import type { HazardMode, LatLng, ScenarioData } from '@shared';
 import { useAuthStore } from '../auth/authStore';
 import { useSimulationStore, type SimTickPayload } from '../store/simulationStore';
+import type { AlertRecord } from '@shared';
 import { startStaticEngine } from '../simulation/staticRunner';
 
 type WsEvent = { type: string; hazard: HazardMode; payload: unknown; at: string };
@@ -28,6 +29,7 @@ export function useLiveUpdates(hazard: HazardMode) {
   const user = useAuthStore((s) => s.user);
   const applyPayload = useSimulationStore((s) => s.applyPayload);
   const setConnected = useSimulationStore((s) => s.setConnected);
+  const applyAlertUpdate = useSimulationStore((s) => s.applyAlertUpdate);
   const [connected, setLocalConnected] = useState(false);
   const retryRef = useRef(0);
 
@@ -64,7 +66,7 @@ export function useLiveUpdates(hazard: HazardMode) {
       socket.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data) as WsEvent;
-          handleEvent(qc, hazard, msg, applyPayload);
+          handleEvent(qc, hazard, msg, applyPayload, applyAlertUpdate);
         } catch {
           /* ignore malformed frame */
         }
@@ -78,7 +80,7 @@ export function useLiveUpdates(hazard: HazardMode) {
       if (stopStaticEngine) stopStaticEngine();
       socket?.close();
     };
-  }, [hazard, user, qc, applyPayload, setConnected]);
+  }, [hazard, user, qc, applyPayload, setConnected, applyAlertUpdate]);
 
   return connected;
 }
@@ -88,11 +90,15 @@ function handleEvent(
   hazard: HazardMode,
   msg: WsEvent,
   applyPayload: (hazard: HazardMode, payload: SimTickPayload) => void,
+  applyAlertUpdate: (hazard: HazardMode, alert: AlertRecord) => void,
 ) {
   switch (msg.type) {
     case 'snapshot':
     case 'tick':
       applyPayload(hazard, msg.payload as SimTickPayload);
+      break;
+    case 'alert.updated':
+      applyAlertUpdate(hazard, msg.payload as AlertRecord);
       break;
     case 'task.updated':
     case 'message.new':

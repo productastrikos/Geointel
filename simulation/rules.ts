@@ -1,11 +1,21 @@
 import { createRng, type Rng } from './rng.js';
-import { getScriptedEvents } from './events.js';
+import { getScriptedEvents, setRoadStatus } from './events.js';
 import { interpolatePath, moveToward, haversineKm } from './geo.js';
+import { advanceAlerts } from './alerts.js';
+import { chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter } from './realism.js';
 import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage } from './types.js';
 
 /** Ground movers' speed while the roads ahead of them are open. */
 const NDRF_SPEED_KM_PER_TICK = 0.15;
 const MOVER_PROGRESS_PER_TICK = 0.0015;
+
+// Shared inflection ticks the continuous dynamics below are anchored to — the same ticks the
+// scripted events in events.ts use, so the event log's narrative markers and the smooth curves
+// driving the numbers always agree on when things happened.
+const CYCLONE_WARNING_TICK = 20;
+const CYCLONE_LANDFALL_TICK = 180;
+const FLOOD_RAIN_PEAK_TICK = 150;
+const LANDSLIDE_CLEARANCE_START_TICK = 300;
 
 const SECONDS_PER_HOUR = 3600;
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
@@ -96,7 +106,11 @@ function advanceStructuresAssessed(state: SimulationState, rng: Rng) {
   }
 }
 
+/** Generic slow random-walk restoration — skipped for cyclone, which has its own deterministic
+ * sharp-drop-then-exponential-recovery curve (`advanceCycloneDynamics`) since landfall is the one
+ * event in this build that actually knocks out power/telecom. */
 function advanceUtilities(state: SimulationState, rng: Rng) {
+  if (state.hazard === 'cyclone') return;
   for (const u of state.utilities) {
     if (u.restoredShare < 100 && rng() < 0.1) u.restoredShare = Math.min(100, u.restoredShare + 1);
   }
@@ -141,6 +155,108 @@ function advanceNdrfPositions(state: SimulationState) {
   }
 }
 
+/** The only path from `missing` to `casualties` besides the scripted shock steps — a slow background
+ * trickle, since in reality not every missing-person case resolves at a dramatic moment. */
+function advanceCasualtyTrickle(state: SimulationState, rng: Rng) {
+  for (const v of state.villages) {
+    if (v.missing > 0 && rng() < 0.0035) {
+      v.missing -= 1;
+      v.casualties += 1;
+    }
+  }
+}
+
+/** Flood: a rainfall-intensity curve (gaussian bump) feeds a LAGGED river-level hydrograph (the
+ * `chase` pursuit is the lag — "3-6h" compressed onto this scenario's own tick scale), which in turn
+ * drives inundated area and an evacuation rate that only runs while the river is actually above the
+ * danger mark. `surge` (set by the scripted `breach`/dam-release event) decays exponentially,
+ * riding on top of the smooth curve rather than overriding it. */
+function advanceFloodHydrology(state: SimulationState) {
+  if (!state.riverLevel || state.inundatedAreaKm2 === undefined) return;
+  const rain = gaussianBump(state.tick, FLOOD_RAIN_PEAK_TICK, 90);
+  state.riverLevel.laggedRain = chase(state.riverLevel.laggedRain, rain, 0.01);
+  state.riverLevel.surge *= 0.985;
+
+  const target = state.riverLevel.dangerMark * (0.55 + 1.1 * state.riverLevel.laggedRain);
+  state.riverLevel.current = Math.max(0.1, chase(state.riverLevel.current, target, 0.02) + state.riverLevel.surge * 0.05);
+
+  const excess = Math.max(0, state.riverLevel.current - state.riverLevel.dangerMark);
+  const urgency = Math.min(1, excess / state.riverLevel.dangerMark);
+  state.inundatedAreaKm2 = Math.round(state.districtsTotal * 2.2 * urgency * 10) / 10;
+
+  for (const v of state.villages) {
+    if (urgency > 0.05) v.warned = true;
+    const remaining = v.population - v.evacuated;
+    if (remaining <= 0 || urgency <= 0) continue;
+    const rate = 0.0012 * urgency * nearestDistrictFactor(state, v.pos);
+    v.evacuated = Math.min(v.population, v.evacuated + Math.round(remaining * rate));
+  }
+}
+
+/** Cyclone: a wind-speed bump (gaussian, peaking exactly at landfall) sizes the sharp utility outage
+ * at landfall; a separate logistic S-curve between the warning and landfall ticks drives the
+ * pre-landfall evacuation (and fishermen-accounted-for, capped below 100%) so it ramps rather than
+ * jumps. Utilities then recover on an exponential restoration curve, never a random walk. */
+function advanceCycloneDynamics(state: SimulationState) {
+  const evacProgress = logisticProgress(state.tick, CYCLONE_WARNING_TICK, CYCLONE_LANDFALL_TICK);
+  if (state.tick >= CYCLONE_WARNING_TICK) {
+    for (const v of state.villages) {
+      v.warned = true;
+      const target = Math.round(v.vulnerable * evacProgress);
+      if (v.evacuated < target) v.evacuated = Math.min(v.population, target);
+      if (v.fishermenCount > 0) {
+        const fishermenTarget = Math.round(v.fishermenCount * 0.97 * evacProgress);
+        if (v.fishermenAccountedFor < fishermenTarget) v.fishermenAccountedFor = fishermenTarget;
+      }
+    }
+  }
+
+  if (state.tick >= CYCLONE_LANDFALL_TICK) {
+    const windAtLandfall = gaussianBump(CYCLONE_LANDFALL_TICK, CYCLONE_LANDFALL_TICK, 70); // ~1 — storm surge sizes the outage depth
+    const lowPoint = Math.max(3, 20 - 15 * windAtLandfall);
+    const ticksSince = state.tick - CYCLONE_LANDFALL_TICK;
+    for (const u of state.utilities) {
+      if (ticksSince === 0) { u.restoredShare = Math.round(lowPoint); continue; }
+      const recovered = 100 - (100 - lowPoint) * Math.exp(-ticksSince / 220);
+      if (recovered > u.restoredShare) u.restoredShare = Math.round(recovered);
+    }
+  }
+}
+
+/** Landslide: continuous BRO clearance once mobilised (a calibrated per-tick reopen probability,
+ * standing in for a real machine clearance rate) instead of two scripted lumps; airlift sorties rise
+ * while any road is still blocked, filling the gap until the roads do. */
+function advanceLandslideDynamics(state: SimulationState, rng: Rng) {
+  if (state.tick >= LANDSLIDE_CLEARANCE_START_TICK) {
+    for (const r of state.roads) {
+      if (r.status === 'blocked' && rng() < 0.006) setRoadStatus(state, r.id, 'open', state.tick);
+    }
+  }
+  const anyBlocked = state.roads.some((r) => r.status === 'blocked');
+  if (anyBlocked) {
+    for (const sortie of state.sorties) {
+      if (sortie.kind === 'helicopter' && sortie.completed < sortie.planned && rng() < 0.01) sortie.completed += 1;
+    }
+  }
+}
+
+/** Seismic: Omori-law aftershock-rate generator (decaying as `K/(t+c)^p` since the main shock) with
+ * Gutenberg-Richter-sampled magnitudes, replacing three fixed scripted aftershocks with a genuinely
+ * probabilistic sequence; a rescue-efficacy multiplier decays over the "golden window" (the first
+ * ~700 ticks, this scenario's compressed stand-in for 72 real hours), applied wherever a rescue wave
+ * fires; hospital occupancy surges for a while after the main shock or a strong aftershock, then eases. */
+function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (e: Omit<SimulationEventRecord, 'tick' | 'at'>) => void) {
+  const rate = omoriRate(state.tick - state.onsetTick);
+  if (rng() < rate) {
+    const magnitude = sampleGutenbergRichter(rng);
+    state.aftershocks.push({ tick: state.tick, magnitude });
+    recordEvent({ kind: 'aftershock', entityType: 'Scenario', data: { magnitude } });
+    if (magnitude >= 5 && state.hospitalBeds) {
+      state.hospitalBeds.occupied = Math.min(state.hospitalBeds.total, state.hospitalBeds.occupied + Math.round(magnitude));
+    }
+  }
+}
+
 /** Advances the simulation by exactly one tick (one simulated second). Pure: returns a new state + the events recorded this tick. */
 export function advanceTick(state: SimulationState, rng: Rng = createRng(`${state.seed}:${state.tick}`)): AdvanceResult {
   const tick = state.tick + 1;
@@ -163,9 +279,15 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceHospitalBeds(state, rng);
   advanceStructuresAssessed(state, rng);
   advanceUtilities(state, rng);
+  advanceCasualtyTrickle(state, rng);
+  if (state.hazard === 'flood') advanceFloodHydrology(state);
+  if (state.hazard === 'cyclone') advanceCycloneDynamics(state);
+  if (state.hazard === 'landslide') advanceLandslideDynamics(state, rng);
+  if (state.hazard === 'seismic') advanceSeismicDynamics(state, rng, recordEvent);
   assignEvacueesToCamps(state);
   advanceMovers(state);
   advanceNdrfPositions(state);
+  advanceAlerts(state);
 
   state.events.push(...tickEvents);
   return { state, events: tickEvents };

@@ -414,6 +414,11 @@ enum KpiStatus {
   CRITICAL
 }
 
+enum SnapshotSource {
+  SEED
+  LIVE
+}
+
 // The mandatory KPI contract (every field here is required by the seed
 // validator in seed/validateKpiContract.ts — see README "The KPI contract").
 // `status` and `trend` are NOT stored: they're computed on every read from
@@ -463,11 +468,15 @@ model ScenarioKpi {
 }
 
 model KpiSnapshot {
-  id         String      @id @default(uuid())
+  id         String         @id @default(uuid())
   kpiId      String
-  kpi        ScenarioKpi @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  kpi        ScenarioKpi    @relation(fields: [kpiId], references: [id], onDelete: Cascade)
   value      Float
   recordedAt DateTime
+  // SEED: the one-time wall-clock-anchored backfill written at db:seed time (the pre-event
+  // baseline). LIVE: written by the running engine's persistKpiSnapshots, in real wall-clock time
+  // so ordering against SEED rows is always correct. clearSimulationHistory only ever deletes LIVE.
+  source     SnapshotSource @default(LIVE)
 
   @@index([kpiId, recordedAt])
 }
