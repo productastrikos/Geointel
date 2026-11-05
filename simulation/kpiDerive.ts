@@ -1,7 +1,50 @@
 import type { SimulationState } from './types.js';
+import { deriveReliefProgress } from './reliefGaps.js';
 
 function pct(n: number, d: number): number {
   return d > 0 ? Math.round((100 * n) / d) : 0;
+}
+
+// ---- Shared selectors: the exact entity lists behind the table-KPI counts below. Exported so
+// `insightRows.ts` builds each operational-insight table from the SAME filter, guaranteeing the
+// table's row count can never drift from the KPI card's number. ----
+
+export function criticalZoneDistricts(state: SimulationState) {
+  return state.districts.filter((d) => d.severity === 'critical' || d.severity === 'high');
+}
+export function resourceShortageItems(state: SimulationState) {
+  return state.stock.filter((s) => s.pct < 40);
+}
+export function pendingRescueTeams(state: SimulationState) {
+  return state.ndrfTeams.filter((t) => t.status === 'Assigned');
+}
+export function pendingConvoysList(state: SimulationState) {
+  return state.convoys.filter((c) => !c.delivered);
+}
+export function blockedRoadsList(state: SimulationState) {
+  return state.roads.filter((r) => r.status !== 'open');
+}
+export function openLessonsList(state: SimulationState) {
+  return state.lessons.filter((l) => !l.closed);
+}
+export function unmetRequirementDistricts(state: SimulationState) {
+  return deriveReliefProgress(state).filter((p) => p.gapSeverity === 'high' || p.gapSeverity === 'critical');
+}
+/** The triggering hazard events not yet "resolved" — each closed lesson resolves the oldest one first. */
+export function unresolvedIncidentEvents(state: SimulationState) {
+  const triggering = state.events.filter((e) => e.kind === 'main_shock' || e.kind === 'landfall' || e.kind === 'breach');
+  const closedCount = state.lessons.filter((l) => l.closed).length;
+  return triggering.slice(closedCount);
+}
+export function missingPersonEntries(state: SimulationState): { village: SimulationState['villages'][number] }[] {
+  const out: { village: SimulationState['villages'][number] }[] = [];
+  for (const v of state.villages) for (let i = 0; i < v.missing; i++) out.push({ village: v });
+  return out;
+}
+export function unassessedLocationsCount(state: SimulationState): number {
+  return state.structuresAssessed
+    ? state.structuresAssessed.total - state.structuresAssessed.assessed
+    : Math.max(1, Math.round(state.districtsTotal * 0.6));
 }
 
 /**
@@ -24,14 +67,14 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   const teamsDeployed = state.ndrfTeams.filter((t) => t.status !== 'Completed').length;
   const personnelDeployed = state.ndrfTeams.filter((t) => t.status !== 'Completed').reduce((s, t) => s + t.strength, 0);
   const activeOps = state.ndrfTeams.filter((t) => t.status === 'En-route' || t.status === 'On-site').length;
-  const pendingRescueMissions = state.ndrfTeams.filter((t) => t.status === 'Assigned').length;
+  const pendingRescueMissions = pendingRescueTeams(state).length;
   const avgDutyHours = state.ndrfTeams.length ? state.ndrfTeams.reduce((s, t) => s + t.dutyHours, 0) / state.ndrfTeams.length : 0;
   const avgResponseHrs = state.ndrfTeams.length ? state.ndrfTeams.reduce((s, t) => s + t.responseHrs, 0) / state.ndrfTeams.length : 0;
   const teamAvailabilityPct = pct(state.ndrfTeams.filter((t) => t.status === 'Assigned').length, state.ndrfTeams.length);
 
   const roadsTotal = state.roads.length;
   const roadsOpen = state.roads.filter((r) => r.status === 'open').length;
-  const roadsBlocked = state.roads.filter((r) => r.status !== 'open').length;
+  const roadsBlocked = blockedRoadsList(state).length;
   const infraTotal = roadsTotal + state.infraPoints.length;
   const infraDamaged = state.roads.filter((r) => r.status !== 'open').length + state.infraPoints.filter((p) => p.status !== 'open').length;
 
@@ -43,7 +86,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     const items = state.stock.filter((s) => name.test(s.name));
     return items.length ? items.reduce((s, x) => s + x.hoursLeft, 0) / items.length / 24 : 0;
   };
-  const shortages = state.stock.filter((s) => s.pct < 40).length;
+  const shortages = resourceShortageItems(state).length;
   const avgEquipmentReadiness = state.stock.length ? pct(state.stock.reduce((s, x) => s + x.pct, 0), state.stock.length * 100) : 0;
 
   const campsTotal = state.reliefCamps.length;
@@ -53,7 +96,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   const washCompliant = state.reliefCamps.filter((c) => c.washCompliant).length;
 
   const deliveriesDone = state.convoys.filter((c) => c.delivered).length;
-  const deliveriesPending = state.convoys.filter((c) => !c.delivered).length;
+  const deliveriesPending = pendingConvoysList(state).length;
   const missionsCompleted = state.ndrfTeams.filter((t) => t.status === 'Completed').length + deliveriesDone;
   const totalMissionsConducted = state.ndrfTeams.length + state.convoys.length;
 
@@ -84,9 +127,9 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     total_affected_population: totalPopulation,
     confirmed_casualties: Math.round(totalMissing * 0.12),
     displaced_population: totalEvacuated,
-    critical_zones: Math.max(0, Math.round(state.districtsTotal * state.severityIndex * 0.4)),
+    critical_zones: criticalZoneDistricts(state).length,
     infrastructure_damage: pct(infraDamaged, Math.max(1, infraTotal)),
-    unassessed_locations: state.structuresAssessed ? state.structuresAssessed.total - state.structuresAssessed.assessed : Math.max(1, Math.round(state.districtsTotal * 0.6)),
+    unassessed_locations: unassessedLocationsCount(state),
     humanitarian_needs: state.cutoffVillages.reduce((s, c) => s + c.people, 0),
     missing_persons: totalMissing,
     vulnerable_people_at_risk: vulnerableRemaining,
@@ -136,7 +179,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     accessible_routes: pct(roadsOpen, Math.max(1, roadsTotal)),
     blocked_routes: roadsBlocked,
     medical_assistance_delivered: state.hospitalBeds ? state.hospitalBeds.occupied : 0,
-    unmet_relief_requirements: Math.max(0, requestsTotal - requestsFulfilled),
+    unmet_relief_requirements: unmetRequirementDistricts(state).length,
     villages_cut_off: villagesCutOff,
     helicopter_sorties_vs_plan: pct(sortiesCompleted, Math.max(1, sortiesPlanned)),
     villages_reached_with_relief: villagesReachedWithRelief,
@@ -156,9 +199,9 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     rescue_success_rate: pct(totalRescuedByTeams, Math.max(1, totalRescuedByTeams + totalMissing)),
     relief_coverage: pct(totalEvacuated + totalRescuedByTeams, Math.max(1, totalPopulation)),
     resource_utilization: pct(assetsDeployed, Math.max(1, state.assets.length)),
-    unresolved_incidents: Math.max(0, state.events.filter((e) => e.kind === 'main_shock' || e.kind === 'landfall' || e.kind === 'breach').length - lessonsClosed),
+    unresolved_incidents: unresolvedIncidentEvents(state).length,
     infrastructure_restoration: pct(infraTotal - infraDamaged, Math.max(1, infraTotal)),
-    outstanding_recommendations: Math.max(0, state.lessons.length - lessonsClosed),
+    outstanding_recommendations: openLessonsList(state).length,
     lessons_closed: pct(lessonsClosed, Math.max(1, state.lessons.length)),
     training_drill_coverage: pct(trainingCompleted, Math.max(1, state.training.length)),
     sop_compliance: pct(tasksWithinTarget, Math.max(1, tasksCompleted || 1)),

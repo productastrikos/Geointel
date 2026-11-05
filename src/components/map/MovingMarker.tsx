@@ -1,17 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CircleMarker, Tooltip } from 'react-leaflet';
+import { interpolatePath } from '@simulation';
+import { useAnimatedPosition } from '../../hooks/useAnimatedPosition';
 import type { LatLng } from '@shared';
-
-function interpolate(path: LatLng[], t: number): LatLng {
-  if (path.length === 1) return path[0];
-  const total = path.length - 1;
-  const pos = t * total;
-  const i = Math.min(total - 1, Math.floor(pos));
-  const frac = pos - i;
-  const [lat1, lng1] = path[i];
-  const [lat2, lng2] = path[i + 1];
-  return [lat1 + (lat2 - lat1) * frac, lng1 + (lng2 - lng1) * frac];
-}
 
 export function MovingMarker({ path, name, color, livePos }: { path: LatLng[]; name: string; color: string; livePos?: LatLng }) {
   const [t, setT] = useState(0);
@@ -34,7 +25,9 @@ export function MovingMarker({ path, name, color, livePos }: { path: LatLng[]; n
     return () => cancelAnimationFrame(raf);
   }, [livePos]);
 
-  const pos = livePos ?? interpolate(path, t);
+  const rawPos = livePos ?? interpolatePath(path, t);
+  // Each tick reports one discrete position — ease toward it instead of snapping, so the marker glides.
+  const pos = useAnimatedPosition(rawPos, livePos ? 900 : 60);
 
   return (
     <CircleMarker center={pos as any} radius={6} pathOptions={{ color, fillColor: color, fillOpacity: 0.9, weight: 2 }}>

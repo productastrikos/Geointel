@@ -7,6 +7,7 @@ import { fixtures } from '../server/seed/fixtures/index.js';
 import { createInitialState } from './state.js';
 import { advanceTick } from './rules.js';
 import { deriveKpis } from './kpiDerive.js';
+import { deriveOperationalInsights } from './insightRows.js';
 import type { SimulationState } from './types.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
@@ -28,6 +29,8 @@ describe('simulation consistency rules (brief: conservation and monotonicity, 10
       let prevEvacuated = 0;
       let prevDelivered = 0;
       let prevRestored = 0;
+      let prevMissing = state.villages.reduce((s, v) => s + v.missing, 0);
+      let prevGroundPositions = new Map(state.ndrfTeams.map((t) => [t.id, t.pos]));
 
       for (let tick = 1; tick <= TICKS; tick++) {
         state = advanceTick(state).state;
@@ -36,13 +39,41 @@ describe('simulation consistency rules (brief: conservation and monotonicity, 10
         const evacuated = state.villages.reduce((s, v) => s + v.evacuated, 0);
         const delivered = state.convoys.filter((c) => c.delivered).length;
         const restored = state.utilities.reduce((s, u) => s + u.restoredShare, 0);
+        const missing = state.villages.reduce((s, v) => s + v.missing, 0);
 
-        // Monotonic: rescued/evacuated/delivered/restored never decrease tick-over-tick.
+        // Monotonic: rescued/evacuated/delivered/restored never decrease tick-over-tick; missing never increases.
         expect(rescued).toBeGreaterThanOrEqual(prevRescued);
         expect(evacuated).toBeGreaterThanOrEqual(prevEvacuated);
         expect(delivered).toBeGreaterThanOrEqual(prevDelivered);
         expect(restored).toBeGreaterThanOrEqual(prevRestored);
-        prevRescued = rescued; prevEvacuated = evacuated; prevDelivered = delivered; prevRestored = restored;
+        expect(missing).toBeLessThanOrEqual(prevMissing);
+        expect(missing).toBeGreaterThanOrEqual(0);
+        prevRescued = rescued; prevEvacuated = evacuated; prevDelivered = delivered; prevRestored = restored; prevMissing = missing;
+
+        // Ground movement respects blocked roads: while any road is blocked, no NDRF team position changes.
+        const roadsBlockedNow = state.roads.some((r) => r.status === 'blocked');
+        if (roadsBlockedNow) {
+          for (const t of state.ndrfTeams) {
+            const prevPos = prevGroundPositions.get(t.id)!;
+            expect(t.pos[0]).toBeCloseTo(prevPos[0], 9);
+            expect(t.pos[1]).toBeCloseTo(prevPos[1], 9);
+          }
+        }
+        prevGroundPositions = new Map(state.ndrfTeams.map((t) => [t.id, t.pos]));
+
+        // Every operational-insight table's row count equals its KPI card's live value, every tick.
+        const kpis = deriveKpis(state);
+        const insights = deriveOperationalInsights(state);
+        expect(insights.critical_zone.length).toBe(kpis.critical_zones);
+        expect(insights.unassessed_location.length).toBe(kpis.unassessed_locations);
+        expect(insights.missing_person.length).toBe(kpis.missing_persons);
+        expect(insights.resource_shortage.length).toBe(kpis.resource_shortages);
+        expect(insights.pending_rescue_mission.length).toBe(kpis.rescue_missions_pending);
+        expect(insights.pending_delivery.length).toBe(kpis.pending_deliveries);
+        expect(insights.blocked_route.length).toBe(kpis.blocked_routes);
+        expect(insights.unmet_requirement.length).toBe(kpis.unmet_relief_requirements);
+        expect(insights.unresolved_incident.length).toBe(kpis.unresolved_incidents);
+        expect(insights.outstanding_recommendation.length).toBe(kpis.outstanding_recommendations);
 
         // Sums: camp occupancy = sum of people assigned to camps (independently re-summed from the ledger).
         for (const camp of state.reliefCamps) {

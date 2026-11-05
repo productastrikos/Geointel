@@ -2,7 +2,7 @@ import type { HazardMode, Severity } from '@shared';
 import { createRng, rngInt, type Rng } from './rng.js';
 import type {
   SimulationState, ScenarioBaseline, LiveVillage, LiveSensor, LiveRoad, LiveUtility, LiveAsset,
-  LiveStock, LiveNdrfTeam, LiveReliefCamp, LiveConvoy, LiveSortie, LiveTask,
+  LiveStock, LiveNdrfTeam, LiveReliefCamp, LiveConvoy, LiveSortie, LiveTask, LiveMover, LiveLesson,
 } from './types.js';
 
 const SEVERITY_WEIGHT: Record<Severity, number> = { low: 0.25, medium: 0.5, high: 0.75, critical: 1 };
@@ -33,10 +33,13 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     .map((s) => {
       const population = s.population ?? 500;
       const fishermenCount = hazard === 'cyclone' ? Math.round(population * 0.04) : 0;
+      // A small, population-independent count of people unaccounted for at onset — bounded so the
+      // live Missing Persons register stays a readable table, not one row per percent of a city.
+      const missing = rngInt(rng, 0, 4);
       return {
         id: s.id, name: s.name, pos: s.pos, kind: s.kind,
         population, vulnerable: Math.round(population * 0.08),
-        evacuated: 0, rescued: 0, missing: 0,
+        evacuated: 0, rescued: 0, missing,
         warned: false, reliefDelivered: false, cutOff: initiallyCutOff,
         fishermenCount, fishermenAccountedFor: 0,
       };
@@ -86,8 +89,13 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     id: `task-${t.id}`, teamId: t.id, targetEtaHours: t.responseHrs, completed: t.status === 'Completed',
   }));
 
-  const lessons = baseline.training.map((t, i) => ({ id: `${t.gapId}-${i}`, closed: false }));
+  const lessons: LiveLesson[] = baseline.training.map((t, i) => ({
+    id: `${t.gapId}-${i}`, closed: false, recommendation: t.recommendation,
+    gapTitle: baseline.gaps.find((g) => g.id === t.gapId)?.title,
+  }));
   const training = baseline.trainingCalendar.map((t, i) => ({ id: `${t.month}-${i}`, planned: true, completed: false }));
+
+  const movers: LiveMover[] = baseline.movingAssets.map((m) => ({ ...m, progress: 0, pos: m.path[0] ?? [0, 0] }));
 
   const structuresAssessed = hazard === 'seismic'
     ? { total: Math.max(20, baseline.districts.length * rngInt(rng, 30, 60)), assessed: 0 }
@@ -103,7 +111,8 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     hazard, seed, tick: 0, at: istAt(0), onsetTick: 0,
     villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, reliefCamps,
     convoys, sorties, requests: [], messages: [], tasks, cutoffVillages: baseline.cutoffVillages.map((c) => ({ ...c })),
-    lessons, training,
+    lessons, training, movers,
+    districts: baseline.districts.map((d) => ({ ...d })),
     districtsTotal: baseline.districts.length, severityIndex,
     structuresAssessed, aftershocks: [], riverLevel, inundatedAreaKm2, hospitalBeds, fuelStockHoursLeft,
     events: [],

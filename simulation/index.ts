@@ -5,3 +5,8 @@ export { getScriptedEvents } from './events.js';
 export type { EventCtx, ScriptedEvent } from './events.js';
 export { advanceTick, applyAdvisory, approveRequest, completeTask } from './rules.js';
 export { deriveKpis } from './kpiDerive.js';
+export { haversineKm, interpolatePath, moveToward } from './geo.js';
+export { deriveReliefProgress, deriveReliefGapPoints } from './reliefGaps.js';
+export type { ReliefDistrictProgress, ReliefGapPoint } from './reliefGaps.js';
+export { deriveOperationalInsights } from './insightRows.js';
+export type { InsightRowSpec } from './insightRows.js';

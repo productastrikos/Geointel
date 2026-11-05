@@ -7,6 +7,7 @@ import {
   sensorsToWire, roadsToWire, infraPointsToWire, assetsToWire, stockToWire, ndrfTeamsToWire,
   convoysToWire, cutoffVillagesToWire, settlementsToWire,
 } from '../simulation/mappers.js';
+import { deriveReliefProgress } from '@simulation';
 import type {
   ScenarioData, HazardMode, District, Sensor, SettlementPoint, InfraLink, InfraPoint,
   UtilityStatus, MovingAsset, HazardFootprint, AlertItem, TimelineEvent, IncidentReport,
@@ -261,7 +262,7 @@ export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData 
     kpis, assets: assetsToWire(state), stock: stockToWire(state), ndrfTeams: ndrfTeamsToWire(state), agencies: baseline.agencies,
     commsChannels: baseline.commsChannels, commsMessages: baseline.commsMessages, supplyRoutes: baseline.supplyRoutes,
     stagingAreas: baseline.stagingAreas, convoys: convoysToWire(state), cutoffVillages: cutoffVillagesToWire(state),
-    reliefProgress: baseline.reliefProgress, tempo: baseline.tempo, outcomeKpis: baseline.outcomeKpis, execCharts: baseline.execCharts,
+    reliefProgress: deriveReliefProgress(state), tempo: baseline.tempo, outcomeKpis: baseline.outcomeKpis, execCharts: baseline.execCharts,
     gaps: baseline.gaps, training: baseline.training, readiness: baseline.readiness, trainingCalendar: baseline.trainingCalendar,
     differentlyNextTime: baseline.differentlyNextTime,
   };

@@ -12,7 +12,20 @@ import { useUpdateTeamStatus } from './queries';
 import { useStore } from '../../store/uiStore';
 import { useMapTokens } from '../../components/map/useMapTokens';
 import { useCan } from '../../auth/authStore';
-import type { NdrfTeam } from '@shared';
+import { useSimNdrfPositions } from '../../store/simulationStore';
+import { useAnimatedPosition } from '../../hooks/useAnimatedPosition';
+import type { NdrfTeam, LatLng } from '@shared';
+
+/** Glides between the engine's per-tick positions instead of snapping — falls back to the team's
+ * last REST-known position (e.g. before the first tick arrives). */
+function NdrfTeamMarker({ team, livePos, color }: { team: NdrfTeam; livePos?: LatLng; color: string }) {
+  const pos = useAnimatedPosition(livePos ?? team.pos, 900);
+  return (
+    <CircleMarker center={pos as any} radius={7} pathOptions={{ color, fillColor: color, fillOpacity: 0.9, weight: 2 }}>
+      <Tooltip>{team.battalion} — {team.task}</Tooltip>
+    </CircleMarker>
+  );
+}
 
 const STAGES: NdrfTeam['status'][] = ['Assigned', 'En-route', 'On-site', 'Completed'];
 const STAGE_TONE: Record<NdrfTeam['status'], 'info' | 'warning' | 'success' | 'neutral'> = {
@@ -36,6 +49,7 @@ export default function Ndrf() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<NdrfTeam['status'] | null>(null);
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'ndrf');
+  const ndrfPositions = useSimNdrfPositions(hazardMode);
 
   const teams = scenario.ndrfTeams;
 
@@ -70,9 +84,7 @@ export default function Ndrf() {
             </Circle>
           ))}
           {teams.map((t) => (
-            <CircleMarker key={t.id} center={t.pos as any} radius={7} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.9, weight: 2 }}>
-              <Tooltip>{t.battalion} — {t.task}</Tooltip>
-            </CircleMarker>
+            <NdrfTeamMarker key={t.id} team={t} livePos={ndrfPositions[t.id]} color={mt.accent} />
           ))}
         </MapPanel>
       </Panel>

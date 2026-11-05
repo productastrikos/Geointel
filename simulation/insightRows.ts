@@ -1,0 +1,140 @@
+import type { LatLng, Severity } from '@shared';
+import type { SimulationState } from './types.js';
+import {
+  criticalZoneDistricts, resourceShortageItems, pendingRescueTeams, pendingConvoysList,
+  blockedRoadsList, openLessonsList, unmetRequirementDistricts, unresolvedIncidentEvents,
+  missingPersonEntries, unassessedLocationsCount,
+} from './kpiDerive.js';
+
+export interface InsightRowSpec {
+  id: string;
+  kind: string;
+  title: string;
+  district?: string;
+  status: string;
+  severity?: Severity;
+  reportingAgency: string;
+  pos?: LatLng;
+  fields: Record<string, string | number>;
+  lastUpdatedAt: string;
+}
+
+const HAZARD_LABEL: Record<SimulationState['hazard'], string> = { cyclone: 'Cyclone', flood: 'Flood', landslide: 'Landslide', seismic: 'Earthquake' };
+const BLOCKED_CAUSE: Record<SimulationState['hazard'], string> = {
+  landslide: 'Debris / slope failure', flood: 'Submerged roadway', seismic: 'Structural damage', cyclone: 'Storm debris',
+};
+
+/** Repeats `items` to produce exactly `n` rows (cycling once the pool is exhausted) — only needed
+ * for the two kinds whose count isn't already the length of a real filtered entity list. */
+function takeN<T>(items: T[], n: number): T[] {
+  if (n <= 0 || items.length === 0) return [];
+  const out: T[] = [];
+  for (let i = 0; i < n; i++) out.push(items[i % items.length]);
+  return out;
+}
+
+/**
+ * Builds every "table KPI" row, live, from the one simulation state — the row count for each kind is
+ * either the exact length of the same filtered list `kpiDerive.ts` counts for that KPI, or (for the two
+ * synthetic kinds) built to that exact count. This is what guarantees "table row count == KPI card
+ * value" every tick, by construction, not by coincidence.
+ */
+export function deriveOperationalInsights(state: SimulationState): Record<string, InsightRowSpec[]> {
+  const at = state.at;
+  const primaryDistrict = state.districts[0]?.name;
+  const hazardLabel = HAZARD_LABEL[state.hazard];
+
+  const critical_zone: InsightRowSpec[] = criticalZoneDistricts(state).map((d) => ({
+    id: `critical_zone-${d.name}`, kind: 'critical_zone', title: d.name, district: d.name,
+    status: d.severity === 'critical' ? 'Critical' : 'High', severity: d.severity,
+    reportingAgency: 'NRSC–ISRO Bhuvan / NDEM', pos: d.center, lastUpdatedAt: at,
+    fields: { Zone: d.name, District: d.name, Hazard: hazardLabel, 'Population at risk': d.populationAffected, Status: d.severity, 'Last assessed': at.slice(0, 10) },
+  }));
+
+  const unassessedCount = unassessedLocationsCount(state);
+  const unassessedPool = state.villages;
+  const unassessed_location: InsightRowSpec[] = takeN(unassessedPool.length ? unassessedPool : [undefined], unassessedCount).map((v, i) => {
+    const label = v ? (i < unassessedPool.length ? v.name : `${v.name} (review ${Math.floor(i / unassessedPool.length) + 1})`) : `Zone ${i + 1}`;
+    return {
+      id: `unassessed_location-${i}`, kind: 'unassessed_location', title: label, district: primaryDistrict,
+      status: 'Pending assessment', reportingAgency: 'DDMA / DEOC', pos: v?.pos, lastUpdatedAt: at,
+      fields: { Location: label, District: primaryDistrict ?? '—', 'Reporting agency': 'DDMA / DEOC', Status: 'Pending assessment' },
+    };
+  });
+
+  const missing_person: InsightRowSpec[] = missingPersonEntries(state).map((entry, i) => {
+    const caseId = `MP-${state.hazard.slice(0, 2).toUpperCase()}-${1000 + i}`;
+    return {
+      id: `missing_person-${i}`, kind: 'missing_person', title: caseId, district: primaryDistrict,
+      status: 'Open', severity: 'high', reportingAgency: 'Police Department', pos: entry.village.pos, lastUpdatedAt: at,
+      fields: { 'Case ID': caseId, 'Last seen place': entry.village.name, 'Reported by': 'District EOC', Status: 'Open' },
+    };
+  });
+
+  const resource_shortage: InsightRowSpec[] = resourceShortageItems(state).map((s) => {
+    const available = Math.round(s.pct * 10);
+    const required = 1000;
+    return {
+      id: `resource_shortage-${s.id}`, kind: 'resource_shortage', title: s.name, district: primaryDistrict,
+      status: s.tone === 'danger' ? 'Critical shortage' : 'Low stock', severity: s.tone === 'danger' ? 'critical' : 'medium',
+      reportingAgency: 'District Relief Requirement Reports', lastUpdatedAt: at,
+      fields: { Item: s.name, District: primaryDistrict ?? '—', Required: required, Available: available, Gap: required - available, 'ETA of replenishment': `${s.hoursLeft}h`, 'Requesting agency': 'District Administration' },
+    };
+  });
+
+  const pending_rescue_mission: InsightRowSpec[] = pendingRescueTeams(state).map((t) => {
+    const missionId = `RM-${t.id.slice(0, 6)}`;
+    return {
+      id: `pending_rescue_mission-${t.id}`, kind: 'pending_rescue_mission', title: missionId, district: primaryDistrict,
+      status: 'Assigned', severity: t.responseHrs > 3 ? 'high' : 'medium', reportingAgency: 'NDRF / DEOC Mission Register', pos: t.pos, lastUpdatedAt: at,
+      fields: { 'Mission ID': missionId, Location: t.task || t.battalion, Priority: t.responseHrs > 3 ? 'High' : 'Medium', 'Requested at': at, 'Assigned team': t.battalion, ETA: `${t.responseHrs}h`, Status: 'Assigned' },
+    };
+  });
+
+  const pending_delivery: InsightRowSpec[] = pendingConvoysList(state).map((c) => {
+    const deliveryId = `DEL-${c.id.slice(0, 6)}`;
+    return {
+      id: `pending_delivery-${c.id}`, kind: 'pending_delivery', title: deliveryId, district: primaryDistrict,
+      status: 'In transit', severity: 'medium', reportingAgency: 'Logistics Dispatch & Delivery Records', pos: c.pos, lastUpdatedAt: at,
+      fields: { 'Delivery ID': deliveryId, Item: c.load, Quantity: '—', From: c.origin, To: c.destination, 'Dispatched at': at, ETA: c.eta, Status: 'In transit' },
+    };
+  });
+
+  const blocked_route: InsightRowSpec[] = blockedRoadsList(state).map((r) => {
+    const clearanceEtaH = r.blockedAtTick !== undefined ? Math.max(1, 12 - Math.floor((state.tick - r.blockedAtTick) / 3600)) : 12;
+    return {
+      id: `blocked_route-${r.id}`, kind: 'blocked_route', title: r.name, district: primaryDistrict,
+      status: r.status === 'blocked' ? 'Blocked' : 'Damaged', severity: 'high', reportingAgency: 'District Administration / PWD / BRO', lastUpdatedAt: at,
+      fields: { Route: r.name, Cause: BLOCKED_CAUSE[state.hazard], 'Reported by': 'PWD field team', 'Estimated clearance': `${clearanceEtaH}h`, 'Alternate route': '—' },
+    };
+  });
+
+  const unmet_requirement: InsightRowSpec[] = unmetRequirementDistricts(state).map((p) => {
+    const requestId = `REQ-${p.district}`;
+    return {
+      id: `unmet_requirement-${p.district}`, kind: 'unmet_requirement', title: requestId, district: p.district,
+      status: 'Open', severity: p.gapSeverity, reportingAgency: 'District Needs Assessment Reports', lastUpdatedAt: at,
+      fields: { 'Request ID': requestId, Village: p.district, Need: 'Food, water and shelter materials', 'Requested at': at, 'Age (days)': Math.round(state.tick / 86400), Status: 'Open' },
+    };
+  });
+
+  const unresolved_incident: InsightRowSpec[] = unresolvedIncidentEvents(state).map((e, i) => {
+    const incidentId = `INC-${e.tick}`;
+    return {
+      id: `unresolved_incident-${e.tick}-${i}`, kind: 'unresolved_incident', title: `${e.kind} — tick ${e.tick}`, district: primaryDistrict,
+      status: 'Open', severity: 'high', reportingAgency: 'Incident Management Register', lastUpdatedAt: at,
+      fields: { 'Incident ID': incidentId, Location: primaryDistrict ?? '—', 'Reported at': e.at, Severity: 'High', Status: 'Open' },
+    };
+  });
+
+  const outstanding_recommendation: InsightRowSpec[] = openLessonsList(state).map((l) => ({
+    id: `outstanding_recommendation-${l.id}`, kind: 'outstanding_recommendation', title: l.recommendation.slice(0, 60), district: primaryDistrict,
+    status: 'Outstanding', severity: 'medium', reportingAgency: 'After-Action Review Reports', lastUpdatedAt: at,
+    fields: { Recommendation: l.recommendation, 'Linked gap': l.gapTitle ?? '—', Owner: 'Training', 'Due date': at.slice(0, 10), Status: 'Outstanding' },
+  }));
+
+  return {
+    critical_zone, unassessed_location, missing_person, resource_shortage, pending_rescue_mission,
+    pending_delivery, blocked_route, unmet_requirement, unresolved_incident, outstanding_recommendation,
+  };
+}

@@ -1,6 +1,6 @@
 import type {
   LatLng, HazardMode, Severity, ScenarioData, Sensor, InfraLink, InfraPoint, UtilityStatus,
-  Asset, StockItem, NdrfTeam, CommsMessage, Convoy, CutoffVillage,
+  Asset, StockItem, NdrfTeam, CommsMessage, Convoy, CutoffVillage, District, MovingAsset,
 } from '@shared';
 
 /** The fixture shape the engine is seeded from — the initial-state baseline, not final numbers. */
@@ -15,6 +15,7 @@ export interface LiveVillage {
   vulnerable: number;
   evacuated: number;
   rescued: number;
+  /** People unaccounted for (distinct from `vulnerable` — not-yet-evacuated risk). Only ever decreases, as search-and-rescue resolves cases. */
   missing: number;
   warned: boolean;
   reliefDelivered: boolean;
@@ -107,6 +108,10 @@ export interface Aftershock {
 export interface LiveLesson {
   id: string;
   closed: boolean;
+  /** Carried from the baseline training/gap records at init, so lesson-derived rows (AAR's
+   * Outstanding Recommendations table) never need a second lookup back into the baseline. */
+  recommendation: string;
+  gapTitle?: string;
 }
 
 export interface LiveTraining {
@@ -116,6 +121,13 @@ export interface LiveTraining {
 }
 
 export type LiveCutoffVillage = CutoffVillage;
+
+/** A moving marker (team/vehicle/boat/helicopter) animated along its fixed path. Ground kinds
+ * (`team`/`vehicle`) pause while any road is blocked; `boat`/`helicopter` always keep moving. */
+export interface LiveMover extends MovingAsset {
+  progress: number;
+  pos: LatLng;
+}
 
 /** Every meaningful state transition the engine makes — the AAR replay / dedicated-tracking log. */
 export interface SimulationEventRecord {
@@ -153,7 +165,12 @@ export interface SimulationState {
   cutoffVillages: LiveCutoffVillage[];
   lessons: LiveLesson[];
   training: LiveTraining[];
+  movers: LiveMover[];
 
+  /** Real per-district baseline rows (name/severity/center/population) — static, but kept on
+   * live state (not re-fetched from the baseline elsewhere) so district-aware derivations stay
+   * pure functions of `state`. */
+  districts: District[];
   districtsTotal: number;
   severityIndex: number; // 0-1, carried from the baseline's average district severity
 

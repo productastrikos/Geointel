@@ -1,6 +1,11 @@
 import { createRng, type Rng } from './rng.js';
 import { getScriptedEvents } from './events.js';
-import type { SimulationState, SimulationEventRecord, AdvanceResult } from './types.js';
+import { interpolatePath, moveToward, haversineKm } from './geo.js';
+import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage } from './types.js';
+
+/** Ground movers' speed while the roads ahead of them are open. */
+const NDRF_SPEED_KM_PER_TICK = 0.15;
+const MOVER_PROGRESS_PER_TICK = 0.0015;
 
 const SECONDS_PER_HOUR = 3600;
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
@@ -97,6 +102,45 @@ function advanceUtilities(state: SimulationState, rng: Rng) {
   }
 }
 
+/** Animates every moving-asset marker along its fixed path. Road-bound movers (`team`/`vehicle`)
+ * halt while any road is blocked; water/air movers (`boat`/`helicopter`) fly their straight-line
+ * path regardless — the one rule distinguishing "respects blocked roads" from "doesn't". */
+function advanceMovers(state: SimulationState) {
+  const anyBlocked = state.roads.some((r) => r.status === 'blocked');
+  for (const m of state.movers) {
+    if (anyBlocked && (m.kind === 'team' || m.kind === 'vehicle')) continue;
+    m.progress = (m.progress + MOVER_PROGRESS_PER_TICK) % 1;
+    m.pos = interpolatePath(m.path, m.progress);
+  }
+}
+
+/** Picks the nearest place an NDRF team still has work to do: the nearest cut-off village if any, else
+ * the nearest village with people not yet evacuated/rescued, else the team holds its current position. */
+function nextNeedTarget(state: SimulationState, from: LiveVillage['pos']) {
+  const candidates = state.cutoffVillages.length > 0 ? state.cutoffVillages : state.villages.filter((v) => v.population - v.evacuated - v.rescued > 0);
+  if (candidates.length === 0) return undefined;
+  let best = candidates[0];
+  let bestD = haversineKm(from, best.pos);
+  for (const c of candidates.slice(1)) {
+    const d = haversineKm(from, c.pos);
+    if (d < bestD) { best = c; bestD = d; }
+  }
+  return best.pos;
+}
+
+/** Moves each NDRF team toward its active task on the ground. A team only moves while `En-route`
+ * (an `Assigned` team hasn't moved out yet; `On-site`/`Completed` means it has arrived and stays put).
+ * Ground vehicles respect blocked roads by halting, same rule as `advanceMovers`. */
+function advanceNdrfPositions(state: SimulationState) {
+  const anyBlocked = state.roads.some((r) => r.status === 'blocked');
+  if (anyBlocked) return;
+  for (const team of state.ndrfTeams) {
+    if (team.status !== 'En-route') continue;
+    const target = nextNeedTarget(state, team.pos);
+    if (target) team.pos = moveToward(team.pos, target, NDRF_SPEED_KM_PER_TICK);
+  }
+}
+
 /** Advances the simulation by exactly one tick (one simulated second). Pure: returns a new state + the events recorded this tick. */
 export function advanceTick(state: SimulationState, rng: Rng = createRng(`${state.seed}:${state.tick}`)): AdvanceResult {
   const tick = state.tick + 1;
@@ -120,6 +164,8 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceStructuresAssessed(state, rng);
   advanceUtilities(state, rng);
   assignEvacueesToCamps(state);
+  advanceMovers(state);
+  advanceNdrfPositions(state);
 
   state.events.push(...tickEvents);
   return { state, events: tickEvents };

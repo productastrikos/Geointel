@@ -57,7 +57,12 @@ function rescueAtVillages(state: SimulationState, totalRescues: number, tick: nu
     remaining -= give;
     // Attribute the rescue to the village with the largest remaining (population - evacuated - rescued - missing) gap.
     const village = [...state.villages].sort((a, b) => (b.population - b.evacuated - b.rescued - b.missing) - (a.population - a.evacuated - a.rescued - a.missing))[0];
-    if (village) village.rescued = Math.min(village.population, village.rescued + give);
+    if (village) {
+      village.rescued = Math.min(village.population, village.rescued + give);
+      // A share of each rescue resolves an open missing-person case at that village — the only way
+      // `missing` ever changes, and only downward (never reopened).
+      village.missing = Math.max(0, village.missing - Math.min(village.missing, Math.ceil(give * 0.3)));
+    }
     recordEvent({ kind: 'team.rescue', entityType: 'NdrfTeam', entityId: team.id, data: { give } });
   }
 }

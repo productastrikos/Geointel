@@ -1,4 +1,4 @@
-import type { HazardMode, LatLng, NdrfTeam } from '@shared';
+import type { HazardMode, NdrfTeam } from '@shared';
 import {
   createInitialState, advanceTick, applyAdvisory as rulesApplyAdvisory, completeTask as rulesCompleteTask,
   deriveKpis, type SimulationState, type ScenarioBaseline, type SimulationEventRecord,
@@ -21,40 +21,10 @@ export interface EngineInstance {
   speed: EngineSpeed;
   paused: boolean;
   frozen: boolean;
-  moverProgress: Map<string, number>;
 }
 
 const engines = new Map<HazardMode, EngineInstance>();
 let timer: ReturnType<typeof setInterval> | null = null;
-
-function interpolate(path: LatLng[], t: number): LatLng {
-  if (path.length < 2) return path[0] ?? [0, 0];
-  const segCount = path.length - 1;
-  const scaled = t * segCount;
-  const segIndex = Math.min(segCount - 1, Math.floor(scaled));
-  const localT = scaled - segIndex;
-  const [lat1, lng1] = path[segIndex];
-  const [lat2, lng2] = path[segIndex + 1];
-  return [lat1 + (lat2 - lat1) * localT, lng1 + (lng2 - lng1) * localT];
-}
-
-/** Advances every moving-asset marker one step along its fixed path — ported from the retired simClock.ts. */
-function advanceMovers(instance: EngineInstance) {
-  for (const m of instance.baseline.movingAssets) {
-    const prev = instance.moverProgress.get(m.id) ?? 0;
-    instance.moverProgress.set(m.id, (prev + 0.01) % 1);
-  }
-}
-
-export function getMoverPositions(hazard: HazardMode): Record<string, LatLng> {
-  const instance = engines.get(hazard);
-  if (!instance) return {};
-  const out: Record<string, LatLng> = {};
-  for (const m of instance.baseline.movingAssets) {
-    out[m.id] = interpolate(m.path, instance.moverProgress.get(m.id) ?? 0);
-  }
-  return out;
-}
 
 /** Nudges one live sensor's reading per tick — ported from the retired simClock.ts, now mutating engine state directly. */
 function driftSensors(instance: EngineInstance) {
@@ -77,7 +47,7 @@ export async function ensureEngine(hazard: HazardMode): Promise<EngineInstance |
   const seed = `${hazard}-v1`;
   const state = createInitialState(hazard, loaded.baseline, seed);
   const instance: EngineInstance = {
-    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false, moverProgress: new Map(),
+    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false,
   };
   engines.set(hazard, instance);
   // A fresh in-memory lifetime restarts tick numbering at 0 — any SimulationEvent/SimulationSnapshot
@@ -92,7 +62,7 @@ export function tickPayload(instance: EngineInstance, events: SimulationEventRec
     tick: instance.state.tick,
     at: instance.state.at,
     kpis: deriveKpis(instance.state),
-    positions: getMoverPositions(instance.hazard),
+    positions: Object.fromEntries(instance.state.movers.map((m) => [m.id, m.pos])),
     ndrfPositions: Object.fromEntries(instance.state.ndrfTeams.map((t) => [t.id, t.pos])),
     paused: instance.paused,
     frozen: instance.frozen,
@@ -113,7 +83,6 @@ async function tickInstance(instance: EngineInstance) {
     instance.state = result.state;
     tickEvents = tickEvents.concat(result.events);
     driftSensors(instance);
-    advanceMovers(instance);
   }
 
   broadcastState(instance, tickEvents);
@@ -179,7 +148,7 @@ export async function resetEngine(hazard: HazardMode): Promise<EngineInstance | 
   const seed = `${hazard}-v1-${Date.now()}`;
   const state = createInitialState(hazard, loaded.baseline, seed);
   const instance: EngineInstance = {
-    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false, moverProgress: new Map(),
+    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false,
   };
   engines.set(hazard, instance);
   await clearSimulationHistory(loaded.scenarioId).catch((err) => console.error('[engine] clearSimulationHistory', hazard, err));

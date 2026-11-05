@@ -3,8 +3,8 @@ import { hazardModeSchema } from '@shared';
 import { prisma } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
-import { Prisma } from '@prisma/client';
-import { latLngSelect, rowToLatLng } from '../../lib/geo.js';
+import { ensureEngine } from '../../simulation/engine.js';
+import { deriveReliefGapPoints } from '@simulation';
 
 async function hazardScenarioId(query: Record<string, string>, reply: import('fastify').FastifyReply) {
   const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
@@ -26,22 +26,24 @@ export async function reliefRoutes(app: FastifyInstance) {
     })));
   });
 
-  /** Real geo heat layer: each relief camp as a point weighted by its unmet-need share, for a Leaflet heat overlay. */
+  /**
+   * Real geo heat layer: each relief camp as a point weighted by its unmet-need share, for a Leaflet
+   * heat overlay — now read live off the simulation engine's state via `deriveReliefGapPoints`, which
+   * groups camps to their real nearest district by distance instead of the old fragile name-substring
+   * match against `ReliefDistribution.district` (the "id mismatch" — `campId` was never populated at
+   * seed time, so that join always fell back to string guessing).
+   */
   app.get('/gaps', { preHandler: authenticate }, async (req, reply) => {
-    const scenarioId = await hazardScenarioId(req.query as Record<string, string>, reply);
-    if (scenarioId === null) return;
-
-    const camps = await prisma.$queryRaw<Array<{ id: string; name: string; capacity: number | null; occupancy: number | null; lat: number; lng: number }>>(
-      Prisma.sql`SELECT id, name, capacity, occupancy, ${latLngSelect('pos')} FROM "ReliefCamp" WHERE "scenarioId" = ${scenarioId}`,
-    );
-    const distributions = await prisma.reliefDistribution.findMany({ where: { scenarioId } });
-    const severityWeight: Record<string, number> = { LOW: 0.25, MEDIUM: 0.5, HIGH: 0.75, CRITICAL: 1 };
-
-    const points = camps.map((c) => {
-      const match = distributions.find((d) => c.name.toLowerCase().includes(d.district.toLowerCase()) || d.district.toLowerCase().includes(c.name.toLowerCase().split(' ')[0] ?? ''));
-      const weight = match ? severityWeight[match.gapSeverity] ?? 0.4 : (c.occupancy ?? 40) / 100;
-      return { id: c.id, name: c.name, pos: rowToLatLng(c), weight, occupancy: c.occupancy, capacity: c.capacity };
-    });
-    reply.send({ points });
+    const hazard = hazardModeSchema.safeParse((req.query as Record<string, string>).scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard query param is required.' });
+      return;
+    }
+    const engine = await ensureEngine(hazard.data);
+    if (!engine) {
+      reply.code(404).send({ error: 'not_found', message: 'Scenario not found.' });
+      return;
+    }
+    reply.send({ points: deriveReliefGapPoints(engine.state) });
   });
 }
