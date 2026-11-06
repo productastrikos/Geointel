@@ -190,6 +190,92 @@ export interface KpiThresholdInfo {
   unit?: string;
 }
 
+// ---- Incidents (one shared record per real-world incident, live on SimulationState — see
+// simulation/incidents.ts). Distinct from the older, simple `IncidentReport` feed above: this is the
+// rich, cross-module entity — one ID (e.g. INC-FLD-0001) used by Command Overview, Tri-Services
+// Operations, NDRF, Resources and After-Action alike, created/updated by the engine itself. ----
+
+export type IncidentCountKey = 'affected' | 'stranded' | 'rescued' | 'evacuated' | 'requiringMedical' | 'assisted';
+
+/** Always derived fresh from the same village/camp state the KPIs read — never a second, independently
+ * mutable ledger — so an incident card can never disagree with a KPI or another module. */
+export interface IncidentCounts {
+  affected: number;
+  stranded: number;
+  rescued: number;
+  evacuated: number;
+  requiringMedical: number;
+  assisted: number;
+}
+
+export interface IncidentVillageLink {
+  id: string;
+  name: string;
+  cutOff: boolean;
+  etaHrs: number;
+  population: number;
+}
+
+export interface IncidentRoadLink {
+  id: string;
+  name: string;
+  kind: 'road' | 'bridge';
+  status: 'open' | 'damaged' | 'blocked';
+}
+
+export interface IncidentNearbyHospital {
+  id: string;
+  name: string;
+  pos: LatLng;
+  distanceKm: number;
+}
+
+export interface IncidentNearbyCamp {
+  id: string;
+  name: string;
+  pos: LatLng;
+  distanceKm: number;
+  capacity: number;
+  occupancy: number;
+}
+
+export interface IncidentNearbyResource {
+  id: string;
+  name: string;
+  category: string;
+  status: 'Available' | 'Deployed' | 'En-route' | 'Under repair';
+  distanceKm: number;
+}
+
+/** A single shared incident record. Created and updated by the simulation engine from its own
+ * scenario timeline and rules (a blocked bridge cutting off villages, a collapsed structure after a
+ * shock, a stranded-people report in a flood, …) — never hand-entered, never duplicated per module. */
+export interface IncidentRecord {
+  id: string;
+  hazard: HazardMode;
+  /** Scenario-configurable incident type key (e.g. 'stranded_people', 'structure_collapse') — see
+   * the per-hazard template tables in simulation/incidents.ts. */
+  type: string;
+  typeLabel: string;
+  location: { pos: LatLng; placeName: string };
+  severity: Severity;
+  reportedAtTick: number;
+  /** ISO timestamp, IST — same simulated-time convention as every other entity on state. */
+  reportedAt: string;
+  reportingAgency: string;
+  verificationStatus: VerificationStatusValue;
+  status: 'open' | 'closed';
+  closedAtTick?: number;
+  counts: IncidentCounts;
+  villages: IncidentVillageLink[];
+  roads: IncidentRoadLink[];
+  isolatedVillageCount: number;
+  blockedLinkCount: number;
+  hospitals: IncidentNearbyHospital[];
+  camps: IncidentNearbyCamp[];
+  resources: IncidentNearbyResource[];
+}
+
 export interface Asset {
   id: string;
   name: string;

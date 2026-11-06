@@ -3,6 +3,13 @@ import type { SimulationState, SimulationEventRecord } from './types.js';
 import type { Rng } from './rng.js';
 import { rngInt } from './rng.js';
 import { seismicRescueEfficacy } from './realism.js';
+import { reportIncident } from './incidents.js';
+
+/** Villages whose own access roads overlap any of the given road ids — used to link a blocked-road
+ * incident to the real villages it actually isolates, instead of guessing. */
+function villagesByRoadIds(state: SimulationState, roadIds: string[]): string[] {
+  return state.villages.filter((v) => v.accessRoadIds.some((id) => roadIds.includes(id))).map((v) => v.id);
+}
 
 export interface EventCtx {
   state: SimulationState;
@@ -103,8 +110,25 @@ const CYCLONE: ScriptedEvent[] = [
   ...ONSET,
   { atTick: 20, kind: 'warning', apply: ({ recordEvent }) => recordEvent({ kind: 'warning', entityType: 'Scenario', data: {} }) },
   { atTick: 80, kind: 'evacuation_underway', apply: ({ recordEvent }) => recordEvent({ kind: 'evacuation_underway', entityType: 'Scenario', data: {} }) },
-  { atTick: 180, kind: 'landfall', apply: ({ state, recordEvent }) => { stepCasualties(state, 0.25, recordEvent); recordEvent({ kind: 'landfall', entityType: 'Scenario', data: {} }); } },
-  { atTick: 220, kind: 'roads_blocked', apply: ({ state, tick }) => { for (const r of state.roads.slice(0, Math.max(1, Math.ceil(state.roads.length / 2)))) setRoadStatus(state, r.id, 'blocked', tick); } },
+  {
+    atTick: 180, kind: 'landfall',
+    apply: ({ state, recordEvent }) => {
+      stepCasualties(state, 0.25, recordEvent);
+      recordEvent({ kind: 'landfall', entityType: 'Scenario', data: {} });
+      reportIncident(state, 'coastal_damage', { villageIds: state.villages.map((v) => v.id) }, recordEvent);
+      const fishingVillages = state.villages.filter((v) => v.fishermenCount > 0).map((v) => v.id);
+      if (fishingVillages.length > 0) reportIncident(state, 'maritime_rescue_needed', { villageIds: fishingVillages }, recordEvent);
+    },
+  },
+  {
+    atTick: 220, kind: 'roads_blocked',
+    apply: ({ state, tick, recordEvent }) => {
+      const blocked = state.roads.slice(0, Math.max(1, Math.ceil(state.roads.length / 2)));
+      for (const r of blocked) setRoadStatus(state, r.id, 'blocked', tick);
+      const roadIds = blocked.map((r) => r.id);
+      reportIncident(state, 'infrastructure_damage', { roadIds, villageIds: villagesByRoadIds(state, roadIds) }, recordEvent);
+    },
+  },
   { atTick: 320, kind: 'rescue_peak', apply: ({ state, tick, recordEvent }) => { rescueAtVillages(state, 60, tick, recordEvent); stepCasualties(state, 0.1, recordEvent); } },
   { atTick: 500, kind: 'relief', apply: ({ state }) => { for (const v of state.villages.slice(0, Math.ceil(state.villages.length / 2))) v.reliefDelivered = true; } },
   { atTick: 700, kind: 'restoration', apply: ({ state, tick }) => { for (const r of state.roads) if (r.status === 'blocked') setRoadStatus(state, r.id, 'open', tick); } },
@@ -122,9 +146,22 @@ const FLOOD: ScriptedEvent[] = [
       if (state.riverLevel) state.riverLevel.surge = 1; // decays over the following ticks in advanceFloodHydrology
       stepCasualties(state, 0.2, recordEvent);
       recordEvent({ kind: 'breach', entityType: 'Scenario', data: { cause: 'upstream landslide dam release' } });
+      const worst = [...state.villages].sort((a, b) => b.population - a.population).slice(0, 2).map((v) => v.id);
+      reportIncident(state, 'stranded_people', { villageIds: worst }, recordEvent);
     },
   },
-  { atTick: 160, kind: 'inundation', apply: ({ state, tick, recordEvent }) => { for (const r of state.roads.slice(0, 1)) setRoadStatus(state, r.id, 'blocked', tick); recordEvent({ kind: 'inundation', entityType: 'Scenario', data: {} }); } },
+  {
+    atTick: 160, kind: 'inundation',
+    apply: ({ state, tick, recordEvent }) => {
+      const roads = state.roads.slice(0, 1);
+      for (const r of roads) setRoadStatus(state, r.id, 'blocked', tick);
+      recordEvent({ kind: 'inundation', entityType: 'Scenario', data: {} });
+      const roadIds = roads.map((r) => r.id);
+      reportIncident(state, 'bridge_blocked', { roadIds, villageIds: villagesByRoadIds(state, roadIds) }, recordEvent);
+      const isolated = state.villages.filter((v) => v.cutOff).map((v) => v.id);
+      if (isolated.length > 0) reportIncident(state, 'inaccessible_village', { villageIds: isolated }, recordEvent);
+    },
+  },
   { atTick: 300, kind: 'rescue', apply: ({ state, tick, recordEvent }) => { rescueAtVillages(state, 45, tick, recordEvent); stepCasualties(state, 0.1, recordEvent); } },
   { atTick: 450, kind: 'camps', apply: ({ state }) => { for (const c of state.reliefCamps) c.washCompliant = true; } },
   { atTick: 650, kind: 'recede', apply: ({ state, tick, recordEvent }) => { for (const r of state.roads) if (r.status === 'blocked') setRoadStatus(state, r.id, 'open', tick); recordEvent({ kind: 'recede', entityType: 'Scenario', data: {} }); } },
@@ -135,8 +172,25 @@ const FLOOD: ScriptedEvent[] = [
 const LANDSLIDE: ScriptedEvent[] = [
   ...ONSET,
   { atTick: 40, kind: 'rain', apply: ({ recordEvent }) => recordEvent({ kind: 'rain', entityType: 'Scenario', data: {} }) },
-  { atTick: 100, kind: 'slides', apply: ({ state, tick, recordEvent }) => { for (const r of state.roads) setRoadStatus(state, r.id, 'blocked', tick); stepCasualties(state, 0.15, recordEvent); } },
-  { atTick: 160, kind: 'roads_cut', apply: ({ state, tick, recordEvent }) => evacuateVillages(state, 0.3, tick, recordEvent) },
+  {
+    atTick: 100, kind: 'slides',
+    apply: ({ state, tick, recordEvent }) => {
+      for (const r of state.roads) setRoadStatus(state, r.id, 'blocked', tick);
+      stepCasualties(state, 0.15, recordEvent);
+      const roadIds = state.roads.map((r) => r.id);
+      const villageIds = villagesByRoadIds(state, roadIds);
+      reportIncident(state, 'road_blocked', { roadIds, villageIds }, recordEvent);
+      if (villageIds.length > 0) reportIncident(state, 'trapped_people', { villageIds }, recordEvent);
+    },
+  },
+  {
+    atTick: 160, kind: 'roads_cut',
+    apply: ({ state, tick, recordEvent }) => {
+      evacuateVillages(state, 0.3, tick, recordEvent);
+      const isolated = state.villages.filter((v) => v.cutOff).map((v) => v.id);
+      if (isolated.length > 0) reportIncident(state, 'settlement_isolated', { villageIds: isolated }, recordEvent);
+    },
+  },
   { atTick: 280, kind: 'stranded_rescue', apply: ({ state, tick, recordEvent }) => rescueAtVillages(state, 25, tick, recordEvent) },
   { atTick: 480, kind: 'clearance_underway', apply: ({ recordEvent }) => recordEvent({ kind: 'clearance_underway', entityType: 'Scenario', data: {} }) },
 ];
@@ -144,7 +198,16 @@ const LANDSLIDE: ScriptedEvent[] = [
 // Aftershocks are continuous (advanceSeismicDynamics's Omori-law generator in rules.ts) — only the
 // main shock itself and the two scripted rescue waves stay as discrete entries here.
 const SEISMIC: ScriptedEvent[] = [
-  { atTick: 0, kind: 'main_shock', apply: ({ state, recordEvent }) => { recordEvent({ kind: 'main_shock', entityType: 'Scenario', data: { hazard: state.hazard } }); stepCasualties(state, 0.3, recordEvent); } },
+  {
+    atTick: 0, kind: 'main_shock',
+    apply: ({ state, recordEvent }) => {
+      recordEvent({ kind: 'main_shock', entityType: 'Scenario', data: { hazard: state.hazard } });
+      stepCasualties(state, 0.3, recordEvent);
+      const villageIds = state.villages.map((v) => v.id);
+      reportIncident(state, 'structure_collapse', { villageIds, severity: 'critical' }, recordEvent);
+      reportIncident(state, 'trapped_under_debris', { villageIds, severity: 'critical' }, recordEvent);
+    },
+  },
   { atTick: 50, kind: 'collapses', apply: ({ state, tick }) => { for (const r of state.roads.slice(0, 1)) setRoadStatus(state, r.id, 'damaged', tick); } },
   { atTick: 110, kind: 'search_and_rescue', apply: ({ state, tick, recordEvent }) => rescueAtVillages(state, Math.round(35 * seismicRescueEfficacy(tick, state.onsetTick)), tick, recordEvent) },
   { atTick: 550, kind: 'more_rescue', apply: ({ state, tick, recordEvent }) => rescueAtVillages(state, Math.round(20 * seismicRescueEfficacy(tick, state.onsetTick)), tick, recordEvent) },

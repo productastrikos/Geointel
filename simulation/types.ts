@@ -1,7 +1,7 @@
 import type {
   LatLng, HazardMode, Severity, ScenarioData, Sensor, InfraLink, InfraPoint, UtilityStatus,
   Asset, StockItem, NdrfTeam, CommsMessage, Convoy, CutoffVillage, District, MovingAsset,
-  AlertRecord, KpiThresholdInfo,
+  AlertRecord, KpiThresholdInfo, IncidentRecord,
 } from '@shared';
 
 /** The fixture shape the engine is seeded from — the initial-state baseline, not final numbers. */
@@ -62,6 +62,15 @@ export interface LiveStock extends StockItem {
 export interface LiveNdrfTeam extends NdrfTeam {
   dutyHours: number;
   firstRescueTick?: number;
+}
+
+/** A hospital settlement point, carried onto live state (the baseline fixture has no per-hospital bed
+ * count — only `SimulationState.hospitalBeds`' scenario-wide aggregate, where it exists) so incidents
+ * and other entities can link to a real hospital by id/position without inventing capacity numbers. */
+export interface LiveHospital {
+  id: string;
+  name: string;
+  pos: LatLng;
 }
 
 export interface LiveReliefCamp {
@@ -169,6 +178,7 @@ export interface SimulationState {
   assets: LiveAsset[];
   stock: LiveStock[];
   ndrfTeams: LiveNdrfTeam[];
+  hospitals: LiveHospital[];
   reliefCamps: LiveReliefCamp[];
   convoys: LiveConvoy[];
   sorties: LiveSortie[];
@@ -181,6 +191,8 @@ export interface SimulationState {
   movers: LiveMover[];
   alerts: AlertRecord[];
   alertSeq: number;
+  incidents: IncidentRecord[];
+  incidentSeq: number;
   /** Real agency names from the baseline, carried onto state so request-generation (and anything
    * else that needs a plausible "who" without a server-only lookup) stays isomorphic. */
   agencyNames: string[];

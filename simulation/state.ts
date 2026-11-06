@@ -1,9 +1,11 @@
 import type { HazardMode } from '@shared';
 import { createRng, rngInt, type Rng } from './rng.js';
 import { pointToPolylineDistanceKm } from './geo.js';
+import { getScriptedEvents } from './events.js';
 import type {
   SimulationState, ScenarioBaseline, LiveVillage, LiveSensor, LiveRoad, LiveUtility, LiveAsset,
   LiveStock, LiveNdrfTeam, LiveReliefCamp, LiveConvoy, LiveSortie, LiveTask, LiveMover, LiveLesson,
+  LiveHospital, SimulationEventRecord,
 } from './types.js';
 
 /** A village's own access roads: the nearest road, plus any other road within 25% extra distance
@@ -50,6 +52,10 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
         fishermenCount, fishermenAccountedFor: 0,
       };
     });
+
+  const hospitals: LiveHospital[] = baseline.settlements
+    .filter((s) => s.kind === 'hospital')
+    .map((s) => ({ id: s.id, name: s.name, pos: s.pos }));
 
   const reliefCamps: LiveReliefCamp[] = baseline.settlements
     .filter((s) => s.kind === 'shelter' || s.kind === 'school-shelter')
@@ -113,17 +119,33 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
   const inundatedAreaKm2 = hazard === 'flood' ? 0 : undefined;
   const agencyNames = baseline.agencies.map((a) => a.name);
 
-  return {
+  const state: SimulationState = {
     hazard, seed, tick: 0, at: istAt(0), onsetTick: 0,
-    villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, reliefCamps,
+    villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, hospitals, reliefCamps,
     convoys, sorties, requests: [], messages: [], tasks, cutoffVillages: baseline.cutoffVillages.map((c) => ({ ...c })),
-    lessons, training, movers, alerts: [], alertSeq: 0, agencyNames,
+    lessons, training, movers, alerts: [], alertSeq: 0, incidents: [], incidentSeq: 0, agencyNames,
     districts: baseline.districts.map((d) => ({ ...d })),
     districtsTotal: baseline.districts.length,
     kpiThresholds: baseline.kpiThresholds ?? {},
     structuresAssessed, aftershocks: [], riverLevel, inundatedAreaKm2, hospitalBeds, fuelStockHoursLeft,
     events: [],
   };
+
+  // Scripted events anchored at `atTick: 0` (hazard onset, seismic main shock) describe the moment the
+  // hazard BEGINS — they belong to the initial state itself, not to the first `advanceTick` call (whose
+  // `tick` is already 1). Applied here, once, so the onset's own casualty step / incident report / event
+  // log entry actually happens instead of being silently skipped by the tick-1-vs-atTick-0 mismatch.
+  const onsetRng = createRng(`${hazard}:${seed}:onset`);
+  const onsetEvents: SimulationEventRecord[] = [];
+  const recordOnsetEvent: (e: Omit<SimulationEventRecord, 'tick' | 'at'>) => void = (e) => {
+    onsetEvents.push({ ...e, tick: 0, at: state.at });
+  };
+  for (const scripted of getScriptedEvents(hazard)) {
+    if (scripted.atTick === 0) scripted.apply({ state, rng: onsetRng, tick: 0, recordEvent: recordOnsetEvent });
+  }
+  state.events.push(...onsetEvents);
+
+  return state;
 }
 
 export { createRng };

@@ -2,6 +2,7 @@ import { createRng, rngInt, type Rng } from './rng.js';
 import { getScriptedEvents, setRoadStatus } from './events.js';
 import { interpolatePath, moveToward, haversineKm } from './geo.js';
 import { advanceAlerts } from './alerts.js';
+import { reportIncident, recomputeIncidents } from './incidents.js';
 import { chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter } from './realism.js';
 import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage } from './types.js';
 
@@ -300,6 +301,12 @@ function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (
     if (magnitude >= 5 && state.hospitalBeds) {
       state.hospitalBeds.occupied = Math.min(state.hospitalBeds.total, state.hospitalBeds.occupied + Math.round(magnitude));
     }
+    // A genuinely strong aftershock (rare) can bring down an already-weakened structure — reported as
+    // a fresh incident, same as the main shock, rather than folded silently into the magnitude count.
+    if (magnitude >= 5.5) {
+      const worst = [...state.villages].sort((a, b) => (b.population - b.evacuated - b.rescued) - (a.population - a.evacuated - a.rescued))[0];
+      if (worst) reportIncident(state, 'structure_collapse', { villageIds: [worst.id], severity: magnitude >= 6.2 ? 'critical' : 'high' }, recordEvent);
+    }
   }
 }
 
@@ -335,6 +342,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceMovers(state);
   advanceNdrfPositions(state);
   advanceRequests(state, rng);
+  recomputeIncidents(state);
   advanceAlerts(state);
 
   state.events.push(...tickEvents);
