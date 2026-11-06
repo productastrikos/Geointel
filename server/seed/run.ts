@@ -157,7 +157,13 @@ async function seedScenario(hazard: HazardMode, data: Omit<ScenarioData, 'kpis'>
     const history = kpiHistory(`${hazard}:${meta.key}`, v.value);
     const now = Date.now();
     await prisma.kpiSnapshot.createMany({
-      data: history.map((h) => ({ kpiId: kpiRow.id, value: h.value, recordedAt: new Date(now - h.hoursAgo * 3600 * 1000), source: 'SEED' as const })),
+      // SEED rows predate the live engine entirely, so they get a negative tick (ticks "before" 0) —
+      // ordering by tick alongside LIVE rows still makes sense, and `simulatedAt` has nothing better
+      // to be than the same wall-clock backfill timestamp `recordedAt` already uses.
+      data: history.map((h) => {
+        const recordedAt = new Date(now - h.hoursAgo * 3600 * 1000);
+        return { kpiId: kpiRow.id, value: h.value, recordedAt, source: 'SEED' as const, tick: -Math.round(h.hoursAgo * 3600), simulatedAt: recordedAt };
+      }),
     });
   }
 

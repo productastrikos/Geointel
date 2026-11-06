@@ -6,6 +6,7 @@ import type { HazardMode } from '@shared';
 import { fixtures } from '../server/seed/fixtures/index.js';
 import { createInitialState } from './state.js';
 import { advanceTick } from './rules.js';
+import { setRoadStatus } from './events.js';
 import { deriveKpis } from './kpiDerive.js';
 import { deriveOperationalInsights } from './insightRows.js';
 import { PHASE_TICKS } from './realism.js';
@@ -103,10 +104,16 @@ describe('simulation consistency rules (brief: conservation and monotonicity, 10
         const ids = state.assets.map((a) => a.id);
         expect(new Set(ids).size).toBe(ids.length);
 
-        // Blocked roads move the cut-off picture together: every village's cutOff flag agrees
-        // with whether any road is blocked (the single transition function ties these together).
-        const anyBlocked = state.roads.some((r) => r.status === 'blocked');
-        for (const v of state.villages) expect(v.cutOff).toBe(anyBlocked);
+        // A village is cut off only when ALL of its own access roads are blocked — real per-village
+        // connectivity, not a single scenario-wide flag (so cutoff falls gradually, village by
+        // village, as roads reopen).
+        for (const v of state.villages) {
+          const expectedCutOff = v.accessRoadIds.length > 0 && v.accessRoadIds.every((id) => state.roads.find((r) => r.id === id)?.status === 'blocked');
+          expect(v.cutOff).toBe(expectedCutOff);
+        }
+        // `cutoffVillages` is derived fresh from exactly those villages, every tick.
+        const cutoffIds = new Set(state.villages.filter((v) => v.cutOff).map((v) => v.id));
+        expect(new Set(state.cutoffVillages.map((c) => c.id))).toEqual(cutoffIds);
       }
 
       // Final sanity: nothing went negative or exceeded its own population/capacity bound.
@@ -229,5 +236,68 @@ describe('data sanity at Peak response (brief: no placeholder 0%/100% headline v
     expect(kpis.people_rescued).toBeGreaterThan(0);
     expect(kpis.structures_assessed).toBeGreaterThan(0);
     expect(kpis.structures_assessed).toBeLessThan(100);
+  });
+});
+
+describe('cut-off villages are per-village road connectivity, not a scenario-wide flag', () => {
+  it('a village is cut off only once ALL its own access roads are blocked, and clears independently of other villages', () => {
+    const state = createInitialState('landslide', fixtures.landslide, 'cutoff-connectivity');
+    // Force a known, simple topology: two roads, two villages, each with its own single access road.
+    expect(state.roads.length).toBeGreaterThanOrEqual(2);
+    expect(state.villages.length).toBeGreaterThanOrEqual(2);
+    const [roadA, roadB] = state.roads;
+    const [villageA, villageB] = state.villages;
+    villageA.accessRoadIds = [roadA.id];
+    villageB.accessRoadIds = [roadB.id];
+    villageA.cutOff = false;
+    villageB.cutOff = false;
+
+    setRoadStatus(state, roadA.id, 'blocked', state.tick);
+    expect(villageA.cutOff).toBe(true);
+    expect(villageB.cutOff).toBe(false); // unaffected — its own access road is still open
+
+    setRoadStatus(state, roadB.id, 'blocked', state.tick);
+    expect(villageA.cutOff).toBe(true);
+    expect(villageB.cutOff).toBe(true);
+
+    setRoadStatus(state, roadA.id, 'open', state.tick);
+    expect(villageA.cutOff).toBe(false); // falls the moment ITS road reopens
+    expect(villageB.cutOff).toBe(true); // still cut off — its own road is still blocked
+
+    // state.cutoffVillages follows the same per-village truth once a real tick recomputes it.
+    const afterTick = advanceTick(state).state;
+    const cutoffIds = new Set(afterTick.cutoffVillages.map((c) => c.id));
+    expect(cutoffIds.has(villageB.id)).toBe(true);
+    expect(cutoffIds.has(villageA.id)).toBe(false);
+  });
+
+  it('a village with no roads nearby (empty accessRoadIds) is never cut off', () => {
+    const state = createInitialState('landslide', fixtures.landslide, 'cutoff-no-roads');
+    const v = state.villages[0];
+    v.accessRoadIds = [];
+    v.cutOff = false;
+    for (const r of state.roads) setRoadStatus(state, r.id, 'blocked', state.tick);
+    expect(v.cutOff).toBe(false);
+  });
+});
+
+describe('inter-agency requests have a real SLA and raise an alert once overdue', () => {
+  it('an unfulfilled request past its slaTicks raises request_overdue; fulfilling it clears the condition', () => {
+    let state = createInitialState('flood', fixtures.flood, 'request-sla');
+    state.requests.push({ id: 'req-test-1', agency: 'NDRF', need: 'Extra relief tents', createdAtTick: state.tick, slaHours: 4, slaTicks: 20, fulfilled: false });
+
+    for (let i = 0; i < 10; i++) state = advanceTick(state).state; // still within the SLA window
+    expect(state.alerts.some((a) => a.rule === 'request_overdue')).toBe(false);
+
+    for (let i = 0; i < 15; i++) state = advanceTick(state).state; // now past slaTicks=20
+    const alert = state.alerts.find((a) => a.rule === 'request_overdue');
+    expect(alert).toBeTruthy();
+    expect(alert!.status).not.toBe('resolved');
+
+    const req = state.requests.find((r) => r.id === 'req-test-1')!;
+    req.fulfilled = true;
+    req.fulfilledAtTick = state.tick;
+    for (let i = 0; i < 12; i++) state = advanceTick(state).state; // past the 10-tick hysteresis window
+    expect(state.alerts.find((a) => a.id === alert!.id)!.status).toBe('resolved');
   });
 });

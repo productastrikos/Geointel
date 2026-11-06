@@ -139,15 +139,24 @@ function aftershockRule(state: SimulationState): AlertCondition[] {
     }));
 }
 
-/**
- * Not implemented: "a request unanswered beyond its limit" — there is no real request-SLA entity in
- * this build (`state.requests` is never populated by any route; see Stage 1's report). The other ten
- * example triggers from the brief are implemented above (landslide-dam-surge is added in Stage 4,
- * once that scripted event itself exists).
- */
+/** A real inter-agency request (`simulation/rules.ts`'s `advanceRequests`) still open past its own SLA. */
+function requestOverdueRule(state: SimulationState): AlertCondition[] {
+  return state.requests
+    .filter((r) => !r.fulfilled && state.tick - r.createdAtTick > r.slaTicks)
+    .map((r) => {
+      const hoursOpen = Math.round(((state.tick - r.createdAtTick) / r.slaTicks) * r.slaHours * 10) / 10;
+      return {
+        dedupeKey: `request:${r.id}`, rule: 'request_overdue', severity: 'high' as const, module: 'operations' as const,
+        title: `${r.need} request overdue`,
+        summary: `${r.agency}'s request for ${r.need} has been open ~${hoursOpen}h, past its ${r.slaHours}h limit.`,
+        kpiKeys: ['interagency_requests_fulfilled', 'average_acknowledgement_time'], entityRefs: [],
+      };
+    });
+}
+
 const ALERT_RULES: AlertRule[] = [
   kpiCriticalRule, riverAboveDangerRule, sensorOfflineRule, roadBlockedRule, shelterOvercrowdedRule,
-  stockLowRule, teamOverdutyRule, convoyDelayedRule, aftershockRule,
+  stockLowRule, teamOverdutyRule, convoyDelayedRule, aftershockRule, requestOverdueRule,
 ];
 
 /**

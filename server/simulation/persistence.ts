@@ -24,9 +24,11 @@ export async function persistKpiSnapshots(scenarioId: string, state: SimulationS
   const ids = await kpiIdsFor(scenarioId);
   const values = deriveKpis(state);
   const recordedAt = new Date();
+  const tick = state.tick;
+  const simulatedAt = new Date(state.at);
   const data = Object.entries(values)
     .filter(([key]) => ids[key])
-    .map(([key, value]) => ({ kpiId: ids[key], value, recordedAt, source: 'LIVE' as const }));
+    .map(([key, value]) => ({ kpiId: ids[key], value, recordedAt, source: 'LIVE' as const, tick, simulatedAt }));
   if (data.length === 0) return;
   await prisma.kpiSnapshot.createMany({ data });
 }

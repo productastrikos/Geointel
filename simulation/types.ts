@@ -22,7 +22,12 @@ export interface LiveVillage {
   casualties: number;
   warned: boolean;
   reliefDelivered: boolean;
+  /** This village's own access roads (nearest by distance, computed once at init) — `cutOff` is true
+   * only when every one of these is blocked, never from any unrelated road elsewhere blocking. */
+  accessRoadIds: string[];
   cutOff: boolean;
+  /** Hours to reach this village, given how many of its own access roads are currently blocked. */
+  etaHrs: number;
   fishermenCount: number;
   fishermenAccountedFor: number;
 }
@@ -82,10 +87,15 @@ export interface LiveSortie {
   completed: number;
 }
 
+/** A real inter-agency request with a response-time SLA — unfulfilled past `slaTicks` raises a
+ * `request_overdue` alert (simulation/alerts.ts). */
 export interface LiveRequest {
   id: string;
   agency: string;
+  need: string;
   createdAtTick: number;
+  slaHours: number;
+  slaTicks: number;
   fulfilled: boolean;
   fulfilledAtTick?: number;
 }
@@ -171,6 +181,9 @@ export interface SimulationState {
   movers: LiveMover[];
   alerts: AlertRecord[];
   alertSeq: number;
+  /** Real agency names from the baseline, carried onto state so request-generation (and anything
+   * else that needs a plausible "who" without a server-only lookup) stays isomorphic. */
+  agencyNames: string[];
 
   /** Real per-district baseline rows (name/severity/center/population) — static, but kept on
    * live state (not re-fetched from the baseline elsewhere) so district-aware derivations stay

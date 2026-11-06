@@ -477,6 +477,11 @@ model KpiSnapshot {
   // baseline). LIVE: written by the running engine's persistKpiSnapshots, in real wall-clock time
   // so ordering against SEED rows is always correct. clearSimulationHistory only ever deletes LIVE.
   source     SnapshotSource @default(LIVE)
+  // The simulation's own clock at the moment this row was written — tick number plus the simulated
+  // (IST) timestamp. SEED rows get a negative tick (ticks "before" the live engine ever started,
+  // i.e. the pre-event baseline) so ordering by tick still makes sense alongside LIVE rows.
+  tick        Int
+  simulatedAt DateTime
 
   @@index([kpiId, recordedAt])
 }

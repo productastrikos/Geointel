@@ -45,4 +45,8 @@ export const ALERT_ACTION_TEMPLATES: Record<string, AlertActionTemplate[]> = {
     { text: 'Re-inspect previously cleared structures near the epicentre before re-occupation.', ownerAgency: 'Structural Assessment Team', etaHours: 3 },
     { text: 'Reissue the public safety advisory for aftershocks.', ownerAgency: 'District EOC', etaHours: 0.5 },
   ],
+  request_overdue: [
+    { text: 'Action this request immediately or reassign it to an agency with spare capacity.', ownerAgency: 'Incident Command', etaHours: 1 },
+    { text: 'Call the requesting agency with a revised ETA.', ownerAgency: 'District EOC', etaHours: 0.5 },
+  ],
 };

@@ -1,9 +1,20 @@
 import type { HazardMode } from '@shared';
 import { createRng, rngInt, type Rng } from './rng.js';
+import { pointToPolylineDistanceKm } from './geo.js';
 import type {
   SimulationState, ScenarioBaseline, LiveVillage, LiveSensor, LiveRoad, LiveUtility, LiveAsset,
   LiveStock, LiveNdrfTeam, LiveReliefCamp, LiveConvoy, LiveSortie, LiveTask, LiveMover, LiveLesson,
 } from './types.js';
+
+/** A village's own access roads: the nearest road, plus any other road within 25% extra distance
+ * (a plausible alternate route) — so `cutOff` can be computed per village from real connectivity
+ * instead of a single scenario-wide "any road blocked" flag. */
+function assignAccessRoads(pos: LiveVillage['pos'], roads: LiveRoad[]): string[] {
+  if (roads.length === 0) return [];
+  const distances = roads.map((r) => ({ id: r.id, d: pointToPolylineDistanceKm(pos, r.path) })).sort((a, b) => a.d - b.d);
+  const nearest = distances[0].d;
+  return distances.filter((x) => x.d <= nearest * 1.25 + 2).map((x) => x.id);
+}
 
 // A fixed epoch + 1 tick = 1 simulated second, so `at` is a pure function of `tick` — never
 // wall-clock — which is required for "same seed gives same run" (byte-identical state) to hold.
@@ -17,10 +28,7 @@ function istAt(tick: number): string {
 export function createInitialState(hazard: HazardMode, baseline: ScenarioBaseline, seed: string): SimulationState {
   const rng = createRng(`${hazard}:${seed}`);
 
-  // A road may already be blocked in the baseline fixture itself (e.g. the flood scenario's NH 13
-  // section) — villages must start cut off consistently with that, not just once a later scripted
-  // event happens to touch a road (the same single-source-of-truth rule `setRoadStatus` enforces later).
-  const initiallyCutOff = baseline.roads.some((r) => r.status === 'blocked');
+  const roads: LiveRoad[] = baseline.roads.map((r) => ({ ...r }));
 
   const villages: LiveVillage[] = baseline.settlements
     .filter((s) => s.kind === 'village' || s.kind === 'town')
@@ -30,11 +38,15 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
       // A small, population-independent count of people unaccounted for at onset — bounded so the
       // live Missing Persons register stays a readable table, not one row per percent of a city.
       const missing = rngInt(rng, 0, 4);
+      const accessRoadIds = assignAccessRoads(s.pos, roads);
+      // A village may already be cut off by the baseline fixture itself (e.g. a road fixture seeded
+      // already-blocked) — computed from ITS OWN access roads, not a scenario-wide flag.
+      const cutOff = accessRoadIds.length > 0 && accessRoadIds.every((id) => roads.find((r) => r.id === id)?.status === 'blocked');
       return {
         id: s.id, name: s.name, pos: s.pos, kind: s.kind,
         population, vulnerable: Math.round(population * 0.08),
         evacuated: 0, rescued: 0, missing, casualties: 0,
-        warned: false, reliefDelivered: false, cutOff: initiallyCutOff,
+        warned: false, reliefDelivered: false, accessRoadIds, cutOff, etaHrs: cutOff ? 3 : 1,
         fishermenCount, fishermenAccountedFor: 0,
       };
     });
@@ -53,7 +65,6 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     ...s, value: s.reading ? parseFloat(s.reading) || null : null,
   }));
 
-  const roads: LiveRoad[] = baseline.roads.map((r) => ({ ...r }));
   const infraPoints = baseline.infraPoints.map((p) => ({ ...p }));
 
   const utilities: LiveUtility[] = baseline.utilities.map((u) => ({
@@ -100,12 +111,13 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     : undefined;
 
   const inundatedAreaKm2 = hazard === 'flood' ? 0 : undefined;
+  const agencyNames = baseline.agencies.map((a) => a.name);
 
   return {
     hazard, seed, tick: 0, at: istAt(0), onsetTick: 0,
     villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, reliefCamps,
     convoys, sorties, requests: [], messages: [], tasks, cutoffVillages: baseline.cutoffVillages.map((c) => ({ ...c })),
-    lessons, training, movers, alerts: [], alertSeq: 0,
+    lessons, training, movers, alerts: [], alertSeq: 0, agencyNames,
     districts: baseline.districts.map((d) => ({ ...d })),
     districtsTotal: baseline.districts.length,
     kpiThresholds: baseline.kpiThresholds ?? {},

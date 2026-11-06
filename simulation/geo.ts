@@ -24,6 +24,20 @@ export function interpolatePath(path: LatLng[], t: number): LatLng {
   return [lat1 + (lat2 - lat1) * localT, lng1 + (lng2 - lng1) * localT];
 }
 
+/** Nearest-point distance from `pos` to a multi-segment road, sampled along the path — simple and
+ * accurate enough for the short, few-segment roads this app's fixtures use; avoids a full
+ * point-to-segment projection for every road on every village (there are only a handful of each). */
+export function pointToPolylineDistanceKm(pos: LatLng, path: LatLng[]): number {
+  if (path.length === 0) return Infinity;
+  const SAMPLES = 20;
+  let best = Infinity;
+  for (let i = 0; i <= SAMPLES; i++) {
+    const d = haversineKm(pos, interpolatePath(path, i / SAMPLES));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 /** Steps `pos` toward `target` by at most `maxStepKm`, landing exactly on `target` once in range. */
 export function moveToward(pos: LatLng, target: LatLng, maxStepKm: number): LatLng {
   const dist = haversineKm(pos, target);

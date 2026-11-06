@@ -147,22 +147,22 @@ export async function getKpiInsight(
   const bucketed = bucketValues(snapshots, windowStart, now, HORIZON_POINTS);
   const previousBucketed = withCompare ? bucketValues(snapshots, windowStart - totalMs, windowStart, HORIZON_POINTS) : [];
 
-  // Notable events placed onto this horizon window by tick-proximity to "now" — an approximation
-  // (1 tick ≈ 1 real second at 1x speed; this doesn't correct for time spent at 10x/60x or the
-  // headless boot fast-forward), good enough to place a marker near the right spot on the chart.
+  // Notable events placed onto this horizon window by their own `createdAt` — the real wall-clock
+  // moment the event was persisted, exactly the same axis `bucketValues` above already places KPI
+  // history on. This is exact at any speed (1x/10x/60x) and after the headless boot fast-forward:
+  // fast-forwarded events are written in one batch right at boot, so they correctly cluster near
+  // "now" at that time, rather than being spread out by a false 1-tick-equals-1-second assumption.
   const eventsByBucket = new Map<number, string[]>();
-  if (engine) {
-    const notable = await prisma.simulationEvent.findMany({
-      where: { scenarioId, kind: { in: NOTABLE_EVENT_KINDS } }, orderBy: { tick: 'desc' }, take: 40,
-    });
-    for (const e of notable) {
-      const hoursAgo = (engine.state.tick - e.tick) / 3600;
-      if (hoursAgo < 0 || hoursAgo > totalHours) continue;
-      const b = Math.min(HORIZON_POINTS - 1, Math.max(0, Math.round(HORIZON_POINTS - (hoursAgo / totalHours) * HORIZON_POINTS)));
-      const list = eventsByBucket.get(b) ?? [];
-      list.push(e.kind);
-      eventsByBucket.set(b, list);
-    }
+  const notable = await prisma.simulationEvent.findMany({
+    where: { scenarioId, kind: { in: NOTABLE_EVENT_KINDS }, createdAt: { gte: new Date(windowStart) } },
+    orderBy: { createdAt: 'desc' }, take: 60,
+  });
+  const bucketMsReal = totalMs / HORIZON_POINTS;
+  for (const e of notable) {
+    const b = Math.min(HORIZON_POINTS - 1, Math.max(0, Math.floor((e.createdAt.getTime() - windowStart) / bucketMsReal)));
+    const list = eventsByBucket.get(b) ?? [];
+    list.push(e.kind);
+    eventsByBucket.set(b, list);
   }
 
   const series: KpiSeriesPoint[] = [];

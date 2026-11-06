@@ -17,20 +17,24 @@ export interface ScriptedEvent {
   apply: (ctx: EventCtx) => void;
 }
 
-/** Marks a connecting road blocked/cleared and keeps cut-off villages, ETA and the road's own numbers
- * in lock-step (same transition) — the one place any road's `status` may change, whether from a
- * scripted event or the continuous landslide-clearance rule in rules.ts. */
+/** Marks a connecting road blocked/cleared and keeps every village's own cut-off/ETA status in lock
+ * step with it (same transition) — the one place any road's `status` may change, whether from a
+ * scripted event or the continuous landslide-clearance rule in rules.ts. A village is cut off only
+ * once ALL of its own access roads (`accessRoadIds`, assigned once at init by real distance — see
+ * `assignAccessRoads` in state.ts) are blocked, so this now falls gradually, village by village, as
+ * roads reopen — not a single scenario-wide flag flipping all villages together. */
 export function setRoadStatus(state: SimulationState, roadId: string, status: 'open' | 'damaged' | 'blocked', tick: number) {
   const road = state.roads.find((r) => r.id === roadId);
   if (!road) return;
   road.status = status;
   if (status === 'blocked') road.blockedAtTick = tick;
   if (status === 'open') road.clearedAtTick = tick;
-  // Villages are cut off while any of this scenario's roads are blocked — a simple,
-  // always-consistent proxy since the fixtures don't model a per-village road graph.
-  const anyBlocked = state.roads.some((r) => r.status === 'blocked');
-  for (const v of state.villages) v.cutOff = anyBlocked;
-  for (const cv of state.cutoffVillages) cv.etaHrs = status === 'blocked' ? cv.etaHrs + 2 : Math.max(1, cv.etaHrs - 1);
+  for (const v of state.villages) {
+    if (v.accessRoadIds.length === 0) continue;
+    const blockedAccess = v.accessRoadIds.filter((id) => state.roads.find((r) => r.id === id)?.status === 'blocked');
+    v.cutOff = blockedAccess.length === v.accessRoadIds.length;
+    v.etaHrs = Math.max(1, blockedAccess.length * 2 + (v.cutOff ? 1 : 0));
+  }
 }
 
 function evacuateVillages(state: SimulationState, share: number, tick: number, recordEvent: EventCtx['recordEvent']) {

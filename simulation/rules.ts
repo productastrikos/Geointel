@@ -1,4 +1,4 @@
-import { createRng, type Rng } from './rng.js';
+import { createRng, rngInt, type Rng } from './rng.js';
 import { getScriptedEvents, setRoadStatus } from './events.js';
 import { interpolatePath, moveToward, haversineKm } from './geo.js';
 import { advanceAlerts } from './alerts.js';
@@ -18,6 +18,14 @@ const FLOOD_RAIN_PEAK_TICK = 150;
 const LANDSLIDE_CLEARANCE_START_TICK = 300;
 
 const SECONDS_PER_HOUR = 3600;
+/** This scenario's own compressed time scale (same ratio `seismicRescueEfficacy`'s "72 hours" over
+ * ~400 ticks uses): roughly how many ticks stand in for one simulated hour. */
+const TICKS_PER_SIMULATED_HOUR = 400 / 72;
+const REQUEST_NEEDS = [
+  'Additional water tankers', 'Medical supplies resupply', 'Extra relief tents',
+  'Fuel resupply', 'More rescue boats', 'Satellite phone units', 'Extra ambulances',
+];
+const MAX_OPEN_REQUESTS = 5;
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
 
 /** A pure function of `tick` (never wall-clock) — required for deterministic replay. */
@@ -29,6 +37,19 @@ function recomputeCampOccupancy(state: SimulationState) {
   for (const camp of state.reliefCamps) {
     camp.occupancy = Object.values(camp.assignedFrom).reduce((sum, n) => sum + n, 0);
   }
+}
+
+/** `state.cutoffVillages` (the table/map/NDRF-routing list) is derived fresh from `state.villages`'
+ * own per-village `cutOff` flag every tick — a village no longer needs a separate, independently-
+ * drifting "cutoff village" record; it either is one right now or it isn't, by the same real
+ * road-connectivity truth the KPI card, the alerts and the map all read. */
+function recomputeCutoffVillages(state: SimulationState) {
+  state.cutoffVillages = state.villages
+    .filter((v) => v.cutOff)
+    .map((v) => ({
+      id: v.id, name: v.name, pos: v.pos, access: 'road' as const,
+      people: Math.max(0, v.population - v.evacuated - v.rescued), etaHrs: v.etaHrs,
+    }));
 }
 
 /** Assigns newly evacuated-but-unassigned people to the nearest under-capacity camp — the only way `camp.occupancy` ever changes. */
@@ -90,6 +111,31 @@ function advanceDutyHoursAndConvoys(state: SimulationState, rng: Rng) {
 function advanceStockDrift(state: SimulationState, rng: Rng) {
   for (const s of state.stock) {
     if (rng() < 0.15) consumeStock(state, s.id, rng() * 0.15);
+  }
+}
+
+/** Real inter-agency requests with a response-time SLA: spawns new ones at a modest rate (capped so
+ * they don't pile up unbounded), and auto-fulfils a small fraction each tick (representing command
+ * staff eventually actioning one) — `approveRequest` remains the manual action for a specific one.
+ * Any request still open past its own `slaTicks` is what `request_overdue` (simulation/alerts.ts)
+ * watches for. */
+function advanceRequests(state: SimulationState, rng: Rng) {
+  const openCount = state.requests.filter((r) => !r.fulfilled).length;
+  if (openCount < MAX_OPEN_REQUESTS && rng() < 0.0025) {
+    const slaHours = rngInt(rng, 4, 12);
+    const agency = state.agencyNames.length > 0 ? state.agencyNames[Math.floor(rng() * state.agencyNames.length)] : 'District Administration';
+    state.requests.push({
+      id: `req-${state.requests.length}-${state.tick}`,
+      agency, need: REQUEST_NEEDS[Math.floor(rng() * REQUEST_NEEDS.length)],
+      createdAtTick: state.tick, slaHours, slaTicks: Math.round(slaHours * TICKS_PER_SIMULATED_HOUR),
+      fulfilled: false,
+    });
+  }
+  for (const r of state.requests) {
+    if (!r.fulfilled && rng() < 0.01) {
+      r.fulfilled = true;
+      r.fulfilledAtTick = state.tick;
+    }
   }
 }
 
@@ -285,8 +331,10 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   if (state.hazard === 'landslide') advanceLandslideDynamics(state, rng);
   if (state.hazard === 'seismic') advanceSeismicDynamics(state, rng, recordEvent);
   assignEvacueesToCamps(state);
+  recomputeCutoffVillages(state);
   advanceMovers(state);
   advanceNdrfPositions(state);
+  advanceRequests(state, rng);
   advanceAlerts(state);
 
   state.events.push(...tickEvents);
