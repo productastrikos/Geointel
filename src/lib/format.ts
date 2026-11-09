@@ -12,6 +12,14 @@ export function fmtPct(v: number): string {
   return `${v.toFixed(1)}%`;
 }
 
+/** A signed trend percentage, e.g. "+2.3%" / "-1.1%" — but "No change" whenever the magnitude rounds
+ * to 0.0 at one decimal place, so a KPI that has genuinely stopped moving never shows the misleading
+ * "-0.0%" (a real sign bit surviving on a value that reads as zero). */
+export function fmtTrendPct(v: number): string {
+  if (Math.abs(v) < 0.05) return 'No change';
+  return `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(1)}%`;
+}
+
 const IRREGULAR_SINGULAR: Record<string, string> = { people: 'person' };
 const INVARIANT_UNITS = new Set(['%', 'Mw', 'sq km', 'items short', 'families/day', 'personnel']);
 

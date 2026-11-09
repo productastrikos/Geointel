@@ -10,6 +10,16 @@ const SEVERITY_RANK: Record<AlertSeverityValue, number> = { info: 0, medium: 1, 
  * hysteresis that stops alerts flapping open/closed on a borderline reading. */
 const HYSTERESIS_TICKS = 10;
 
+// Duplicated from src/lib/format.ts rather than imported — this isomorphic package never imports
+// from the client-only src/ tree (same reason TICKS_PER_SIMULATED_HOUR is duplicated elsewhere).
+const IRREGULAR_SINGULAR: Record<string, string> = { people: 'person' };
+const INVARIANT_UNITS = new Set(['%', 'Mw', 'sq km', 'items short', 'families/day', 'personnel']);
+function pluralizeUnit(unit: string, value: number): string {
+  if (INVARIANT_UNITS.has(unit)) return unit;
+  if (Math.round(value) !== 1) return unit;
+  return IRREGULAR_SINGULAR[unit] ?? (unit.endsWith('s') ? unit.slice(0, -1) : unit);
+}
+
 interface AlertCondition {
   dedupeKey: string;
   rule: string;
@@ -38,11 +48,15 @@ function kpiCriticalRule(state: SimulationState): AlertCondition[] {
       info.polarity === 'target_band' && info.target !== undefined ? Math.abs(value - info.target) >= Math.abs(info.critical - info.target) :
       false;
     if (!isCritical) continue;
-    const u = info.unit ? ` ${info.unit}` : '';
+    // "past the limit" reads as "exceeded" either way, which is backwards for a higher_better KPI
+    // whose critical state is a value too LOW, not too high — say which side of the limit it's on.
+    const comparisonWord = info.polarity === 'higher_better' ? 'below' : info.polarity === 'lower_better' ? 'above' : 'outside';
+    const valueUnit = info.unit ? ` ${pluralizeUnit(info.unit, value)}` : '';
+    const criticalUnit = info.unit ? ` ${pluralizeUnit(info.unit, info.critical)}` : '';
     out.push({
       dedupeKey: `kpi:${key}`, rule: 'kpi_critical', severity: 'critical', module: info.module,
       title: `${info.label} at critical level`,
-      summary: `${info.label} is ${value}${u}, past the ${info.critical}${u} critical limit.`,
+      summary: `${info.label} is ${value}${valueUnit}, ${comparisonWord} the ${info.critical}${criticalUnit} critical limit.`,
       kpiKeys: [key], entityRefs: [],
     });
   }

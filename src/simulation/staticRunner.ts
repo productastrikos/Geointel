@@ -15,6 +15,7 @@ export function startStaticEngine(hazard: HazardMode, baseline: ScenarioBaseline
   let state: SimulationState = createInitialState(hazard, baseline, seed);
   const applyPayload = useSimulationStore.getState().applyPayload;
   const setConnected = useSimulationStore.getState().setConnected;
+  const setStaticState = useSimulationStore.getState().setStaticState;
 
   function broadcastState() {
     const payload: SimTickPayload = {
@@ -28,6 +29,7 @@ export function startStaticEngine(hazard: HazardMode, baseline: ScenarioBaseline
       paused: false, frozen: false, speed: 1,
     };
     applyPayload(hazard, payload);
+    setStaticState(hazard, state);
   }
 
   setConnected(hazard, true);
@@ -38,5 +40,5 @@ export function startStaticEngine(hazard: HazardMode, baseline: ScenarioBaseline
     broadcastState();
   }, 1000);
 
-  return () => { clearInterval(timer); setConnected(hazard, false); };
+  return () => { clearInterval(timer); setConnected(hazard, false); setStaticState(hazard, null); };
 }

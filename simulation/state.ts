@@ -2,6 +2,7 @@ import type { HazardMode } from '@shared';
 import { createRng, rngInt, type Rng } from './rng.js';
 import { pointToPolylineDistanceKm } from './geo.js';
 import { getScriptedEvents } from './events.js';
+import { PHASE_TICKS, STEADY_STATE_BUFFER_TICKS, WAVE_JITTER_TICKS } from './realism.js';
 import type {
   SimulationState, ScenarioBaseline, LiveVillage, LiveSensor, LiveRoad, LiveUtility, LiveAsset,
   LiveStock, LiveNdrfTeam, LiveReliefCamp, LiveConvoy, LiveSortie, LiveTask, LiveMover, LiveLesson,
@@ -124,7 +125,9 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, hospitals, reliefCamps,
     convoys, sorties, requests: [], messages: [], tasks, cutoffVillages: baseline.cutoffVillages.map((c) => ({ ...c })),
     lessons, training, movers, alerts: [], alertSeq: 0, incidents: [], incidentSeq: 0,
-    assistanceRequests: [], assistanceRequestSeq: 0, demoMode: false, agencyNames,
+    assistanceRequests: [], assistanceRequestSeq: 0, demoMode: false,
+    nextWaveAtTick: PHASE_TICKS[hazard].recovery + STEADY_STATE_BUFFER_TICKS + rngInt(rng, 0, WAVE_JITTER_TICKS),
+    agencyNames,
     districts: baseline.districts.map((d) => ({ ...d })),
     districtsTotal: baseline.districts.length,
     kpiThresholds: baseline.kpiThresholds ?? {},

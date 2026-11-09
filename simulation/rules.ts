@@ -4,7 +4,10 @@ import { interpolatePath, moveToward, haversineKm } from './geo.js';
 import { advanceAlerts } from './alerts.js';
 import { reportIncident, recomputeIncidents } from './incidents.js';
 import { advanceAssistanceRequests } from './assistance.js';
-import { chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter } from './realism.js';
+import {
+  chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter,
+  WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
+} from './realism.js';
 import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage } from './types.js';
 
 /** Ground movers' speed while the roads ahead of them are open. */
@@ -72,14 +75,23 @@ function assignEvacueesToCamps(state: SimulationState) {
   }
 }
 
-/** Only way `stock.pct` ever falls — keeps a ledger so "fell only through recorded consumption" is checkable, not just asserted. */
+/** Consumption never draws a stock item below this — an emergency reserve a real depot always holds
+ * back, not a number the ledger can ever actually reach zero through ordinary use. */
+const STOCK_CONSUME_FLOOR = 4;
+
+/** Only way `stock.pct` ever falls — keeps a ledger so "fell only through recorded consumption" is
+ * checkable, not just asserted. Rationing: as a stock gets low, less of it is drawn down per event
+ * (representing the depot deliberately slowing issue rate), and the floor above means consumption
+ * alone can never produce the "0%, impossible value" reading that used to fire false alerts. */
 function consumeStock(state: SimulationState, stockId: string, pctPoints: number) {
   const s = state.stock.find((x) => x.id === stockId);
   if (!s) return;
-  const amount = Math.min(pctPoints, s.pct);
+  if (s.pct <= STOCK_CONSUME_FLOOR) return;
+  const rationFactor = s.pct < 20 ? 0.3 : s.pct < 40 ? 0.6 : 1;
+  const amount = Math.min(pctPoints * rationFactor, s.pct - STOCK_CONSUME_FLOOR);
   if (amount <= 0) return;
   s.consumedUnits += amount;
-  s.pct = Math.max(0, s.pct - amount);
+  s.pct = Math.max(STOCK_CONSUME_FLOOR, s.pct - amount);
   s.hoursLeft = Math.max(0, s.hoursLeft - amount * 0.2);
 }
 
@@ -114,6 +126,29 @@ function advanceStockDrift(state: SimulationState, rng: Rng) {
   for (const s of state.stock) {
     if (rng() < 0.15) consumeStock(state, s.id, rng() * 0.15);
   }
+}
+
+const AUTO_RESUPPLY_TRIGGER_PCT = 35;
+const MAX_INFLIGHT_RESUPPLY_CONVOYS = 2;
+
+/** Stock's only other replenishment is the handful of convoys the fixture seeds once, each delivering
+ * on arrival — once those are all `delivered`, nothing ever restocks again and every item drains to
+ * its floor over a long enough run. This spawns a fresh, targeted resupply convoy (arriving on the
+ * same lag as any other convoy) whenever the lowest-stock item is genuinely running low and no more
+ * than a couple of resupplies are already in flight — so a shortage always gets a response, but not
+ * an unlimited one. */
+function advanceStockReplenishment(state: SimulationState, rng: Rng) {
+  const lowest = [...state.stock].sort((a, b) => a.pct - b.pct)[0];
+  if (!lowest || lowest.pct >= AUTO_RESUPPLY_TRIGGER_PCT) return;
+  const inFlight = state.convoys.filter((c) => !c.delivered).length;
+  if (inFlight >= MAX_INFLIGHT_RESUPPLY_CONVOYS) return;
+  if (rng() >= 0.004) return;
+  const origin = state.districts[0]?.name ?? 'District HQ';
+  const pos: [number, number] = state.districts[0]?.center ?? [0, 0];
+  state.convoys.push({
+    id: `convoy-resupply-${state.tick}`, origin, destination: origin, eta: '—', load: lowest.name,
+    pos, progress: 0, delivered: false,
+  });
 }
 
 /** Real inter-agency requests with a response-time SLA: spawns new ones at a modest rate (capped so
@@ -311,6 +346,75 @@ function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (
   }
 }
 
+/** The asset-request flow's own deploy step (`approveRequest` below) has no return path of its own —
+ * unlike the newer assistance-request flow (`simulation/assistance.ts`'s `releaseResource`), nothing
+ * ever set a `Deployed` asset back to `Available`. Over a long enough run that drains every asset to
+ * 0 available, permanently. This is the one place a `Deployed` asset recovers: after a plausible
+ * mission duration since `deployedAtTick`, it returns to `Available` — the same "every deployment
+ * eventually releases" invariant the assistance flow already holds, extended to this older flow too. */
+const LEGACY_ASSET_RETURN_TICKS = 2400;
+function advanceLegacyAssetReturns(state: SimulationState) {
+  for (const a of state.assets) {
+    if (a.status !== 'Deployed' && a.status !== 'En-route') continue;
+    // A seed-time Deployed/En-route asset (the fixture's own starting snapshot) has no `deployedAtTick`
+    // at all — treat it as deployed since tick 0, otherwise it would never be eligible to return either.
+    const since = a.deployedAtTick ?? 0;
+    if (state.tick - since >= LEGACY_ASSET_RETURN_TICKS) {
+      a.status = 'Available';
+      a.deployedAtTick = undefined;
+    }
+  }
+}
+
+/** Finds a few villages for a fresh wave's new affected-population bump — raises `population` (and
+ * `vulnerable`/`missing` with it), never touches `evacuated`/`rescued`/`casualties`, so every existing
+ * monotonic invariant (rescued/evacuated never fall, missing only this rule ever raises) still holds.
+ * This is what gives the existing rescue/evacuation machinery genuinely new work once a scenario has
+ * fully resolved, instead of it sitting at 0 vulnerable/0 missing forever. */
+function applyFreshWaveToVillages(state: SimulationState, rng: Rng) {
+  const pool = [...state.villages].sort(() => rng() - 0.5).slice(0, Math.min(3, state.villages.length));
+  for (const v of pool) {
+    const newPeople = Math.max(8, Math.round(v.population * 0.05));
+    v.population += newPeople;
+    v.vulnerable += Math.round(newPeople * 0.3);
+    v.missing += Math.max(1, Math.round(newPeople * 0.08));
+    v.warned = true;
+  }
+}
+
+/** Gives a resolved scenario a believable reason to keep moving: once Recovery has held for a while
+ * (`state.nextWaveAtTick`, scheduled in `createInitialState` and rescheduled below), a hazard-specific
+ * fresh pulse fires — reusing the exact same continuous machinery each hazard already has (the flood
+ * hydrograph's own surge/decay, the seismic Omori/Gutenberg-Richter aftershock shape, a BRO-cleared
+ * road going back under debris) rather than a second, bespoke "wave" model per hazard. */
+function advanceFreshWave(state: SimulationState, rng: Rng, recordEvent: (e: Omit<SimulationEventRecord, 'tick' | 'at'>) => void) {
+  if (state.tick < state.nextWaveAtTick) return;
+  applyFreshWaveToVillages(state, rng);
+
+  if (state.hazard === 'flood' && state.riverLevel) {
+    state.riverLevel.surge += 0.7;
+    recordEvent({ kind: 'wave.fresh_rain_pulse', entityType: 'Scenario', data: {} });
+  } else if (state.hazard === 'cyclone') {
+    if (state.hospitalBeds) state.hospitalBeds.occupied = Math.min(state.hospitalBeds.total, state.hospitalBeds.occupied + rngInt(rng, 1, 3));
+    recordEvent({ kind: 'wave.fresh_squall', entityType: 'Scenario', data: {} });
+  } else if (state.hazard === 'landslide') {
+    const openRoad = state.roads.find((r) => r.status === 'open');
+    if (openRoad) setRoadStatus(state, openRoad.id, 'blocked', state.tick);
+    const worst = [...state.villages].sort((a, b) => (b.population - b.evacuated - b.rescued) - (a.population - a.evacuated - a.rescued))[0];
+    if (worst) reportIncident(state, 'trapped_people', { villageIds: [worst.id], severity: 'high' }, recordEvent);
+    recordEvent({ kind: 'wave.fresh_landslide', entityType: 'Scenario', data: {} });
+  } else if (state.hazard === 'seismic') {
+    const magnitude = Math.round((5 + rng() * 1.3) * 10) / 10;
+    state.aftershocks.push({ tick: state.tick, magnitude });
+    if (state.hospitalBeds) state.hospitalBeds.occupied = Math.min(state.hospitalBeds.total, state.hospitalBeds.occupied + Math.round(magnitude));
+    const worst = [...state.villages].sort((a, b) => (b.population - b.evacuated - b.rescued) - (a.population - a.evacuated - a.rescued))[0];
+    if (worst) reportIncident(state, 'structure_collapse', { villageIds: [worst.id], severity: magnitude >= 6 ? 'critical' : 'high' }, recordEvent);
+    recordEvent({ kind: 'wave.fresh_aftershock', entityType: 'Scenario', data: { magnitude } });
+  }
+
+  state.nextWaveAtTick = state.tick + WAVE_INTERVAL_TICKS + rngInt(rng, 0, WAVE_JITTER_TICKS);
+}
+
 /** Advances the simulation by exactly one tick (one simulated second). Pure: returns a new state + the events recorded this tick. */
 export function advanceTick(state: SimulationState, rng: Rng = createRng(`${state.seed}:${state.tick}`)): AdvanceResult {
   const tick = state.tick + 1;
@@ -330,6 +434,8 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
 
   advanceDutyHoursAndConvoys(state, rng);
   advanceStockDrift(state, rng);
+  advanceStockReplenishment(state, rng);
+  advanceLegacyAssetReturns(state);
   advanceHospitalBeds(state, rng);
   advanceStructuresAssessed(state, rng);
   advanceUtilities(state, rng);
@@ -338,6 +444,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   if (state.hazard === 'cyclone') advanceCycloneDynamics(state);
   if (state.hazard === 'landslide') advanceLandslideDynamics(state, rng);
   if (state.hazard === 'seismic') advanceSeismicDynamics(state, rng, recordEvent);
+  advanceFreshWave(state, rng, recordEvent);
   assignEvacueesToCamps(state);
   recomputeCutoffVillages(state);
   advanceMovers(state);

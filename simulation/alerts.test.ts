@@ -105,4 +105,38 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
     advanceAlerts(state);
     expect(state.alerts.find((a) => a.id === alert.id)!.snoozedUntilTick).toBeUndefined();
   });
+
+  it('a critical kpi_critical alert says "below" for a higher_better KPI and "above" for a lower_better one — never the polarity-blind "past"', () => {
+    const state = freshFloodState();
+    state.kpiThresholds.mission_success_rate = {
+      warning: 60, critical: 50, polarity: 'higher_better', module: 'after_action', label: 'Mission Success Rate', unit: '%',
+    };
+    state.kpiThresholds.villages_cut_off = {
+      warning: 1, critical: 2, polarity: 'lower_better', module: 'operations', label: 'Villages Cut Off',
+    };
+    for (const v of state.villages) v.cutOff = true; // drives villages_cut_off well above its critical=2
+
+    advanceAlerts(state);
+    const cutOffAlert = state.alerts.find((a) => a.rule === 'kpi_critical' && a.kpiKeys.includes('villages_cut_off'))!;
+    expect(cutOffAlert.summary).toMatch(/above the 2 critical limit/);
+    expect(cutOffAlert.summary).not.toMatch(/past the/);
+  });
+
+  it('pluralises a KPI unit correctly in alert wording ("1 vehicle" not "1 vehicles")', () => {
+    const state = freshFloodState();
+    state.kpiThresholds.operational_vehicles = {
+      warning: 3, critical: 2, polarity: 'higher_better', module: 'resources', label: 'Operational Vehicles', unit: 'vehicles',
+    };
+    // Replace the asset list outright with exactly one vehicle-matching asset, so the live value is 1
+    // regardless of what the flood fixture's own (name- and category-matching) assets happen to be.
+    state.assets = [{
+      id: 'veh-1', name: 'Excavator', category: 'Heavy equipment', status: 'Available', pos: [0, 0],
+      owner: 'Test', custodian: 'Test', requestableBy: 'Test',
+    }];
+    advanceAlerts(state);
+    const vehicleAlert = state.alerts.find((a) => a.rule === 'kpi_critical' && a.kpiKeys.includes('operational_vehicles'));
+    expect(vehicleAlert).toBeDefined();
+    expect(vehicleAlert!.summary).toMatch(/is 1 vehicle,/);
+    expect(vehicleAlert!.summary).not.toMatch(/is 1 vehicles,/);
+  });
 });

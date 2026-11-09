@@ -16,6 +16,15 @@ export const PHASE_TICKS: Record<HazardMode, Record<ScenarioPhase, number>> = {
 };
 export const DEFAULT_BOOT_PHASE: ScenarioPhase = 'peak_response';
 
+/** The scripted timeline ends at Recovery; from there the scenario holds a believable "steady state"
+ * for this long before its first fresh wave of activity (a second rain band, a new aftershock, a
+ * fresh slide) — long enough an operator clearly sees the resolved state, short enough an unattended
+ * multi-hour demo never reads as dead. Subsequent waves repeat every `WAVE_INTERVAL_TICKS`, each with
+ * up to `WAVE_JITTER_TICKS` of jitter so the cycle doesn't look mechanically regular. */
+export const STEADY_STATE_BUFFER_TICKS = 3600;
+export const WAVE_INTERVAL_TICKS = 7200;
+export const WAVE_JITTER_TICKS = 600;
+
 /** A smooth 0..1 bump centred on `peakTick`, the shape every "rises to a peak then decays" curve in
  * this module is built from (rainfall intensity, wind speed, aftershock-independent decay envelopes). */
 export function gaussianBump(tick: number, peakTick: number, width: number): number {

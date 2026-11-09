@@ -3,6 +3,7 @@ import type { Tone } from '../../store/uiStore';
 import type { ProvenanceType, KpiStatusValue, TrendDirection, KpiPolarity } from '@shared';
 import { RagLabel } from '../ui/Primitives';
 import { trendTone } from '../../lib/kpiTrend';
+import { fmtTrendPct } from '../../lib/format';
 
 const PROVENANCE_CONFIG: Record<ProvenanceType, { label: string; icon: typeof Radio; tone: Tone }> = {
   live: { label: 'Live', icon: Radio, tone: 'success' },
@@ -48,12 +49,12 @@ export function TrendArrow({
 }: {
   direction: TrendDirection; pct?: number; status?: KpiStatusValue; polarity?: KpiPolarity; comparisonPeriodLabel?: string;
 }) {
-  const symbol = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '–';
+  const noChange = direction === 'flat' || (pct !== undefined && Math.abs(pct) < 0.05);
+  const symbol = noChange ? '–' : direction === 'up' ? '▲' : '▼';
   const tone = status && polarity ? trendTone({ status, direction, trendPct: pct ?? 0, polarity }) : direction === 'flat' ? 'neutral' : 'neutral';
-  const sign = direction === 'up' ? '+' : direction === 'down' ? '-' : '';
   return (
     <span className={`trend-badge ${TONE_CLASS[tone]}`} title={comparisonPeriodLabel ? `vs ${comparisonPeriodLabel}` : undefined}>
-      {symbol}{pct !== undefined ? ` ${sign}${Math.abs(pct).toFixed(1)}%` : ''}
+      {symbol}{pct !== undefined ? ` ${fmtTrendPct(pct)}` : ''}
     </span>
   );
 }

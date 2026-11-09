@@ -90,7 +90,7 @@ export function SimulationControls() {
             <Snowflake size={14} />
           </button>
 
-          <button className="icon-btn" type="button" aria-label="Reset scenario" title="Reset scenario" onClick={() => send('reset')}>
+          <button className="icon-btn" type="button" aria-label="Restart at Peak response" title="Restart at Peak response" onClick={() => send('reset')}>
             <RotateCcw size={14} />
           </button>
 

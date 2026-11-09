@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { HazardMode, LatLng, AlertRecord, IncidentRecord, AssistanceRequest } from '@shared';
+import type { SimulationState } from '@simulation';
 
 export interface SimEvent {
   tick: number;
@@ -45,6 +46,13 @@ interface SimulationStoreShape {
   applyAlertUpdate: (hazard: HazardMode, alert: AlertRecord) => void;
   applyAssistanceUpdate: (hazard: HazardMode, request: AssistanceRequest) => void;
   seedFromScenario: (hazard: HazardMode, seed: { liveAlerts?: AlertRecord[]; liveIncidents?: IncidentRecord[]; assistanceRequests?: AssistanceRequest[] }) => void;
+  /** The browser-only static engine's own live `SimulationState` (see `src/simulation/staticRunner.ts`)
+   * — set only while that fallback is running, cleared once the real WS reconnects. Lets anything
+   * that would otherwise need a REST call (`useOperationalInsights`) compute straight off local state
+   * instead of hitting a server that isn't there. Not part of `HazardSimState`: that's the WS wire
+   * shape every page already reads; this is the full engine object, read by very few call sites. */
+  staticState: Partial<Record<HazardMode, SimulationState>>;
+  setStaticState: (hazard: HazardMode, state: SimulationState | null) => void;
 }
 
 /**
@@ -54,6 +62,9 @@ interface SimulationStoreShape {
  */
 export const useSimulationStore = create<SimulationStoreShape>((set) => ({
   byHazard: {},
+  staticState: {},
+  setStaticState: (hazard, state) =>
+    set((s) => ({ staticState: { ...s.staticState, [hazard]: state ?? undefined } })),
   applyPayload: (hazard, payload) =>
     set((s) => {
       const prev = s.byHazard[hazard] ?? emptyState();

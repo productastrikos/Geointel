@@ -176,3 +176,45 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     assistance_request, mission_outcome,
   };
 }
+
+export interface OperationalInsightQuery {
+  district?: string;
+  status?: string;
+  search?: string;
+  sortBy?: string;
+  sortDir?: 'asc' | 'desc';
+}
+
+/**
+ * The one filter/search/sort implementation behind `GET /operational-insights` — pulled out so the
+ * browser-only static engine (`src/simulation/staticRunner.ts`, no server to call) can produce the
+ * identical `{ kind, columns, rows }` shape locally from the same live state, instead of either
+ * duplicating this logic or leaving those tables permanently stuck on a failed REST call offline.
+ */
+export function queryOperationalInsights(
+  state: SimulationState, kind: string, query: OperationalInsightQuery = {},
+): { kind: string; columns: string[]; rows: InsightRowSpec[] } {
+  const rows = deriveOperationalInsights(state)[kind] ?? [];
+  let result = rows;
+
+  if (query.district) result = result.filter((r) => r.district === query.district);
+  if (query.status) result = result.filter((r) => r.status === query.status);
+  if (query.search) {
+    const needle = query.search.toLowerCase();
+    result = result.filter((r) =>
+      r.title.toLowerCase().includes(needle) ||
+      Object.values(r.fields).some((v) => String(v).toLowerCase().includes(needle)));
+  }
+  if (query.sortBy) {
+    const key = query.sortBy;
+    const dir = query.sortDir === 'desc' ? -1 : 1;
+    result = [...result].sort((a, b) => {
+      const av = key === 'title' || key === 'status' || key === 'district' ? (a as never)[key] ?? '' : a.fields[key] ?? '';
+      const bv = key === 'title' || key === 'status' || key === 'district' ? (b as never)[key] ?? '' : b.fields[key] ?? '';
+      return String(av).localeCompare(String(bv), undefined, { numeric: true }) * dir;
+    });
+  }
+
+  const columns = rows.length > 0 ? Object.keys(rows[0].fields) : [];
+  return { kind, columns, rows: result };
+}

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Download, X, Info, ArrowRight, Sparkles, Check, ShieldCheck, Clock } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { useKpiInsight, useApplyAdvisory, useKpiAdvisory } from '../../api/queries';
-import { fmtOf, fmtDateTimeIST, fmtUnit } from '../../lib/format';
+import { fmtOf, fmtDateTimeIST, fmtUnit, fmtTrendPct } from '../../lib/format';
 import { TrendChart } from './TrendChart';
 import { BreakdownChart } from './BreakdownChart';
 import { KpiStatusBadge, ProvenanceChip } from './badges';
@@ -61,7 +61,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
         { label: 'Current', value: fmtUnit(fmt(data.value), data.value, k.unit), sub: data.statusReason },
         { label: 'Target', value: data.target != null ? fmtUnit(fmt(data.target), data.target, k.unit) : '—' },
         { label: 'Status', value: data.status.replace('_', ' ') },
-        ...(isTable ? [] : [{ label: 'vs previous period', value: `${data.vsPreviousPct >= 0 ? '+' : ''}${data.vsPreviousPct.toFixed(1)}%` }]),
+        ...(isTable ? [] : [{ label: 'vs previous period', value: fmtTrendPct(data.vsPreviousPct) }]),
       ] },
       ...(isTable ? [] : [
         { type: 'chart' as const, title: 'Trend & forecast', data: { kind: 'trend', series: data.series } },
@@ -204,8 +204,8 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                           <div className="l">95% range</div>
                         </div>
                         <div className="app-mini-stat">
-                          <div className={`v astk-numeric ${data.vsPreviousPct >= 0 ? 'is-good' : 'is-bad'}`}>
-                            {data.vsPreviousPct >= 0 ? '▲' : '▼'} {Math.abs(data.vsPreviousPct).toFixed(1)}%
+                          <div className={`v astk-numeric ${Math.abs(data.vsPreviousPct) < 0.05 ? 'is-none' : data.vsPreviousPct >= 0 ? 'is-good' : 'is-bad'}`}>
+                            {Math.abs(data.vsPreviousPct) < 0.05 ? '–' : data.vsPreviousPct >= 0 ? '▲' : '▼'} {fmtTrendPct(data.vsPreviousPct)}
                           </div>
                           <div className="l">{data.comparisonPeriodLabel}</div>
                         </div>

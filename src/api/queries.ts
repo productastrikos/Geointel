@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { queryOperationalInsights } from '@simulation';
 import { apiJson, apiFetch } from './client';
 import { useStore } from '../store/uiStore';
 import { useSimulationStore } from '../store/simulationStore';
@@ -128,17 +130,34 @@ export function useModuleKpis(hazard: HazardMode, module: KpiModule) {
 }
 
 /** Sortable/searchable/filterable rows for a table KPI (brief §3/§7). */
+/**
+ * In static mode (no backend — see `src/simulation/staticRunner.ts`) there's no REST endpoint to call,
+ * so this computes the identical `{ kind, columns, rows }` shape locally, off the static engine's own
+ * live state, via the exact same `queryOperationalInsights` the server route uses — never a second,
+ * drifting implementation of the filter/search/sort logic. Falls back to the normal REST query
+ * whenever a live backend connection exists.
+ */
 export function useOperationalInsights(hazard: HazardMode, kind: string, opts?: { search?: string; district?: string; status?: string; sortBy?: string; sortDir?: 'asc' | 'desc' }) {
+  const staticState = useSimulationStore((s) => s.staticState[hazard]);
   const params = new URLSearchParams({ scenarioHazard: hazard, kind });
   if (opts?.search) params.set('search', opts.search);
   if (opts?.district) params.set('district', opts.district);
   if (opts?.status) params.set('status', opts.status);
   if (opts?.sortBy) params.set('sortBy', opts.sortBy);
   if (opts?.sortDir) params.set('sortDir', opts.sortDir);
-  return useQuery({
+
+  const query = useQuery({
     queryKey: ['operationalInsights', hazard, kind, opts],
     queryFn: () => apiJson<OperationalInsightTable>(`/operational-insights?${params.toString()}`),
+    enabled: !staticState,
   });
+  const localResult = useMemo(
+    () => (staticState ? queryOperationalInsights(staticState, kind, opts ?? {}) : null),
+    [staticState, kind, opts],
+  );
+
+  if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
+  return query;
 }
 
 export function useSources(hazard: HazardMode) {

@@ -81,7 +81,11 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
 
   const assetsAvailable = state.assets.filter((a) => a.status === 'Available').length;
   const assetsDeployed = state.assets.filter((a) => a.status !== 'Available').length;
-  const vehicles = state.assets.filter((a) => /vehicle|transport|truck/i.test(a.category));
+  // Matches both name and category, and a broader set of ground-mobility terms — some hazards' asset
+  // lists (landslide/seismic) have no asset literally categorised "vehicle", only things that plainly
+  // are one (ambulances, earthmovers/excavators, mule & porter relay teams), which otherwise left
+  // `operational_vehicles` structurally stuck at 0 for those hazards regardless of any live state.
+  const vehicles = state.assets.filter((a) => /vehicle|transport|truck|ambulance|excavator|earthmov|heavy equipment|logistics|relay/i.test(`${a.name} ${a.category}`));
 
   const stockAvg = (name: RegExp) => {
     const items = state.stock.filter((s) => name.test(s.name));
@@ -153,7 +157,10 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     equipment_readiness: avgEquipmentReadiness,
     resource_shortages: shortages,
     hospital_bed_availability: state.hospitalBeds ? state.hospitalBeds.total - state.hospitalBeds.occupied : 0,
-    fuel_stock_days: Math.round((state.fuelStockHoursLeft ?? 0) / 24),
+    // Reads the live fuel stock item (replenished/consumed every tick like any other stock) rather
+    // than `state.fuelStockHoursLeft`, which is only ever set once at init and never updated — using
+    // it here meant this KPI was frozen at its seed value for the entire run.
+    fuel_stock_days: Math.round(stockAvg(/fuel/i)) || Math.round((state.fuelStockHoursLeft ?? 0) / 24),
     relief_camps_wash_compliance: pct(washCompliant, Math.max(1, campsTotal)),
 
     // ---- NDRF ----

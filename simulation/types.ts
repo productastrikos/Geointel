@@ -200,6 +200,10 @@ export interface SimulationState {
    * Rejected/Unavailable outcome when they deliberately trigger it via `forceAssistanceOutcome`
    * ("Show rejected-request path"), never as a surprise mid-demo. */
   demoMode: boolean;
+  /** The tick the next "fresh wave" of activity fires (Warning → Impact → Peak response → Recovery →
+   * Steady state, then a believable new pulse — a second rain band, a fresh aftershock, a new slide —
+   * instead of the scenario sitting fully resolved forever). See `advanceFreshWave` in rules.ts. */
+  nextWaveAtTick: number;
   /** Real agency names from the baseline, carried onto state so request-generation (and anything
    * else that needs a plausible "who" without a server-only lookup) stays isomorphic. */
   agencyNames: string[];
