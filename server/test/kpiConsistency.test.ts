@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { prisma } from '../db.js';
-import { ensureEngine } from '../simulation/engine.js';
+import { ensureEngine, resetEngine } from '../simulation/engine.js';
 import { loadModuleKpis } from '../lib/scenarioRepo.js';
 import { getKpiInsight } from '../modules/kpis/kpiInsight.js';
 import { deriveKpis, advanceTick } from '@simulation';
@@ -90,5 +90,45 @@ describe('KPI value consistency: card and drawer/API agree with the live engine,
 
     expect(card.value).toBeCloseTo(live, 5);
     expect(insight!.value).toBeCloseTo(live, 5);
+  });
+
+  const HEADLINE_RISK_KEYS = ['vulnerable_people_at_risk', 'missing_persons', 'humanitarian_needs', 'villages_cut_off'];
+
+  // resetEngine, not ensureEngine: by this point in the file, every hazard already has a cached
+  // engine instance several hundred ticks past Peak response (advanced by the describe blocks above).
+  // ensureEngine would just return that same stale, already-advanced instance — resetEngine rebuilds
+  // it fresh and fast-forwards it back to a genuine Peak-response boot, which is what "at boot" means.
+  it.each(HAZARDS)('%s: at Peak response boot, Vulnerable People at Risk, Missing Persons, Humanitarian Needs and Villages Cut Off are all above 0 — never a mid-incident scenario that reads as fully resolved', async (hazard) => {
+    const engine = await resetEngine(hazard);
+    expect(engine).toBeTruthy();
+    if (!engine) return;
+    const live = deriveKpis(engine.state);
+    for (const key of HEADLINE_RISK_KEYS) {
+      expect(live[key], `${key} at Peak response boot for ${hazard}`).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(HAZARDS)('%s: those same 4 headline KPIs stay equal across card (loadModuleKpis), drawer/API (getKpiInsight) and the live engine, at 5 checkpoints over 200 ticks from Peak response boot', async (hazard) => {
+    const engine = await resetEngine(hazard);
+    expect(engine).toBeTruthy();
+    if (!engine) return;
+
+    let prevTick = 0;
+    for (const targetTick of CHECKPOINT_TICKS) {
+      for (let i = prevTick; i < targetTick; i++) engine.state = advanceTick(engine.state).state;
+      prevTick = targetTick;
+
+      const live = deriveKpis(engine.state);
+      const cards = await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS', hazard);
+      const opsCards = await loadModuleKpis(engine.scenarioId, 'OPERATIONS', hazard);
+      for (const key of HEADLINE_RISK_KEYS) {
+        const card = cards.find((c) => c.id === key) ?? opsCards.find((c) => c.id === key);
+        expect(card, `${key} missing from any module's card list @ tick ${targetTick}`).toBeTruthy();
+        const insight = await getKpiInsight(hazard, key, '24H', undefined, false, false);
+        expect(insight, `${key} missing from getKpiInsight @ tick ${targetTick}`).toBeTruthy();
+        expect(card!.value, `${key} card @ tick ${targetTick}`).toBeCloseTo(live[key], 5);
+        expect(insight!.value, `${key} drawer/API @ tick ${targetTick}`).toBeCloseTo(live[key], 5);
+      }
+    }
   });
 });

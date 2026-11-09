@@ -283,7 +283,7 @@ describe('cut-off villages are per-village road connectivity, not a scenario-wid
 
 describe('inter-agency requests have a real SLA and raise an alert once overdue', () => {
   it('an unfulfilled request past its slaTicks raises request_overdue; fulfilling it clears the condition', () => {
-    let state = createInitialState('flood', fixtures.flood, 'request-sla');
+    let state = createInitialState('flood', fixtures.flood, 'request-sla-0');
     state.requests.push({ id: 'req-test-1', agency: 'NDRF', need: 'Extra relief tents', createdAtTick: state.tick, slaHours: 4, slaTicks: 20, fulfilled: false });
 
     for (let i = 0; i < 10; i++) state = advanceTick(state).state; // still within the SLA window

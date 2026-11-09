@@ -37,8 +37,13 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     { id: 's-drone-1', kind: 'drone', name: 'Drone — collapse site aerial survey, Itanagar', pos: [27.1, 93.65], status: 'live', reading: 'Thermal sweep in progress' },
   ],
   settlements: [
-    { id: 'b1', name: 'Collapsed building — Itanagar market complex (4-storey)', pos: [27.102, 93.652], kind: 'town', population: 0 },
-    { id: 'b2', name: 'Collapsed building — Naharlagun residential block (5-storey)', pos: [27.103, 93.695], kind: 'town', population: 0 },
+    // Population is the people living/working in and around each collapsed structure — the simulation
+    // engine treats every 'town'/'village' settlement as a live village entity (vulnerable/missing/
+    // evacuated/rescued counts), so a population of 0 here meant this hazard had no affected
+    // population to simulate at all: Vulnerable People at Risk, Missing Persons and every incident
+    // derived from villages stayed structurally at 0 regardless of any rate or seeding fix elsewhere.
+    { id: 'b1', name: 'Collapsed building — Itanagar market complex (4-storey)', pos: [27.102, 93.652], kind: 'town', population: 1200 },
+    { id: 'b2', name: 'Collapsed building — Naharlagun residential block (5-storey)', pos: [27.103, 93.695], kind: 'town', population: 900 },
     { id: 'h1', name: 'Ramkrishna Mission Hospital, Itanagar', pos: [27.095, 93.62], kind: 'hospital' },
     { id: 'h2', name: 'TRIHMS, Naharlagun', pos: [27.1, 93.7], kind: 'hospital' },
     { id: 'sh1', name: 'Relief Camp — Itanagar Govt HSS ground', pos: [27.09, 93.63], kind: 'school-shelter', occupancy: 76 },

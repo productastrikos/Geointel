@@ -38,9 +38,11 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     .map((s) => {
       const population = s.population ?? 500;
       const fishermenCount = hazard === 'cyclone' ? Math.round(population * 0.04) : 0;
-      // A small, population-independent count of people unaccounted for at onset — bounded so the
-      // live Missing Persons register stays a readable table, not one row per percent of a city.
-      const missing = rngInt(rng, 0, 4);
+      // Scaled to population (not a flat 0-4 regardless of village size) — a small hazard with few,
+      // small villages was exhausting its entire missing-persons pool via the background trickle
+      // (advanceCasualtyTrickle) well before Peak response, let alone Recovery. ~1% of population,
+      // floored at 2 so even the smallest village starts with a real, searchable case.
+      const missing = Math.max(2, Math.round(population * 0.01));
       const accessRoadIds = assignAccessRoads(s.pos, roads);
       // A village may already be cut off by the baseline fixture itself (e.g. a road fixture seeded
       // already-blocked) — computed from ITS OWN access roads, not a scenario-wide flag.

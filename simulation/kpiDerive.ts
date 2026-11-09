@@ -60,7 +60,28 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   const totalMissing = villages.reduce((s, v) => s + v.missing, 0);
   const totalCasualties = villages.reduce((s, v) => s + v.casualties, 0);
   const totalWarnedPop = villages.filter((v) => v.warned).reduce((s, v) => s + v.population, 0);
-  const vulnerableRemaining = villages.reduce((s, v) => s + Math.max(0, v.vulnerable - v.evacuated), 0);
+  // `evacuated` has two different real meanings depending on the hazard's own evacuation rule:
+  // - Cyclone's pre-landfall curve (advanceCycloneDynamics) targets the vulnerable subset directly
+  //   (`target = vulnerable * evacProgress`), so `evacuated` already IS vulnerable-evacuation
+  //   progress there — a raw subtraction against `vulnerable` is correct and was already right.
+  // - Flood/landslide/seismic evacuate the whole village population (`remaining = population -
+  //   evacuated`), so `evacuated` quickly outgrows the small 8%-of-population `vulnerable` subset's
+  //   raw count regardless of how slowly evacuation is actually going — subtracting it directly
+  //   zeroed this KPI within the first few hundred ticks, long before Peak response. Assuming the
+  //   vulnerable subset is evacuated at the same proportional RATE as the village overall (not
+  //   instantly, not disproportionately fast) keeps it falling gradually instead, reaching 0 only
+  //   once the village itself is essentially fully evacuated.
+  const vulnerableRemaining = villages.reduce((s, v) => {
+    if (state.hazard === 'cyclone') return s + Math.max(0, v.vulnerable - v.evacuated);
+    if (v.population <= 0) return s;
+    // Seismic has no generic "evacuation" driver at all (people are rescued from rubble, not
+    // evacuated ahead of time) — `rescued` is what actually moves its vulnerable count toward 0.
+    // `max()` rather than summing the two: flood/landslide's evacuated already dwarfs rescued, so
+    // this changes nothing for them.
+    const movedToSafety = Math.max(v.evacuated, v.rescued);
+    const share = Math.max(0, 1 - movedToSafety / v.population);
+    return s + Math.round(v.vulnerable * share);
+  }, 0);
   const villagesReachedWithRelief = villages.filter((v) => v.reliefDelivered).length;
   const villagesCutOff = villages.filter((v) => v.cutOff).length;
 

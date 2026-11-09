@@ -153,7 +153,19 @@ const FLOOD: ScriptedEvent[] = [
   {
     atTick: 160, kind: 'inundation',
     apply: ({ state, tick, recordEvent }) => {
-      const roads = state.roads.slice(0, 1);
+      // "The first road in the list" is rarely anyone's SOLE access route, so this used to block a
+      // road without ever actually cutting off a village (villages_cut_off/humanitarian_needs stayed
+      // 0 the whole scenario). Block the access roads of whichever village has the fewest of them —
+      // that village is guaranteed to end up genuinely isolated, a real "inundation cuts off a
+      // village" moment instead of a cosmetic road-status flip nobody's connectivity depends on.
+      const isolatable = state.villages.filter((v) => v.accessRoadIds.length > 0);
+      const minAccessRoads = isolatable.length > 0 ? Math.min(...isolatable.map((v) => v.accessRoadIds.length)) : 0;
+      // Among the villages with the fewest access roads (easiest to genuinely isolate), prefer the
+      // most populous one — a smaller village was often already fully evacuated by the time this
+      // fires, leaving the village technically "cut off" but with 0 people actually needing anything
+      // (Humanitarian Needs stayed 0 even though Villages Cut Off read correctly).
+      const target = isolatable.filter((v) => v.accessRoadIds.length === minAccessRoads).sort((a, b) => b.population - a.population)[0];
+      const roads = target ? state.roads.filter((r) => target.accessRoadIds.includes(r.id)) : state.roads.slice(0, 1);
       for (const r of roads) setRoadStatus(state, r.id, 'blocked', tick);
       recordEvent({ kind: 'inundation', entityType: 'Scenario', data: {} });
       const roadIds = roads.map((r) => r.id);
@@ -208,7 +220,11 @@ const SEISMIC: ScriptedEvent[] = [
       reportIncident(state, 'trapped_under_debris', { villageIds, severity: 'critical' }, recordEvent);
     },
   },
-  { atTick: 50, kind: 'collapses', apply: ({ state, tick }) => { for (const r of state.roads.slice(0, 1)) setRoadStatus(state, r.id, 'damaged', tick); } },
+  // 'damaged' (not 'blocked') meant this accidentally REOPENED (in cut-off terms) whatever road the
+  // fixture itself seeded as already-blocked at onset — villages_cut_off/humanitarian_needs dropped
+  // to 0 right after this event fired, well before Peak response, every run. A fresh collapse should
+  // make a road more impassable, not less.
+  { atTick: 50, kind: 'collapses', apply: ({ state, tick }) => { for (const r of state.roads.slice(0, 1)) setRoadStatus(state, r.id, 'blocked', tick); } },
   { atTick: 110, kind: 'search_and_rescue', apply: ({ state, tick, recordEvent }) => rescueAtVillages(state, Math.round(35 * seismicRescueEfficacy(tick, state.onsetTick)), tick, recordEvent) },
   { atTick: 550, kind: 'more_rescue', apply: ({ state, tick, recordEvent }) => rescueAtVillages(state, Math.round(20 * seismicRescueEfficacy(tick, state.onsetTick)), tick, recordEvent) },
   { atTick: 850, kind: 'camps', apply: ({ state }) => { for (const c of state.reliefCamps) c.washCompliant = true; } },

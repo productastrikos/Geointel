@@ -639,7 +639,10 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .kpi-threshold-seg.tone-good  { color:var(--app-success); }
 .kpi-threshold-seg.tone-watch { color:var(--app-warning); }
 .kpi-threshold-seg.tone-bad   { color:var(--app-danger); }
-.kpi-threshold-seg.is-active  { font-weight:700; color:var(--app-text); }
+/* Bold only — must NOT override `color`, which would always lose to the (later, same-specificity)
+   .tone-good/.tone-watch/.tone-bad rules above and replace the active band's green/amber/red with
+   plain neutral text, making the one band that matters most look uncoloured ("grey"). */
+.kpi-threshold-seg.is-active  { font-weight:700; }
 .kpi-threshold-seg.is-active .kpi-threshold-dot { box-shadow:0 0 0 3px currentColor; opacity:0.35; }
 .kpi-foot {
   display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:auto; padding-top:10px;

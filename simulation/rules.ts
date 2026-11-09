@@ -282,10 +282,16 @@ function advanceFloodHydrology(state: SimulationState) {
  * jumps. Utilities then recover on an exponential restoration curve, never a random walk. */
 function advanceCycloneDynamics(state: SimulationState) {
   const evacProgress = logisticProgress(state.tick, CYCLONE_WARNING_TICK, CYCLONE_LANDFALL_TICK);
+  // Full evacuation compliance is never actually achieved, even with maximum warning time — some
+  // share of the vulnerable population (elderly who won't leave, people unreachable in time, etc.)
+  // realistically stays behind. Capping below 100% here (rather than letting the logistic curve
+  // round all the way up) is what keeps Vulnerable People at Risk a real, non-zero number through
+  // Peak response and Recovery, instead of an idealised "everyone vulnerable got out" result.
+  const vulnerableEvacCeiling = 0.9;
   if (state.tick >= CYCLONE_WARNING_TICK) {
     for (const v of state.villages) {
       v.warned = true;
-      const target = Math.round(v.vulnerable * evacProgress);
+      const target = Math.round(v.vulnerable * Math.min(vulnerableEvacCeiling, evacProgress));
       if (v.evacuated < target) v.evacuated = Math.min(v.population, target);
       if (v.fishermenCount > 0) {
         const fishermenTarget = Math.round(v.fishermenCount * 0.97 * evacProgress);
@@ -342,6 +348,16 @@ function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (
     if (magnitude >= 5.5) {
       const worst = [...state.villages].sort((a, b) => (b.population - b.evacuated - b.rescued) - (a.population - a.evacuated - a.rescued))[0];
       if (worst) reportIncident(state, 'structure_collapse', { villageIds: [worst.id], severity: magnitude >= 6.2 ? 'critical' : 'high' }, recordEvent);
+    }
+  }
+
+  // Seismic had no road-clearance mechanic at all (unlike landslide's continuous BRO clearance), so
+  // Villages Cut Off/Humanitarian Needs — once set by the main shock/a collapse — never fell again,
+  // not even approaching Recovery. A modest debris-clearance rate from mid-response onward gives it
+  // the same "falls gradually toward Recovery" shape every other hazard already has.
+  if (state.tick >= 400) {
+    for (const r of state.roads) {
+      if (r.status === 'blocked' && rng() < 0.004) setRoadStatus(state, r.id, 'open', state.tick);
     }
   }
 }

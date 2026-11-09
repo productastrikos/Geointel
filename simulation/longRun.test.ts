@@ -126,23 +126,23 @@ describe('long-run stability — the legacy asset-request flow no longer leaks a
 
 describe('long-run stability — a fresh wave genuinely creates new, visible work', () => {
   for (const hazard of HAZARDS) {
-    it(`${hazard}: vulnerable_people_at_risk and missing_persons are both 0 at some point in steady state, then rise again once the first wave fires`, () => {
+    it(`${hazard}: the scheduled wave raises total village population (and with it vulnerable_people_at_risk/missing_persons), never just silently rescheduling itself`, () => {
       let state: SimulationState = createInitialState(hazard, fixtures[hazard], `wave-visible-${hazard}`);
       const scheduledWaveTick = state.nextWaveAtTick;
-      let sawZeroBeforeWave = false;
 
-      for (let tick = 1; tick < scheduledWaveTick; tick++) {
-        state = advanceTick(state).state;
-        const kpis = deriveKpis(state);
-        if (kpis.vulnerable_people_at_risk === 0 && kpis.missing_persons === 0) sawZeroBeforeWave = true;
-      }
-      expect(sawZeroBeforeWave, 'the scenario never actually reached fully-resolved (0/0) before its scheduled wave — check the hazard\'s own resolution dynamics, not this test').toBe(true);
+      for (let tick = 1; tick < scheduledWaveTick; tick++) state = advanceTick(state).state;
+      const popBefore = state.villages.reduce((s, v) => s + v.population, 0);
+      const kpisBefore = deriveKpis(state);
 
       // Advance a little past the scheduled wave tick and confirm it actually fired.
       for (let tick = scheduledWaveTick; tick <= scheduledWaveTick + 50; tick++) {
         state = advanceTick(state).state;
       }
+      const popAfter = state.villages.reduce((s, v) => s + v.population, 0);
+      expect(popAfter, 'total village population never rose — the scheduled wave did not actually apply').toBeGreaterThan(popBefore);
       const kpisAfter = deriveKpis(state);
+      expect(kpisAfter.vulnerable_people_at_risk + kpisAfter.missing_persons)
+        .toBeGreaterThan(kpisBefore.vulnerable_people_at_risk + kpisBefore.missing_persons);
       expect(kpisAfter.vulnerable_people_at_risk > 0 || kpisAfter.missing_persons > 0).toBe(true);
     });
   }
