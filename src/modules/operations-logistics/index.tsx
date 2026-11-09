@@ -297,6 +297,10 @@ export default function Operations() {
         </Panel>
       </Panel>
 
+      <Panel title="Tri-service / approved assistance requests" eyebrow="Approved requests by agency, with assigned resource and ETA">
+        <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Approved Assistance Requests" compact />
+      </Panel>
+
       <Panel title="Operational insights" eyebrow="Pending deliveries, blocked routes and unmet relief requirements">
         <div className="sub-h">Pending deliveries</div>
         <OperationalInsightsTable hazard={hazardMode} kind="pending_delivery" title="Pending Deliveries" compact />

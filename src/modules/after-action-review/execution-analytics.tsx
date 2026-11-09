@@ -5,6 +5,7 @@ import {
 import { ListChecks, CheckCircle2, Timer, LifeBuoy, HeartHandshake, Gauge, AlertOctagon, Wrench, ClipboardList, CheckCheck, GraduationCap, ShieldCheck } from 'lucide-react';
 import { Panel } from '../../components/ui/Primitives';
 import { KpiRow } from '../../components/kpi/KpiRow';
+import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { useScenario, useModuleKpis, useAfterActionReplay } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 import { useTokens } from '../../lib/tokens';
@@ -80,6 +81,10 @@ export default function Execution() {
           </ul>
         </Panel>
       )}
+
+      <Panel title="Mission outcomes" eyebrow="Every completed or failed assistance mission — planned vs. actual response time, outcome and gaps">
+        <OperationalInsightsTable hazard={hazardMode} kind="mission_outcome" title="Mission Outcomes" compact />
+      </Panel>
 
       <div className="grid-2">
         <Panel title="Response time by district" eyebrow="Hours">

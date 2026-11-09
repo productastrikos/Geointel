@@ -21,6 +21,7 @@ import { operationalInsightRoutes } from './modules/kpis/operationalInsights.rou
 import { sourceRoutes } from './modules/kpis/sources.routes.js';
 import { simulationRoutes } from './modules/simulation/routes.js';
 import { alertRoutes } from './modules/alerts/routes.js';
+import { assistanceRoutes } from './modules/assistance/routes.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -67,6 +68,7 @@ export async function buildApp() {
   app.register(sourceRoutes, { prefix: '/sources' });
   app.register(simulationRoutes, { prefix: '/simulation' });
   app.register(alertRoutes, { prefix: '/alerts' });
+  app.register(assistanceRoutes, { prefix: '/assistance' });
   app.register(wsRoutes, { prefix: '/ws' });
 
   return app;

@@ -139,9 +139,12 @@ function aftershockRule(state: SimulationState): AlertCondition[] {
     }));
 }
 
-/** A real inter-agency request (`simulation/rules.ts`'s `advanceRequests`) still open past its own SLA. */
+/** A real inter-agency request (`simulation/rules.ts`'s `advanceRequests`) still open past its own SLA,
+ * plus any incident assistance request (`simulation/assistance.ts`) still unanswered (status still
+ * 'requested', no approve/reject/unavailable decision yet) past its own SLA — both are "a request
+ * unanswered beyond its limit," so both raise the same alert rule. */
 function requestOverdueRule(state: SimulationState): AlertCondition[] {
-  return state.requests
+  const interagency = state.requests
     .filter((r) => !r.fulfilled && state.tick - r.createdAtTick > r.slaTicks)
     .map((r) => {
       const hoursOpen = Math.round(((state.tick - r.createdAtTick) / r.slaTicks) * r.slaHours * 10) / 10;
@@ -152,6 +155,18 @@ function requestOverdueRule(state: SimulationState): AlertCondition[] {
         kpiKeys: ['interagency_requests_fulfilled', 'average_acknowledgement_time'], entityRefs: [],
       };
     });
+  const assistance = state.assistanceRequests
+    .filter((r) => r.status === 'requested' && state.tick - r.requestedAtTick > r.slaTicks)
+    .map((r) => {
+      const hoursOpen = Math.round(((state.tick - r.requestedAtTick) / r.slaTicks) * r.slaHours * 10) / 10;
+      return {
+        dedupeKey: `assistance:${r.id}`, rule: 'request_overdue', severity: 'high' as const, module: 'operations' as const,
+        title: `${r.assistanceTypeLabel} request unanswered`,
+        summary: `${r.requestingAgency}'s request for ${r.assistanceTypeLabel} (${r.id}) has been unanswered for ~${hoursOpen}h, past its ${r.slaHours}h limit.`,
+        kpiKeys: ['interagency_requests_fulfilled', 'average_acknowledgement_time'], entityRefs: [],
+      };
+    });
+  return [...interagency, ...assistance];
 }
 
 const ALERT_RULES: AlertRule[] = [

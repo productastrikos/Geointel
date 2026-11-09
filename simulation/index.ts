@@ -13,5 +13,11 @@ export type { InsightRowSpec } from './insightRows.js';
 export {
   advanceAlerts, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert, createFollowUpTask,
 } from './alerts.js';
+export { reportIncident, recomputeIncidents } from './incidents.js';
+export {
+  ASSISTANCE_TYPES, ASSISTANCE_ALLOWED_TRANSITIONS, suggestedAssistanceType,
+  createAssistanceRequest, approveAssistanceRequest, requestNextAlternative, advanceAssistanceRequests,
+  forceAssistanceOutcome,
+} from './assistance.js';
 export { PHASE_TICKS, DEFAULT_BOOT_PHASE } from './realism.js';
 export type { ScenarioPhase } from './realism.js';

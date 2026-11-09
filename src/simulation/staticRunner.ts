@@ -22,6 +22,9 @@ export function startStaticEngine(hazard: HazardMode, baseline: ScenarioBaseline
       positions: Object.fromEntries(state.movers.map((m) => [m.id, m.pos])),
       ndrfPositions: Object.fromEntries(state.ndrfTeams.map((t) => [t.id, t.pos])),
       alerts: state.alerts,
+      incidents: state.incidents,
+      assistanceRequests: state.assistanceRequests,
+      demoMode: state.demoMode,
       paused: false, frozen: false, speed: 1,
     };
     applyPayload(hazard, payload);

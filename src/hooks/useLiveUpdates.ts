@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { wsUrl } from '../api/client';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { apiJson, wsUrl } from '../api/client';
 import type { HazardMode, LatLng, ScenarioData } from '@shared';
 import { useAuthStore } from '../auth/authStore';
 import { useSimulationStore, type SimTickPayload } from '../store/simulationStore';
-import type { AlertRecord } from '@shared';
+import type { AlertRecord, AssistanceRequest } from '@shared';
 import { startStaticEngine } from '../simulation/staticRunner';
 
 type WsEvent = { type: string; hazard: HazardMode; payload: unknown; at: string };
@@ -30,8 +30,25 @@ export function useLiveUpdates(hazard: HazardMode) {
   const applyPayload = useSimulationStore((s) => s.applyPayload);
   const setConnected = useSimulationStore((s) => s.setConnected);
   const applyAlertUpdate = useSimulationStore((s) => s.applyAlertUpdate);
+  const applyAssistanceUpdate = useSimulationStore((s) => s.applyAssistanceUpdate);
+  const seedFromScenario = useSimulationStore((s) => s.seedFromScenario);
   const [connected, setLocalConnected] = useState(false);
   const retryRef = useRef(0);
+
+  // Reads the same `['scenario', hazard]` cache entry `useScenario()` populates (no extra fetch while
+  // that query is already cached/fresh) so a page refresh can fill incidents/requests/alerts from the
+  // REST snapshot before the socket's own 'snapshot' message arrives — see `seedFromScenario`.
+  const { data: scenarioSeed } = useQuery({
+    queryKey: ['scenario', hazard],
+    queryFn: () => apiJson<ScenarioData>(`/scenarios/${hazard}`),
+    staleTime: 10_000,
+  });
+  useEffect(() => {
+    if (!scenarioSeed) return;
+    seedFromScenario(hazard, {
+      liveAlerts: scenarioSeed.liveAlerts, liveIncidents: scenarioSeed.liveIncidents, assistanceRequests: scenarioSeed.assistanceRequests,
+    });
+  }, [hazard, scenarioSeed, seedFromScenario]);
 
   useEffect(() => {
     if (!user) return;
@@ -66,7 +83,7 @@ export function useLiveUpdates(hazard: HazardMode) {
       socket.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data) as WsEvent;
-          handleEvent(qc, hazard, msg, applyPayload, applyAlertUpdate);
+          handleEvent(qc, hazard, msg, applyPayload, applyAlertUpdate, applyAssistanceUpdate);
         } catch {
           /* ignore malformed frame */
         }
@@ -80,7 +97,7 @@ export function useLiveUpdates(hazard: HazardMode) {
       if (stopStaticEngine) stopStaticEngine();
       socket?.close();
     };
-  }, [hazard, user, qc, applyPayload, setConnected, applyAlertUpdate]);
+  }, [hazard, user, qc, applyPayload, setConnected, applyAlertUpdate, applyAssistanceUpdate]);
 
   return connected;
 }
@@ -91,6 +108,7 @@ function handleEvent(
   msg: WsEvent,
   applyPayload: (hazard: HazardMode, payload: SimTickPayload) => void,
   applyAlertUpdate: (hazard: HazardMode, alert: AlertRecord) => void,
+  applyAssistanceUpdate: (hazard: HazardMode, request: AssistanceRequest) => void,
 ) {
   switch (msg.type) {
     case 'snapshot':
@@ -99,6 +117,12 @@ function handleEvent(
       break;
     case 'alert.updated':
       applyAlertUpdate(hazard, msg.payload as AlertRecord);
+      break;
+    case 'assistance.updated':
+      applyAssistanceUpdate(hazard, msg.payload as AssistanceRequest);
+      // A new/changed request can move an asset or NDRF team, or add a mission marker — refetch the
+      // REST scenario so modules reading it directly (Resources, NDRF, Operations) pick it up too.
+      qc.invalidateQueries({ queryKey: ['scenario', hazard] });
       break;
     case 'task.updated':
     case 'message.new':

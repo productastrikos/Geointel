@@ -1,5 +1,5 @@
 import type {
-  Sensor, InfraLink, InfraPoint, Asset, StockItem, NdrfTeam, Convoy, SettlementPoint,
+  Sensor, InfraLink, InfraPoint, Asset, StockItem, NdrfTeam, Convoy, SettlementPoint, MovingAsset,
 } from '@shared';
 import type { SimulationState } from '@simulation';
 
@@ -33,6 +33,13 @@ export function ndrfTeamsToWire(state: SimulationState): NdrfTeam[] {
     id: t.id, battalion: t.battalion, pos: t.pos, responseHrs: t.responseHrs, strength: t.strength,
     specialisation: t.specialisation, equipment: t.equipment, task: t.task, status: t.status, rescues: t.rescues,
   }));
+}
+
+/** `state.movers` starts as a copy of the baseline's moving assets and gains new entries at runtime
+ * (an assistance mission's asset gliding to an incident) — wiring this instead of the static baseline
+ * list is what lets a mission marker actually appear on the map. */
+export function moversToWire(state: SimulationState): MovingAsset[] {
+  return state.movers.map((m) => ({ id: m.id, kind: m.kind, name: m.name, path: m.path }));
 }
 
 export function convoysToWire(state: SimulationState): Convoy[] {

@@ -1,7 +1,9 @@
-import type { HazardMode, NdrfTeam } from '@shared';
+import type { HazardMode, NdrfTeam, AlertSeverityValue } from '@shared';
 import {
   createInitialState, advanceTick, applyAdvisory as rulesApplyAdvisory, completeTask as rulesCompleteTask,
   deriveKpis, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert, createFollowUpTask,
+  createAssistanceRequest, approveAssistanceRequest, requestNextAlternative, forceAssistanceOutcome,
+  suggestedAssistanceType,
   PHASE_TICKS, DEFAULT_BOOT_PHASE,
   type SimulationState, type ScenarioBaseline, type SimulationEventRecord, type ScenarioPhase,
 } from '@simulation';
@@ -102,6 +104,9 @@ export function tickPayload(instance: EngineInstance, events: SimulationEventRec
     positions: Object.fromEntries(instance.state.movers.map((m) => [m.id, m.pos])),
     ndrfPositions: Object.fromEntries(instance.state.ndrfTeams.map((t) => [t.id, t.pos])),
     alerts: instance.state.alerts,
+    incidents: instance.state.incidents,
+    assistanceRequests: instance.state.assistanceRequests,
+    demoMode: instance.state.demoMode,
     paused: instance.paused,
     frozen: instance.frozen,
     speed: instance.speed,
@@ -242,4 +247,62 @@ export function snoozeAlertInEngine(hazard: HazardMode, alertId: string, minutes
 export function applyAlertActionInEngine(hazard: HazardMode, alertId: string, actionText: string, ownerAgency: string) {
   const i = engines.get(hazard);
   return i ? createFollowUpTask(i.state, alertId, actionText, ownerAgency) : undefined;
+}
+
+// ---- Assistance-request actions — each mutates the live engine state directly (never a second,
+// DB-backed copy), and the route calling it broadcasts 'assistance.updated' immediately so every open
+// tab reflects the change the same tick. ----
+
+function engineRecordEvent(i: EngineInstance) {
+  return (e: { kind: string; entityType: string; entityId?: string; data: Record<string, unknown> }) => {
+    const full: SimulationEventRecord = { ...e, tick: i.state.tick, at: i.state.at };
+    i.state.events.push(full);
+    persistEvents(i.scenarioId, [full]).catch((err) => console.error('[engine] persistEvents (assistance)', i.hazard, err));
+  };
+}
+
+export function createAssistanceRequestInEngine(
+  hazard: HazardMode, incidentId: string, assistanceType: string, reason: string, priority: AlertSeverityValue,
+  requestingAgency: string, requestedByRole: string,
+) {
+  const i = engines.get(hazard);
+  return i ? createAssistanceRequest(i.state, incidentId, assistanceType, reason, priority, requestingAgency, requestedByRole, engineRecordEvent(i)) : undefined;
+}
+
+export function approveAssistanceRequestInEngine(hazard: HazardMode, requestId: string, approvedBy: string) {
+  const i = engines.get(hazard);
+  return i ? approveAssistanceRequest(i.state, requestId, approvedBy, engineRecordEvent(i)) : undefined;
+}
+
+export function requestNextAlternativeInEngine(hazard: HazardMode, previousRequestId: string) {
+  const i = engines.get(hazard);
+  return i ? requestNextAlternative(i.state, previousRequestId, engineRecordEvent(i)) : undefined;
+}
+
+// ---- Demo Mode — header toggle broadcast on every tick payload, plus the "Show rejected-request
+// path" one-shot action the demo button fires. ----
+
+export function setDemoModeInEngine(hazard: HazardMode, on: boolean): void {
+  const i = engines.get(hazard);
+  if (!i) return;
+  i.state.demoMode = on;
+  broadcastState(i);
+}
+
+/** Stages a scripted Rejected request plus its alternative on `incidentId`, so a presenter can show
+ * the "suggest the next alternative" path on demand rather than waiting for the real 15% chance to
+ * land. Independent of Demo Mode's own suppression of that chance — this always force-resolves. */
+export function demoShowRejectedPathInEngine(hazard: HazardMode, incidentId: string, requestedByRole: string) {
+  const i = engines.get(hazard);
+  if (!i) return undefined;
+  const incident = i.state.incidents.find((inc) => inc.id === incidentId);
+  if (!incident) return undefined;
+  const assistanceType = suggestedAssistanceType(incident.type);
+  const rejected = createAssistanceRequest(
+    i.state, incidentId, assistanceType, 'Demo: scripted rejected-request path', 'high', i.state.agencyNames[0], requestedByRole, engineRecordEvent(i),
+  );
+  if (!rejected) return undefined;
+  forceAssistanceOutcome(i.state, rejected.id, 'rejected', engineRecordEvent(i), 'Demo: scripted rejection to show the alternative path.');
+  const alternative = requestNextAlternative(i.state, rejected.id, engineRecordEvent(i));
+  return { rejected: i.state.assistanceRequests.find((r) => r.id === rejected.id)!, alternative };
 }

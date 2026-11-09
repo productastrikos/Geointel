@@ -3,6 +3,7 @@ import { getScriptedEvents, setRoadStatus } from './events.js';
 import { interpolatePath, moveToward, haversineKm } from './geo.js';
 import { advanceAlerts } from './alerts.js';
 import { reportIncident, recomputeIncidents } from './incidents.js';
+import { advanceAssistanceRequests } from './assistance.js';
 import { chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter } from './realism.js';
 import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage } from './types.js';
 
@@ -342,6 +343,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceMovers(state);
   advanceNdrfPositions(state);
   advanceRequests(state, rng);
+  advanceAssistanceRequests(state, rng, recordEvent);
   recomputeIncidents(state);
   advanceAlerts(state);
 

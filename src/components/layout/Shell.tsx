@@ -10,6 +10,8 @@ import { PreviewDrawer } from '../kpi/PreviewDrawer';
 import { DocumentStudio } from '../studio/DocumentStudio';
 import { AlertDrawer } from '../alerts/AlertDrawer';
 import { AlertsOverviewPanel } from '../alerts/AlertsOverviewPanel';
+import { IncidentDrawer } from '../incidents/IncidentDrawer';
+import { RequestAssistanceForm } from '../incidents/RequestAssistanceForm';
 import { PresentationOverlay } from './PresentationMode';
 import { ScenarioBoundary } from './ScenarioBoundary';
 import { useLiveUpdates } from '../../hooks/useLiveUpdates';
@@ -45,6 +47,8 @@ export function Shell() {
         {studioOpen && <DocumentStudio />}
         <AlertDrawer />
         <AlertsOverviewPanel />
+        <IncidentDrawer />
+        <RequestAssistanceForm />
         {presentationMode && <PresentationOverlay />}
       </ScenarioBoundary>
       <ToastStack />

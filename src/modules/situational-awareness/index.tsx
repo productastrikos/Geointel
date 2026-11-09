@@ -12,7 +12,7 @@ import { useScenario } from '../../api/queries';
 import { useLivePositions } from '../../hooks/useLiveUpdates';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { useStore } from '../../store/uiStore';
-import { useSimAlerts } from '../../store/simulationStore';
+import { useSimAlerts, useSimIncidents, useSimAssistanceRequests } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 
 const MOVING_TONE: Record<string, keyof ReturnType<typeof useMapTokens>> = { team: 'accent', vehicle: 'warning', boat: 'info', helicopter: 'danger' };
@@ -37,11 +37,14 @@ export default function SituationalAwareness() {
   const mt = useMapTokens(theme);
   const livePositions = useLivePositions(hazardMode);
   const liveAlerts = useSimAlerts(hazardMode);
+  const liveIncidents = useSimIncidents(hazardMode);
+  const liveAssistanceRequests = useSimAssistanceRequests(hazardMode);
   const openAlert = useStore((s) => s.openAlert);
+  const openIncident = useStore((s) => s.openIncident);
   const timelineHour = useStore((s) => s.timelineHour);
   const setTimelineHour = useStore((s) => s.setTimelineHour);
 
-  const [layers, setLayers] = useState({ footprint: true, sensors: true, settlements: true, roads: true, infra: true, moving: true });
+  const [layers, setLayers] = useState({ footprint: true, sensors: true, settlements: true, roads: true, infra: true, moving: true, incidents: true });
 
   const visibleTimeline = scenario.timeline.filter((e) => e.hour <= timelineHour);
   const visibleIncidents = scenario.incidents;
@@ -66,6 +69,7 @@ export default function SituationalAwareness() {
           <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label="Roads" />
           <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label="Infrastructure" />
           <LayerToggle checked={layers.moving} onChange={(v) => setLayers((l) => ({ ...l, moving: v }))} label="Teams & vehicles" />
+          <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" />
         </>
       }>
         <MapPanel
@@ -129,6 +133,19 @@ export default function SituationalAwareness() {
           ))}
 
           {layers.moving && scenario.movingAssets.map((m) => <MovingMarker key={m.id} path={m.path} name={m.name} color={mt[MOVING_TONE[m.kind] ?? 'accent']} livePos={livePositions[m.id]} />)}
+          {layers.incidents && liveIncidents.map((inc) => {
+            const color = inc.status === 'closed' ? mt.faint : inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
+            const activeRequests = liveAssistanceRequests.filter((r) => r.incidentId === inc.id && r.status !== 'rejected' && r.status !== 'unavailable');
+            return (
+              <CircleMarker
+                key={inc.id} center={inc.location.pos as any} radius={inc.status === 'closed' ? 6 : 9}
+                pathOptions={{ color, fillColor: color, fillOpacity: inc.status === 'closed' ? 0.4 : 0.85, weight: 2 }}
+                eventHandlers={{ click: () => openIncident(inc.id) }}
+              >
+                <Tooltip>{inc.id} · {inc.typeLabel} · {inc.status}{activeRequests.length > 0 ? ` · ${activeRequests.length} active request${activeRequests.length > 1 ? 's' : ''}` : ''}</Tooltip>
+              </CircleMarker>
+            );
+          })}
         </MapPanel>
       </Panel>
 

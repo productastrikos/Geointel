@@ -276,6 +276,67 @@ export interface IncidentRecord {
   resources: IncidentNearbyResource[];
 }
 
+// ---- Assistance requests (raised against an incident, live on SimulationState — see
+// simulation/assistance.ts). A request's own stepper status is the single source of truth for the
+// tracker UI, the map mission marker, the NDRF/Resources status changes and the After-Action record —
+// nothing else keeps a second copy. ----
+
+export type AssistanceRequestStatus = 'requested' | 'approved' | 'mobilising' | 'deployed' | 'completed' | 'rejected' | 'unavailable';
+
+/** One candidate resource in the request's route comparison — real distance/mobilisation/travel
+ * numbers computed from the same assets/NDRF teams the Resources & NDRF modules already show, never
+ * invented. */
+export interface AssistanceRouteOption {
+  resourceId: string;
+  resourceName: string;
+  resourceKind: 'asset' | 'ndrf_team';
+  agency: string;
+  distanceKm: number;
+  mobilisationHrs: number;
+  travelHrs: number;
+  etaHrs: number;
+  available: boolean;
+}
+
+export interface AssistanceRequestHistoryEntry {
+  at: string;
+  tick: number;
+  status: AssistanceRequestStatus;
+  note?: string;
+}
+
+export interface AssistanceRequest {
+  id: string;
+  incidentId: string;
+  hazard: HazardMode;
+  assistanceType: string;
+  assistanceTypeLabel: string;
+  reason: string;
+  priority: AlertSeverityValue;
+  requestingAgency: string;
+  requestedByRole: string;
+  status: AssistanceRequestStatus;
+  routeOptions: AssistanceRouteOption[];
+  chosenOptionIndex?: number;
+  assignedResourceId?: string;
+  assignedResourceKind?: 'asset' | 'ndrf_team';
+  moverId?: string;
+  linkedTaskId?: string;
+  /** The request this one was raised to replace, after the previous one was Rejected/Unavailable — a
+   * new request object, never a retry of the same one, so the full comparison history stays visible. */
+  supersedesRequestId?: string;
+  slaHours: number;
+  slaTicks: number;
+  requestedAtTick: number;
+  requestedAt: string;
+  approvedAtTick?: number;
+  mobilisingAtTick?: number;
+  deployedAtTick?: number;
+  completedAtTick?: number;
+  outcome?: 'success' | 'failed';
+  history: AssistanceRequestHistoryEntry[];
+}
+
 export interface Asset {
   id: string;
   name: string;
@@ -432,6 +493,13 @@ export interface ScenarioData {
    * the notification bell and the alert drill-down panel. Optional only because hand-authored
    * fixtures (the one-time seed baseline) never set it — the live engine always does. */
   liveAlerts?: AlertRecord[];
+  /** The live incident-entity engine's current records (simulation/incidents.ts) and their assistance
+   * requests (simulation/assistance.ts). Carried in the REST payload too — not just over WS — so a
+   * page refresh renders the Incident/Assistance panels from this snapshot immediately instead of
+   * sitting empty until the next WS tick/snapshot message arrives. Optional for the same reason as
+   * `liveAlerts`: the hand-authored seed baseline never sets them. */
+  liveIncidents?: IncidentRecord[];
+  assistanceRequests?: AssistanceRequest[];
   kpiThresholds?: Record<string, KpiThresholdInfo>;
   timeline: TimelineEvent[];
   incidents: IncidentReport[];

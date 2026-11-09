@@ -99,6 +99,31 @@ export const alertApplyActionSchema = z.object({
 });
 export type AlertApplyActionInput = z.infer<typeof alertApplyActionSchema>;
 
+export const assistanceRequestListQuerySchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  incidentId: z.string().optional(),
+  status: z.string().optional(),
+});
+export type AssistanceRequestListQueryInput = z.infer<typeof assistanceRequestListQuerySchema>;
+
+export const assistanceRequestCreateSchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  incidentId: z.string().min(1),
+  assistanceType: z.string().min(1),
+  reason: z.string().min(1).max(500),
+  priority: alertSeveritySchema,
+  requestingAgency: z.string().min(1).max(100),
+});
+export type AssistanceRequestCreateInput = z.infer<typeof assistanceRequestCreateSchema>;
+
+export const assistanceRequestActionSchema = z.object({ scenarioHazard: hazardModeSchema });
+export type AssistanceRequestActionInput = z.infer<typeof assistanceRequestActionSchema>;
+
+/** The "Show rejected-request path" demo button — stages a scripted rejected request plus its
+ * alternative on a chosen incident, so Demo Mode's walkthrough is repeatable on demand. */
+export const assistanceDemoRejectedPathSchema = z.object({ scenarioHazard: hazardModeSchema, incidentId: z.string().min(1) });
+export type AssistanceDemoRejectedPathInput = z.infer<typeof assistanceDemoRejectedPathSchema>;
+
 export const operationalInsightQuerySchema = z.object({
   scenarioHazard: hazardModeSchema,
   kind: z.string().min(1),

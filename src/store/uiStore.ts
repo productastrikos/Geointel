@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { ReactNode } from 'react';
 import type { ThemeMode } from '../lib/theme';
 import { applyTheme, initTheme } from '../lib/theme';
-import type { HazardMode, Tone, KpiStatusValue, ProvenanceType, TrendDirection, KpiDisplayTypeValue, KpiPolarity } from '@shared';
+import type { HazardMode, Tone, KpiStatusValue, ProvenanceType, TrendDirection, KpiDisplayTypeValue, KpiPolarity, AlertSeverityValue } from '@shared';
 
 export type { HazardMode, Tone };
 
@@ -84,6 +84,14 @@ interface AppState {
   openAlert: (id: string) => void;
   closeAlert: () => void;
 
+  incidentOpen: { id: string } | null;
+  openIncident: (id: string) => void;
+  closeIncident: () => void;
+
+  requestFormOpen: { incidentId: string; assistanceType?: string; reason?: string; priority?: AlertSeverityValue } | null;
+  openRequestForm: (p: { incidentId: string; assistanceType?: string; reason?: string; priority?: AlertSeverityValue }) => void;
+  closeRequestForm: () => void;
+
   alertsOverviewOpen: boolean;
   openAlertsOverview: () => void;
   closeAlertsOverview: () => void;
@@ -114,7 +122,7 @@ export const useStore = create<AppState>((set, get) => ({
     } catch {
       /* ignore */
     }
-    set({ hazardMode: m, kpiOpen: null, alertOpen: null });
+    set({ hazardMode: m, kpiOpen: null, alertOpen: null, incidentOpen: null });
   },
 
   theme: initTheme(),
@@ -131,11 +139,11 @@ export const useStore = create<AppState>((set, get) => ({
   setTimelineHour: (h) => set({ timelineHour: h }),
 
   kpiOpen: null,
-  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false, alertOpen: null }),
+  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false, alertOpen: null, incidentOpen: null }),
   closeKpi: () => set({ kpiOpen: null }),
 
   previewOpen: null,
-  openPreview: (p) => set({ previewOpen: p, kpiOpen: null, alertOpen: null }),
+  openPreview: (p) => set({ previewOpen: p, kpiOpen: null, alertOpen: null, incidentOpen: null }),
   closePreview: () => set({ previewOpen: null }),
 
   studioOpen: null,
@@ -143,8 +151,16 @@ export const useStore = create<AppState>((set, get) => ({
   closeStudio: () => set({ studioOpen: null }),
 
   alertOpen: null,
-  openAlert: (id) => set({ alertOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false }),
+  openAlert: (id) => set({ alertOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, incidentOpen: null }),
   closeAlert: () => set({ alertOpen: null }),
+
+  incidentOpen: null,
+  openIncident: (id) => set({ incidentOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null }),
+  closeIncident: () => set({ incidentOpen: null }),
+
+  requestFormOpen: null,
+  openRequestForm: (p) => set({ requestFormOpen: p }),
+  closeRequestForm: () => set({ requestFormOpen: null }),
 
   alertsOverviewOpen: false,
   openAlertsOverview: () => set({ alertsOverviewOpen: true }),

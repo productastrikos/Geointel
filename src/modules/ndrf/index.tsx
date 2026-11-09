@@ -193,6 +193,8 @@ export default function Ndrf() {
         </div>
         <div className="sub-h">Rescue missions pending</div>
         <OperationalInsightsTable hazard={hazardMode} kind="pending_rescue_mission" title="Rescue Missions Pending" />
+        <div className="sub-h">Assistance requests tasked to NDRF/SDRF &amp; assets</div>
+        <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Assistance Requests" />
       </Panel>
     </div>
   );

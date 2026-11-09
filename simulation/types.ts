@@ -1,7 +1,7 @@
 import type {
   LatLng, HazardMode, Severity, ScenarioData, Sensor, InfraLink, InfraPoint, UtilityStatus,
   Asset, StockItem, NdrfTeam, CommsMessage, Convoy, CutoffVillage, District, MovingAsset,
-  AlertRecord, KpiThresholdInfo, IncidentRecord,
+  AlertRecord, KpiThresholdInfo, IncidentRecord, AssistanceRequest,
 } from '@shared';
 
 /** The fixture shape the engine is seeded from — the initial-state baseline, not final numbers. */
@@ -193,6 +193,13 @@ export interface SimulationState {
   alertSeq: number;
   incidents: IncidentRecord[];
   incidentSeq: number;
+  assistanceRequests: AssistanceRequest[];
+  assistanceRequestSeq: number;
+  /** Demo Mode (header toggle): while true, `approveAssistanceRequest`'s scripted rejection chance is
+   * suppressed — approvals always succeed deterministically — so a presenter only sees a
+   * Rejected/Unavailable outcome when they deliberately trigger it via `forceAssistanceOutcome`
+   * ("Show rejected-request path"), never as a surprise mid-demo. */
+  demoMode: boolean;
   /** Real agency names from the baseline, carried onto state so request-generation (and anything
    * else that needs a plausible "who" without a server-only lookup) stays isomorphic. */
   agencyNames: string[];

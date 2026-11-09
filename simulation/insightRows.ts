@@ -133,8 +133,46 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     fields: { Recommendation: l.recommendation, 'Linked gap': l.gapTitle ?? '—', Owner: 'Training', 'Due date': at.slice(0, 10), Status: 'Outstanding' },
   }));
 
+  // The same compressed scale `simulation/assistance.ts` uses, duplicated here (not imported, to avoid
+  // insightRows.ts depending on assistance.ts) just to turn tick deltas back into readable hours.
+  const TICKS_PER_SIMULATED_HOUR = 400 / 72;
+
+  const assistance_request: InsightRowSpec[] = state.assistanceRequests
+    .filter((r) => r.status === 'approved' || r.status === 'mobilising' || r.status === 'deployed')
+    .map((r) => {
+      const chosen = r.chosenOptionIndex !== undefined ? r.routeOptions[r.chosenOptionIndex] : undefined;
+      return {
+        id: `assistance_request-${r.id}`, kind: 'assistance_request', title: r.id, district: primaryDistrict,
+        status: r.status, severity: r.priority === 'info' ? 'low' : r.priority, reportingAgency: r.requestingAgency, lastUpdatedAt: at,
+        fields: {
+          'Request ID': r.id, Type: r.assistanceTypeLabel, Agency: r.requestingAgency,
+          Resource: chosen ? `${chosen.resourceName} (${chosen.resourceKind === 'ndrf_team' ? 'NDRF/SDRF' : 'Asset'})` : '—',
+          Status: r.status, ETA: chosen ? `${chosen.etaHrs}h` : '—', 'Requested at': r.requestedAt,
+        },
+      };
+    });
+
+  const mission_outcome: InsightRowSpec[] = state.assistanceRequests
+    .filter((r) => r.status === 'completed')
+    .map((r) => {
+      const chosen = r.chosenOptionIndex !== undefined ? r.routeOptions[r.chosenOptionIndex] : undefined;
+      const plannedHrs = chosen?.etaHrs ?? 0;
+      const actualHrs = r.completedAtTick !== undefined ? Math.round(((r.completedAtTick - r.requestedAtTick) / TICKS_PER_SIMULATED_HOUR) * 10) / 10 : plannedHrs;
+      const gap = r.supersedesRequestId ? 'An earlier attempt was Rejected/Unavailable before this one was approved.' : '—';
+      return {
+        id: `mission_outcome-${r.id}`, kind: 'mission_outcome', title: r.id, district: primaryDistrict,
+        status: r.outcome === 'failed' ? 'Failed' : 'Completed', severity: r.outcome === 'failed' ? 'high' : 'low',
+        reportingAgency: r.requestingAgency, lastUpdatedAt: at,
+        fields: {
+          'Request ID': r.id, Incident: r.incidentId, Type: r.assistanceTypeLabel, Agency: r.requestingAgency,
+          'Planned response (h)': plannedHrs, 'Actual response (h)': actualHrs, Outcome: r.outcome ?? 'success', Gaps: gap,
+        },
+      };
+    });
+
   return {
     critical_zone, unassessed_location, missing_person, resource_shortage, pending_rescue_mission,
     pending_delivery, blocked_route, unmet_requirement, unresolved_incident, outstanding_recommendation,
+    assistance_request, mission_outcome,
   };
 }

@@ -10,7 +10,7 @@ import { verifyAccessToken } from './auth.js';
  * `task.updated` (NDRF) and `message.new` (Operations) stay: discrete user-triggered mutations, not
  * part of the continuous simulation, so they're broadcast immediately from their own routes as before.
  */
-export type WsEventType = 'snapshot' | 'tick' | 'task.updated' | 'message.new' | 'alert.updated';
+export type WsEventType = 'snapshot' | 'tick' | 'task.updated' | 'message.new' | 'alert.updated' | 'incident.updated' | 'assistance.updated';
 
 export interface WsEvent<T = unknown> {
   type: WsEventType;

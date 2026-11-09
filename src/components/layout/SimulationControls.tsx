@@ -1,7 +1,7 @@
-import { Pause, Play, RotateCcw, Snowflake } from 'lucide-react';
+import { Pause, Play, RotateCcw, Snowflake, Theater, XCircle } from 'lucide-react';
 import { useStore } from '../../store/uiStore';
-import { useSimControls, useSimTick, useSimAt } from '../../store/simulationStore';
-import { useSimulationControl } from '../../api/queries';
+import { useSimControls, useSimTick, useSimAt, useSimIncidents } from '../../store/simulationStore';
+import { useSimulationControl, useDemoShowRejectedPath } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
 
 const SPEEDS: (1 | 10 | 60)[] = [1, 10, 60];
@@ -10,15 +10,21 @@ const PHASES: { value: Phase; label: string }[] = [
   { value: 'warning', label: 'Warning' }, { value: 'impact', label: 'Impact' },
   { value: 'peak_response', label: 'Peak response' }, { value: 'recovery', label: 'Recovery' },
 ];
+const SEVERITY_RANK: Record<string, number> = { critical: 3, high: 2, medium: 1, low: 0 };
 
-/** Header controls: pause/resume, speed, freeze-for-presentation, reset — plus the "Simulation · Tick N · time" badge. */
+/** Header controls: pause/resume, speed, freeze-for-presentation, reset, Demo Mode — plus the
+ * "Simulation · Tick N · time" badge. */
 export function SimulationControls() {
   const hazardMode = useStore((s) => s.hazardMode);
-  const { paused, frozen, speed, connected } = useSimControls(hazardMode);
+  const { paused, frozen, speed, connected, demoMode } = useSimControls(hazardMode);
   const tick = useSimTick(hazardMode);
   const at = useSimAt(hazardMode);
   const control = useSimulationControl();
   const canControl = useCan('controlSimulation');
+  const incidents = useSimIncidents(hazardMode);
+  const openIncident = useStore((s) => s.openIncident);
+  const pushToast = useStore((s) => s.pushToast);
+  const demoRejectedPath = useDemoShowRejectedPath();
 
   function send(action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset', speedArg?: 1 | 10 | 60) {
     control.mutate({ scenarioHazard: hazardMode, action, speed: speedArg });
@@ -28,13 +34,29 @@ export function SimulationControls() {
     control.mutate({ scenarioHazard: hazardMode, action: 'jumpToPhase', phase });
   }
 
+  function toggleDemoMode() {
+    control.mutate({ scenarioHazard: hazardMode, action: 'demoMode', on: !demoMode });
+  }
+
+  function showRejectedPath() {
+    const target = [...incidents].filter((i) => i.status === 'open').sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity])[0];
+    if (!target) {
+      pushToast({ tone: 'warning', title: 'No open incident', body: 'Nothing to stage the rejected-request path on yet.' });
+      return;
+    }
+    demoRejectedPath.mutate(
+      { scenarioHazard: hazardMode, incidentId: target.id },
+      { onSuccess: () => openIncident(target.id) },
+    );
+  }
+
   const timeLabel = at ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--';
 
   return (
     <div className="sim-controls hide-mobile">
       <span className="sim-badge" title="All figures on this screen are simulated for demonstration">
         {!connected && <span className="sim-reconnecting">Reconnecting…</span>}
-        {connected && <>Simulation · Tick {tick} · {timeLabel}</>}
+        {connected && <>Simulation · Tick {tick} · {timeLabel}{demoMode && ' · Demo mode'}</>}
       </span>
 
       {canControl && (
@@ -71,6 +93,25 @@ export function SimulationControls() {
           <button className="icon-btn" type="button" aria-label="Reset scenario" title="Reset scenario" onClick={() => send('reset')}>
             <RotateCcw size={14} />
           </button>
+
+          <button
+            className={`icon-btn ${demoMode ? 'active' : ''}`} type="button"
+            aria-label="Demo mode" aria-pressed={demoMode}
+            title={demoMode ? 'Demo mode on — approvals succeed deterministically' : 'Demo mode off — approvals carry their normal rejection chance'}
+            onClick={toggleDemoMode}
+          >
+            <Theater size={14} />
+          </button>
+
+          {demoMode && (
+            <button
+              className="icon-btn" type="button" aria-label="Show rejected-request path"
+              title="Stage a scripted Rejected request plus its alternative on the top incident"
+              onClick={showRejectedPath} disabled={demoRejectedPath.isPending}
+            >
+              <XCircle size={14} />
+            </button>
+          )}
 
           <select
             className="app-select sim-phase-select" aria-label="Jump to phase" title="Jump to phase"

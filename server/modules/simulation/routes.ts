@@ -4,6 +4,7 @@ import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import {
   getEngine, pauseEngine, resumeEngine, setSpeed, setFrozen, resetEngine, tickPayload, jumpToPhase,
+  setDemoModeInEngine,
   type EngineSpeed, type ScenarioPhase,
 } from '../../simulation/engine.js';
 
@@ -32,7 +33,7 @@ export async function simulationRoutes(app: FastifyInstance) {
   });
 
   app.post('/control', { preHandler: [authenticate, requireRole(CAPABILITIES.controlSimulation)] }, async (req, reply) => {
-    const body = req.body as { scenarioHazard?: string; action?: string; speed?: number; phase?: string };
+    const body = req.body as { scenarioHazard?: string; action?: string; speed?: number; phase?: string; on?: boolean };
     const hazard = hazardModeSchema.safeParse(body.scenarioHazard);
     if (!hazard.success) {
       reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard is required.' });
@@ -62,6 +63,9 @@ export async function simulationRoutes(app: FastifyInstance) {
       }
       case 'reset':
         await resetEngine(hazard.data);
+        break;
+      case 'demoMode':
+        setDemoModeInEngine(hazard.data, body.on === true);
         break;
       case 'jumpToPhase': {
         const phase = PHASES.includes(body.phase as ScenarioPhase) ? (body.phase as ScenarioPhase) : null;

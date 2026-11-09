@@ -4,7 +4,7 @@ import { useStore } from '../store/uiStore';
 import { useSimulationStore } from '../store/simulationStore';
 import type {
   ScenarioData, HazardMode, KpiInsight, KpiTileDef, Horizon, AdvisorySummary, AdvisoryDetail, DocSpec, ExportFormat,
-  KpiModule, OperationalInsightTable, SourceEntry, AlertRecord,
+  KpiModule, OperationalInsightTable, SourceEntry, AlertRecord, AssistanceRequest, AlertSeverityValue,
 } from '@shared';
 
 export interface ReplayEvent {
@@ -111,9 +111,10 @@ export function useSimulationControl() {
   return useMutation({
     mutationFn: (vars: {
       scenarioHazard: HazardMode;
-      action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset' | 'jumpToPhase';
+      action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset' | 'jumpToPhase' | 'demoMode';
       speed?: 1 | 10 | 60;
       phase?: 'warning' | 'impact' | 'peak_response' | 'recovery';
+      on?: boolean;
     }) => apiJson('/simulation/control', { method: 'POST', body: JSON.stringify(vars) }),
   });
 }
@@ -220,5 +221,62 @@ export function useApplyAlertAction() {
         method: 'POST', body: JSON.stringify({ scenarioHazard: vars.scenarioHazard, actionText: vars.actionText, ownerAgency: vars.ownerAgency }),
       }),
     onSuccess: (data, vars) => { if (data.alert) useSimulationStore.getState().applyAlertUpdate(vars.scenarioHazard, data.alert); },
+  });
+}
+
+// ---- Assistance requests — fed by `useSimAssistanceRequests` (WS tick + 'assistance.updated'
+// broadcasts), same convention as alerts; these mutations just POST the action and apply the result to
+// that same store immediately so the tracker/map/board update without waiting for the next tick. ----
+
+export function useCreateAssistanceRequest() {
+  return useMutation({
+    mutationFn: (vars: {
+      scenarioHazard: HazardMode; incidentId: string; assistanceType: string; reason: string;
+      priority: AlertSeverityValue; requestingAgency: string;
+    }) =>
+      apiJson<AssistanceRequest>('/assistance', {
+        method: 'POST',
+        body: JSON.stringify({
+          scenarioHazard: vars.scenarioHazard, incidentId: vars.incidentId, assistanceType: vars.assistanceType,
+          reason: vars.reason, priority: vars.priority, requestingAgency: vars.requestingAgency,
+        }),
+      }),
+    onSuccess: (request, vars) => useSimulationStore.getState().applyAssistanceUpdate(vars.scenarioHazard, request),
+  });
+}
+
+export function useApproveAssistanceRequest() {
+  return useMutation({
+    mutationFn: (vars: { scenarioHazard: HazardMode; requestId: string }) =>
+      apiJson<AssistanceRequest>(`/assistance/${vars.requestId}/approve`, {
+        method: 'POST', body: JSON.stringify({ scenarioHazard: vars.scenarioHazard }),
+      }),
+    onSuccess: (request, vars) => useSimulationStore.getState().applyAssistanceUpdate(vars.scenarioHazard, request),
+  });
+}
+
+export function useRequestAlternative() {
+  return useMutation({
+    mutationFn: (vars: { scenarioHazard: HazardMode; requestId: string }) =>
+      apiJson<AssistanceRequest>(`/assistance/${vars.requestId}/alternative`, {
+        method: 'POST', body: JSON.stringify({ scenarioHazard: vars.scenarioHazard }),
+      }),
+    onSuccess: (request, vars) => useSimulationStore.getState().applyAssistanceUpdate(vars.scenarioHazard, request),
+  });
+}
+
+/** Demo Mode's "Show rejected-request path" button — one call stages a scripted Rejected request plus
+ * its alternative on the given incident, repeatable on demand. */
+export function useDemoShowRejectedPath() {
+  return useMutation({
+    mutationFn: (vars: { scenarioHazard: HazardMode; incidentId: string }) =>
+      apiJson<{ rejected: AssistanceRequest; alternative?: AssistanceRequest }>('/assistance/demo/rejected-path', {
+        method: 'POST', body: JSON.stringify(vars),
+      }),
+    onSuccess: (result, vars) => {
+      const store = useSimulationStore.getState();
+      store.applyAssistanceUpdate(vars.scenarioHazard, result.rejected);
+      if (result.alternative) store.applyAssistanceUpdate(vars.scenarioHazard, result.alternative);
+    },
   });
 }
