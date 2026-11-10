@@ -49,12 +49,18 @@ export function TrendArrow({
 }: {
   direction: TrendDirection; pct?: number; status?: KpiStatusValue; polarity?: KpiPolarity; comparisonPeriodLabel?: string;
 }) {
-  const noChange = direction === 'flat' || (pct !== undefined && Math.abs(pct) < 0.05);
-  const symbol = noChange ? '–' : direction === 'up' ? '▲' : '▼';
-  const tone = status && polarity ? trendTone({ status, direction, trendPct: pct ?? 0, polarity }) : direction === 'flat' ? 'neutral' : 'neutral';
+  // One decision, not two disagreeing ones: whether this reads as "no change" is decided by the same
+  // rule `fmtTrendPct` itself uses (|pct| < 0.05), not a second, looser "direction === 'flat'" check —
+  // that mismatch is exactly what used to pair a flat dash with a real, nonzero "+0.1%" text. When
+  // there genuinely is a change, the arrow always matches the real sign of `pct`, never the stale
+  // `direction` classification alone.
+  const text = pct !== undefined ? fmtTrendPct(pct) : undefined;
+  const noChange = text === 'No change' || (text === undefined && direction === 'flat');
+  const isUp = pct !== undefined ? pct > 0 : direction === 'up';
+  const tone = status && polarity ? trendTone({ status, direction, trendPct: pct ?? 0, polarity }) : 'neutral';
   return (
     <span className={`trend-badge ${TONE_CLASS[tone]}`} title={comparisonPeriodLabel ? `vs ${comparisonPeriodLabel}` : undefined}>
-      {symbol}{pct !== undefined ? ` ${fmtTrendPct(pct)}` : ''}
+      {noChange ? 'No change' : `${isUp ? '▲' : '▼'} ${text ?? ''}`}
     </span>
   );
 }

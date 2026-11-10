@@ -1,7 +1,7 @@
 import { ChevronRight, Info, Table2 } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { ProvenanceChip, KpiStatusBadge, TrendArrow } from './badges';
-import { fmtOf } from '../../lib/format';
+import { fmtOf, fmtUnit } from '../../lib/format';
 import type { KpiPolarity } from '@shared';
 
 interface ThresholdSegment {
@@ -70,7 +70,7 @@ export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode })
       onClick={() => openKpi(p)}
       aria-haspopup="dialog"
       aria-expanded={isOpen}
-      aria-label={`${p.label}: ${p.value}${p.unit ? ' ' + p.unit : ''}. Open details`}
+      aria-label={`${p.label}: ${p.unit && !String(p.value).trim().endsWith(p.unit) ? `${p.value} ${p.unit}` : p.value}. Open details`}
     >
       <div className="kpi-top">
         <span className={`kpi-icon tone-${p.tone ?? 'accent'} ${p.ai ? 'is-ai' : ''}`}>{p.icon}</span>
@@ -88,9 +88,9 @@ export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode })
       <div className="kpi-value-row">
         <div className="kpi-value astk-numeric">
           {p.displayType === 'table' && <Table2 size={16} style={{ marginRight: 6, color: 'var(--app-text-faint)' }} />}
-          {p.value}{p.unit ? <span className="kpi-unit">{p.unit}</span> : null}
+          {p.value}{p.unit && !String(p.value).trim().endsWith(p.unit) ? <span className="kpi-unit">{p.unit}</span> : null}
         </div>
-        {p.target !== undefined && <span className="kpi-target">Target {fmt(p.target)}{p.unit ? ` ${p.unit}` : ''}</span>}
+        {p.target !== undefined && <span className="kpi-target">Target {fmtUnit(fmt(p.target), p.target, p.unit)}</span>}
       </div>
       {p.description && <div className="kpi-description">{p.description}</div>}
       <ThresholdLine p={p} />

@@ -22,3 +22,5 @@ export {
 } from './assistance.js';
 export { PHASE_TICKS, DEFAULT_BOOT_PHASE } from './realism.js';
 export type { ScenarioPhase } from './realism.js';
+export { computeKpiStatus, trendDirection, trendPct } from './kpiStatus.js';
+export type { KpiStatusResult } from './kpiStatus.js';

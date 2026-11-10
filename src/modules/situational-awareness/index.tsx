@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Polyline, Polygon, Circle, CircleMarker, Tooltip } from 'react-leaflet';
-import { Users, UserCheck, Skull, MapPinned, Building2, MapPin, HeartHandshake, Search, ShieldAlert, BellRing, Waves, Anchor, Droplets, HardHat, Activity, Zap } from 'lucide-react';
+import { Users, UserCheck, Skull, MapPinned, Building2, MapPin, HeartHandshake, Search, ShieldAlert, BellRing, Waves, Anchor, Droplets, HardHat, Activity, Zap, Globe2, ArrowLeft, Presentation } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/ui/Primitives';
 import { KpiRow } from '../../components/kpi/KpiRow';
@@ -11,14 +11,49 @@ import { MapPanel, LegendRow, LayerToggle } from '../../components/map/MapPanel'
 import { MovingMarker } from '../../components/map/MovingMarker';
 import { FollowController } from '../../components/map/FollowController';
 import { SelectedAssetCard } from '../../components/map/SelectedAssetCard';
-import { useScenario } from '../../api/queries';
+import { EventFocusCard } from '../../components/map/EventFocusCard';
+import { IndiaOverviewMap, type StateSummary } from '../../components/map/IndiaOverviewMap';
+import { NationalSituationSummary } from '../../components/map/NationalSituationSummary';
+import { MapIncidentTimeline } from '../../components/map/MapIncidentTimeline';
+import { BriefingBar } from '../../components/briefing/BriefingBar';
+import { BriefingStepCard } from '../../components/briefing/BriefingStepCard';
+import { useScenario, useAllHazardsSummary, type ReplayEvent } from '../../api/queries';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { getMapRegion } from '../../lib/mapRegions';
+import { locateEvent } from '../../lib/eventLocation';
+import { buildBriefingSteps } from '../../lib/briefingSteps';
 import { useStore } from '../../store/uiStore';
 import { useSimIncidents, useSimAssistanceRequests } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
+import type { HazardMode } from '@shared';
+
+const AP_HAZARDS: HazardMode[] = ['flood', 'landslide', 'seismic'];
+const BRIEFING_STEP_MS = 8000;
 
 const MOVING_TONE: Record<string, keyof ReturnType<typeof useMapTokens>> = { team: 'accent', vehicle: 'warning', boat: 'info', helicopter: 'danger' };
+
+// Hazard-specific layer wording (brief §6) — same underlying data/layers, labelled the way a
+// non-technical delegate would recognise for that hazard, rather than one generic GIS vocabulary.
+const FOOTPRINT_LABEL: Record<HazardMode, string> = {
+  flood: 'Flood-affected area', cyclone: 'Cyclone-affected coastal area',
+  landslide: 'Landslide zones', seismic: 'Earthquake epicentre & shake zones',
+};
+const SENSOR_LABEL: Record<HazardMode, string> = {
+  flood: 'River & rain sensors', cyclone: 'Wind & tide sensors',
+  landslide: 'Rainfall & slope sensors', seismic: 'Seismographs',
+};
+const VILLAGES_LABEL: Record<HazardMode, string> = {
+  flood: 'Affected villages & towns', cyclone: 'Affected settlements & fishing communities',
+  landslide: 'Affected villages & towns', seismic: 'Affected localities',
+};
+const ROADS_LABEL: Record<HazardMode, string> = {
+  flood: 'Blocked roads & bridges', cyclone: 'Road accessibility & infrastructure damage',
+  landslide: 'Blocked roads & bridges', seismic: 'Roads & bridges',
+};
+const INFRA_LABEL: Record<HazardMode, string> = {
+  flood: 'Critical infrastructure', cyclone: 'Ports & maritime infrastructure',
+  landslide: 'Critical infrastructure', seismic: 'Critical infrastructure',
+};
 
 const KPI_ICON: Record<string, any> = {
   total_affected_population: Users, confirmed_casualties: Skull, displaced_population: UserCheck,
@@ -41,15 +76,102 @@ export default function SituationalAwareness() {
   const timelineHour = useStore((s) => s.timelineHour);
   const setTimelineHour = useStore((s) => s.setTimelineHour);
   const region = getMapRegion(hazardMode);
+  const setHazardMode = useStore((s) => s.setHazardMode);
+  const allHazards = useAllHazardsSummary();
 
-  const [layers, setLayers] = useState({ footprint: true, sensors: true, settlements: true, roads: true, infra: true, moving: true, incidents: true });
+  // Only the essentials are on by default (brief §6: "do not display every layer simultaneously") —
+  // the national/state overview should read clearly in seconds, with everything else a deliberate
+  // opt-in via the toggles below, not a pre-loaded wall of markers.
+  const [layers, setLayers] = useState({
+    footprint: true, incidents: true, villages: true,
+    sensors: false, shelters: false, roads: false, infra: false, moving: false,
+  });
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [followingId, setFollowingId] = useState<string | null>(null);
+  const [mapView, setMapView] = useState<'state' | 'india'>('state');
   const selectedAsset = scenario.movingAssets.find((m) => m.id === selectedAssetId) ?? null;
+
+  // The incident timeline's selection (brief §9 follow-up: pan/zoom/highlight the map to a chosen
+  // event, with a "Return to live" way back). `null` means live — the map stays on its normal
+  // scenario view and the strip follows the most recent event. Reset on hazard switch so a stale
+  // event from the previous hazard's scenario never drives this one's map.
+  const [focusedEvent, setFocusedEvent] = useState<ReplayEvent | null>(null);
+  useEffect(() => { setFocusedEvent(null); }, [hazardMode, mapView]);
+  const mapTarget = focusedEvent ? locateEvent(focusedEvent, scenario) : null;
 
   const visibleTimeline = scenario.timeline.filter((e) => e.hour <= timelineHour);
   const visibleIncidents = scenario.incidents;
   const fitTargets = [...liveIncidents.map((i) => i.location.pos), ...scenario.movingAssets.flatMap((m) => m.path)];
+
+  function openState(hazard: HazardMode) {
+    setHazardMode(hazard);
+    setMapView('state');
+  }
+
+  // The India overview's two state markers each show one representative scenario's own figures
+  // (never a sum across hazards for the same state — flood/landslide/seismic are alternate scenarios
+  // for Arunachal Pradesh, not three simultaneous real disasters, so adding their numbers together
+  // would overstate what's happening). Arunachal Pradesh shows whichever of its own three hazards is
+  // currently selected app-wide, defaulting to flood; Gujarat only ever has cyclone.
+  const apHazard = AP_HAZARDS.includes(hazardMode) ? hazardMode : 'flood';
+  const apData = allHazards.find((s) => s.hazard === apHazard)?.data;
+  const gjData = allHazards.find((s) => s.hazard === 'cyclone')?.data;
+  const arunachalSummary: StateSummary = {
+    name: 'Arunachal Pradesh', centroid: [27.85, 94.5], defaultHazard: apHazard,
+    incidentCount: apData?.liveIncidents?.filter((i) => i.status === 'open').length ?? 0,
+    peopleAffected: apData?.kpis.find((k) => k.id === 'total_affected_population')?.value ?? 0,
+  };
+  const gujaratSummary: StateSummary = {
+    name: 'Gujarat', centroid: [22.6, 71.4], defaultHazard: 'cyclone',
+    incidentCount: gjData?.liveIncidents?.filter((i) => i.status === 'open').length ?? 0,
+    peopleAffected: gjData?.kpis.find((k) => k.id === 'total_affected_population')?.value ?? 0,
+  };
+
+  // National Situation Briefing (brief §11): a controlled walk-through for senior delegates, driven by
+  // the same mapView/hazardMode state everything else on this page already uses — it never autoplays
+  // on its own (briefingPlaying starts false every time the briefing is opened; the delegate presses
+  // Play) and "Exit" restores exactly the view the delegate was on before starting it.
+  const [briefingActive, setBriefingActive] = useState(false);
+  const [briefingStep, setBriefingStep] = useState(0);
+  const [briefingPlaying, setBriefingPlaying] = useState(false);
+  const priorViewRef = useRef<{ mapView: 'state' | 'india'; hazardMode: HazardMode } | null>(null);
+  const briefingSteps = buildBriefingSteps(apHazard);
+  const currentBriefingStep = briefingSteps[Math.min(briefingStep, briefingSteps.length - 1)];
+
+  function startBriefing() {
+    priorViewRef.current = { mapView, hazardMode };
+    setBriefingStep(0);
+    setBriefingPlaying(false);
+    setBriefingActive(true);
+  }
+  function exitBriefing() {
+    setBriefingActive(false);
+    setBriefingPlaying(false);
+    const prior = priorViewRef.current;
+    if (prior) { setMapView(prior.mapView); setHazardMode(prior.hazardMode); }
+  }
+  function briefingGoTo(i: number) {
+    setBriefingPlaying(false);
+    setBriefingStep(Math.max(0, Math.min(briefingSteps.length - 1, i)));
+  }
+
+  // Apply the current step's map state whenever the briefing is active and the step changes.
+  useEffect(() => {
+    if (!briefingActive) return;
+    setMapView(currentBriefingStep.mapView);
+    if (currentBriefingStep.hazard) setHazardMode(currentBriefingStep.hazard);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [briefingActive, briefingStep]);
+
+  // Autoplay only once the delegate presses Play, and only ever forward — it pauses itself at the
+  // final step rather than looping back to the start unannounced.
+  useEffect(() => {
+    if (!briefingActive || !briefingPlaying) return;
+    if (briefingStep >= briefingSteps.length - 1) { setBriefingPlaying(false); return; }
+    const t = setTimeout(() => setBriefingStep((s) => Math.min(briefingSteps.length - 1, s + 1)), BRIEFING_STEP_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [briefingActive, briefingPlaying, briefingStep]);
 
   return (
     <div className="page">
@@ -63,32 +185,76 @@ export default function SituationalAwareness() {
 
       <KpiRow kpis={scenario.kpis} icons={KPI_ICON} defaultIcon={Users} />
 
-      <Panel title="Situational map" flush actions={
-        <>
-          <LayerToggle checked={layers.footprint} onChange={(v) => setLayers((l) => ({ ...l, footprint: v }))} label="Hazard footprint" />
-          <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label="Sensors" />
-          <LayerToggle checked={layers.settlements} onChange={(v) => setLayers((l) => ({ ...l, settlements: v }))} label="Villages & shelters" />
-          <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label="Roads" />
-          <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label="Infrastructure" />
-          <LayerToggle checked={layers.moving} onChange={(v) => setLayers((l) => ({ ...l, moving: v }))} label="Teams & vehicles" />
-          <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" />
-        </>
-      }>
+      <NationalSituationSummary allHazards={allHazards} activeHazard={hazardMode} onSelectHazard={openState} />
+
+      <Panel
+        title="Situational map"
+        eyebrow={mapView === 'india' ? 'National overview — click a state to open its scenario' : undefined}
+        flush
+        actions={
+          briefingActive ? (
+            <span className="status-chip status-chip-neutral">Briefing in progress — use the controls below the map</span>
+          ) : mapView === 'india' ? (
+            <>
+              <button type="button" className="app-control-btn btn-sm" onClick={startBriefing}>
+                <Presentation size={13} /> National Situation Briefing
+              </button>
+              <button type="button" className="app-control-btn btn-sm" onClick={() => setMapView('state')}>
+                <ArrowLeft size={13} /> Back to {hazardLabels[hazardMode]} view
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="app-control-btn btn-sm" onClick={startBriefing}>
+                <Presentation size={13} /> National Situation Briefing
+              </button>
+              <button type="button" className="app-control-btn btn-sm" onClick={() => setMapView('india')}>
+                <Globe2 size={13} /> National overview
+              </button>
+              <LayerToggle checked={layers.footprint} onChange={(v) => setLayers((l) => ({ ...l, footprint: v }))} label={FOOTPRINT_LABEL[hazardMode]} />
+              <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" />
+              <LayerToggle checked={layers.villages} onChange={(v) => setLayers((l) => ({ ...l, villages: v }))} label={VILLAGES_LABEL[hazardMode]} />
+              <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label="Hospitals & evacuation centres" />
+              <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
+              <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
+              <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} />
+              <LayerToggle checked={layers.moving} onChange={(v) => setLayers((l) => ({ ...l, moving: v }))} label="Rescue & relief activity" />
+            </>
+          )
+        }
+      >
+        {mapView === 'india' ? (
+          <IndiaOverviewMap
+            arunachalSummary={arunachalSummary} gujaratSummary={gujaratSummary} onSelectState={openState}
+            overlay={briefingActive && <BriefingStepCard title={currentBriefingStep.title} summary={currentBriefingStep.summary} />}
+          />
+        ) : (
         <MapPanel
-          center={scenario.center}
-          zoom={scenario.zoom}
+          center={mapTarget ? mapTarget.pos : scenario.center}
+          zoom={mapTarget ? 13 : scenario.zoom}
           bounds={region.bounds}
           minZoom={region.minZoom}
           fitTargets={fitTargets}
           height={540}
           titleText={scenario.region}
-          overlay={selectedAsset && (
-            <SelectedAssetCard
-              asset={selectedAsset}
-              following={followingId === selectedAsset.id}
-              onToggleFollow={() => setFollowingId((f) => (f === selectedAsset.id ? null : selectedAsset.id))}
-              onClose={() => { setSelectedAssetId(null); setFollowingId(null); }}
-            />
+          overlay={(
+            <>
+              {selectedAsset && (
+                <SelectedAssetCard
+                  asset={selectedAsset}
+                  following={followingId === selectedAsset.id}
+                  onToggleFollow={() => setFollowingId((f) => (f === selectedAsset.id ? null : selectedAsset.id))}
+                  onClose={() => { setSelectedAssetId(null); setFollowingId(null); }}
+                />
+              )}
+              {mapTarget && <EventFocusCard target={mapTarget} onReturnToLive={() => setFocusedEvent(null)} />}
+              {briefingActive && (
+                <BriefingStepCard
+                  title={currentBriefingStep.title} summary={currentBriefingStep.summary}
+                  liveIncidents={liveIncidents} liveAssistanceRequests={liveAssistanceRequests}
+                />
+              )}
+            </>
           )}
           legend={
             <>
@@ -124,14 +290,23 @@ export default function SituationalAwareness() {
             );
           })}
 
-          {layers.settlements && scenario.settlements.map((s) => {
-            const color = s.kind === 'hospital' ? mt.danger : s.kind === 'shelter' || s.kind === 'school-shelter' ? mt.success : mt.accent;
-            return (
-              <CircleMarker key={s.id} center={s.pos as any} radius={s.kind === 'town' ? 7 : 4} pathOptions={{ color, fillColor: color, fillOpacity: 0.8, weight: 1 }}>
-                <Tooltip>{s.name} {s.occupancy !== undefined ? `· ${s.occupancy}% occupied` : s.population ? `· pop. ${s.population.toLocaleString('en-IN')}` : ''}</Tooltip>
+          {scenario.settlements.filter((s) => s.kind === 'village' || s.kind === 'town').map((s) => (
+            layers.villages && (
+              <CircleMarker key={s.id} center={s.pos as any} radius={s.kind === 'town' ? 7 : 4} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.8, weight: 1 }}>
+                <Tooltip>{s.name} {s.population ? `· pop. ${s.population.toLocaleString('en-IN')}` : ''}</Tooltip>
               </CircleMarker>
-            );
-          })}
+            )
+          ))}
+          {scenario.settlements.filter((s) => s.kind === 'hospital' || s.kind === 'shelter' || s.kind === 'school-shelter').map((s) => (
+            layers.shelters && (
+              <CircleMarker
+                key={s.id} center={s.pos as any} radius={5}
+                pathOptions={{ color: s.kind === 'hospital' ? mt.danger : mt.success, fillColor: s.kind === 'hospital' ? mt.danger : mt.success, fillOpacity: 0.85, weight: 1 }}
+              >
+                <Tooltip>{s.name} {s.occupancy !== undefined ? `· ${s.occupancy}% occupied` : ''}</Tooltip>
+              </CircleMarker>
+            )
+          ))}
 
           {layers.roads && scenario.roads.map((r) => (
             <Polyline key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined }}>
@@ -152,6 +327,12 @@ export default function SituationalAwareness() {
             />
           ))}
           <FollowController followId={followingId} />
+          {mapTarget && (
+            <CircleMarker
+              center={mapTarget.pos as any} radius={16}
+              pathOptions={{ color: mt.accent, weight: 2, fillColor: mt.accent, fillOpacity: 0.12, className: 'map-event-pulse' }}
+            />
+          )}
           {layers.incidents && liveIncidents.map((inc) => {
             const color = inc.status === 'closed' ? mt.faint : inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
             const activeRequests = liveAssistanceRequests.filter((r) => r.incidentId === inc.id && r.status !== 'rejected' && r.status !== 'unavailable');
@@ -161,12 +342,29 @@ export default function SituationalAwareness() {
                 pathOptions={{ color, fillColor: color, fillOpacity: inc.status === 'closed' ? 0.4 : 0.85, weight: 2 }}
                 eventHandlers={{ click: () => openIncident(inc.id) }}
               >
-                <Tooltip>{inc.id} · {inc.typeLabel} · {inc.status}{activeRequests.length > 0 ? ` · ${activeRequests.length} active request${activeRequests.length > 1 ? 's' : ''}` : ''}</Tooltip>
+                <Tooltip>
+                  <strong>{inc.typeLabel}</strong> — {inc.status === 'closed' ? 'Resolved' : 'Active'}{activeRequests.length > 0 ? ` · ${activeRequests.length} assistance request${activeRequests.length > 1 ? 's' : ''} in progress` : ''}
+                  <br /><span style={{ opacity: 0.65 }}>{inc.location.placeName} · click for full details</span>
+                </Tooltip>
               </CircleMarker>
             );
           })}
         </MapPanel>
+        )}
       </Panel>
+      {briefingActive && (
+        <BriefingBar
+          stepIndex={briefingStep} stepCount={briefingSteps.length} title={currentBriefingStep.title}
+          isPlaying={briefingPlaying}
+          onPrev={() => briefingGoTo(briefingStep - 1)}
+          onNext={() => briefingGoTo(briefingStep + 1)}
+          onTogglePlay={() => setBriefingPlaying((p) => !p)}
+          onExit={exitBriefing}
+        />
+      )}
+      {mapView === 'state' && !briefingActive && (
+        <MapIncidentTimeline hazard={hazardMode} focusedEvent={focusedEvent} onFocusEvent={setFocusedEvent} />
+      )}
 
       <div className="split-wide">
         <Panel title="Alerts" eyebrow="Rule-generated, live — click one for the full drill-down" flush>

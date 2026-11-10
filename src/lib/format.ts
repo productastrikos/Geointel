@@ -30,9 +30,14 @@ export function pluralizeUnit(unit: string, value: number): string {
   return IRREGULAR_SINGULAR[unit] ?? (unit.endsWith('s') ? unit.slice(0, -1) : unit);
 }
 
-/** Combines an already-formatted value with its unit, one space apart, singular/plural-correct ("3.4k people", "1 person"). */
+/** Combines an already-formatted value with its unit, one space apart, singular/plural-correct ("3.4k
+ * people", "1 person") — except when `formattedValue` already carries that unit itself (e.g. `fmtPct`
+ * always bakes in its own "%"), in which case appending it again would double it ("98.0% %"). */
 export function fmtUnit(formattedValue: string, rawValue: number, unit?: string): string {
-  return unit ? `${formattedValue} ${pluralizeUnit(unit, rawValue)}` : formattedValue;
+  if (!unit) return formattedValue;
+  const label = pluralizeUnit(unit, rawValue);
+  if (formattedValue.trim().endsWith(label)) return formattedValue;
+  return `${formattedValue} ${label}`;
 }
 
 export function fmtOf(fmt: string) {

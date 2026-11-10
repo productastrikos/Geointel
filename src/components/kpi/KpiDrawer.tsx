@@ -117,10 +117,10 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                     <div>
                       <div className="kpi-hero-value">
                         <span className="kpi-hero-num astk-numeric">{fmt(data.value)}</span>
-                        {k.unit && <span className="kpi-hero-unit">{k.unit}</span>}
+                        {k.unit && !fmt(data.value).trim().endsWith(k.unit) && <span className="kpi-hero-unit">{k.unit}</span>}
                       </div>
                       {data.target != null && (
-                        <div className="kpi-hero-sub">Target: {fmt(data.target)}{k.unit ?? ''}</div>
+                        <div className="kpi-hero-sub">Target: {fmtUnit(fmt(data.target), data.target, k.unit)}</div>
                       )}
                     </div>
                     <div className="kpi-hero-badges">
@@ -237,7 +237,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                         <><dt>Derived from</dt><dd>{data.provenanceBlock.derivedFrom.join(', ')}</dd></>
                       )}
                       {(data.thresholdWarning != null || data.thresholdCritical != null) && (
-                        <><dt>Thresholds</dt><dd>Warning at {data.thresholdWarning != null ? fmt(data.thresholdWarning) : '—'}{k.unit ?? ''}, critical at {data.thresholdCritical != null ? fmt(data.thresholdCritical) : '—'}{k.unit ?? ''}</dd></>
+                        <><dt>Thresholds</dt><dd>Warning at {data.thresholdWarning != null ? fmtUnit(fmt(data.thresholdWarning), data.thresholdWarning, k.unit) : '—'}, critical at {data.thresholdCritical != null ? fmtUnit(fmt(data.thresholdCritical), data.thresholdCritical, k.unit) : '—'}</dd></>
                       )}
                     </div>
                   </section>

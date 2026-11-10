@@ -2,6 +2,7 @@ import type {
   AlertRecord, AlertEntityRef, AlertSeverityValue, KpiModule, HazardMode, LatLng,
 } from '@shared';
 import { deriveKpis } from './kpiDerive.js';
+import { computeKpiStatus } from './kpiStatus.js';
 import type { SimulationState, LiveTask } from './types.js';
 
 const HAZARD_CODE: Record<HazardMode, string> = { cyclone: 'CYC', flood: 'FLD', landslide: 'LND', seismic: 'SEI' };
@@ -44,12 +45,10 @@ function kpiCriticalRule(state: SimulationState): AlertCondition[] {
   for (const [key, info] of Object.entries(state.kpiThresholds)) {
     const value = kpis[key];
     if (value === undefined) continue;
-    const isCritical =
-      info.polarity === 'higher_better' ? value <= info.critical :
-      info.polarity === 'lower_better' ? value >= info.critical :
-      info.polarity === 'target_band' && info.target !== undefined ? Math.abs(value - info.target) >= Math.abs(info.critical - info.target) :
-      false;
-    if (!isCritical) continue;
+    // Same status function the card/drawer/API use (simulation/kpiStatus.ts) — never a second,
+    // independently-drifting "is this critical" copy.
+    const { status } = computeKpiStatus(info.label, value, info.unit, info.polarity, info.target ?? null, info.warning, info.critical);
+    if (status !== 'critical') continue;
     // "past the limit" reads as "exceeded" either way, which is backwards for a higher_better KPI
     // whose critical state is a value too LOW, not too high — say which side of the limit it's on.
     const comparisonWord = info.polarity === 'higher_better' ? 'below' : info.polarity === 'lower_better' ? 'above' : 'outside';

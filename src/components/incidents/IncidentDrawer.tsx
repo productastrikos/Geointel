@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { CircleMarker } from 'react-leaflet';
-import { X, MapPin, PlusCircle, Download } from 'lucide-react';
+import { X, MapPin, PlusCircle, Download, Sparkles } from 'lucide-react';
 import { ASSISTANCE_TYPES, suggestedAssistanceType } from '@simulation';
 import { useStore } from '../../store/uiStore';
 import { useScenario } from '../../api/queries';
@@ -11,6 +11,8 @@ import { getMapRegion } from '../../lib/mapRegions';
 import { ProvenanceChip } from '../kpi/badges';
 import { fmtDateTimeIST } from '../../lib/format';
 import { RequestTracker } from './RequestTracker';
+import { ResponseProgressBar } from './ResponseProgressBar';
+import { accessibilityFor, situationSummary, incidentAdvisory, responseStages } from '../../lib/incidentAdvisory';
 import type { Severity } from '@shared';
 
 const SEVERITY_TONE: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> = {
@@ -37,6 +39,10 @@ export function IncidentDrawer() {
   const tone = SEVERITY_TONE[incident.severity] ?? 'neutral';
   const linkedRequests = requests.filter((r) => r.incidentId === incident.id);
   const defaultType = suggestedAssistanceType(incident.type);
+  const access = accessibilityFor(incident);
+  const advisory = incidentAdvisory(incident);
+  const stages = responseStages(incident, linkedRequests);
+  const stateName = scenario.region.split('·')[0].trim();
 
   function handleExport() {
     if (!incident) return;
@@ -83,14 +89,23 @@ export function IncidentDrawer() {
           <button className="icon-btn sm" aria-label="Close" onClick={closeIncident} type="button"><X size={15} /></button>
         </header>
 
+        <div style={{ padding: '0 20px' }}>
+          <ResponseProgressBar stages={stages} />
+        </div>
+
         <div className="app-drawer-body alert-drawer-grid">
           <section className="alert-col">
-            <h3 className="kpi-sec-title">Incident record</h3>
+            <h3 className="kpi-sec-title">Current situation</h3>
+            <p style={{ fontSize: 12.5, lineHeight: 1.6, color: 'var(--app-text)' }}>{situationSummary(incident)}</p>
+
             <div className="kv">
+              <dt>State</dt><dd>{stateName}</dd>
+              <dt>Location</dt><dd>{incident.location.placeName}</dd>
               <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{incident.status}</dd>
               <dt>Verification</dt><dd style={{ textTransform: 'capitalize' }}>{incident.verificationStatus}</dd>
               <dt>Reporting agency</dt><dd>{incident.reportingAgency}</dd>
               <dt>Reported</dt><dd>{fmtDateTimeIST(incident.reportedAt)}</dd>
+              <dt>Accessibility</dt><dd><span className={`status-chip status-chip-${access.tone}`}>{access.label}</span></dd>
               <dt>Affected</dt><dd>{incident.counts.affected.toLocaleString('en-IN')}</dd>
               <dt>Stranded</dt><dd>{incident.counts.stranded.toLocaleString('en-IN')}</dd>
               <dt>Rescued</dt><dd>{incident.counts.rescued.toLocaleString('en-IN')}</dd>
@@ -99,6 +114,18 @@ export function IncidentDrawer() {
               <dt>Assisted</dt><dd>{incident.counts.assisted.toLocaleString('en-IN')}</dd>
             </div>
             <div style={{ marginTop: 4 }}><ProvenanceChip provenance="simulated" /></div>
+
+            <div className="kpi-advisory" style={{ marginTop: 14 }}>
+              <div className="kpi-advisory-eyebrow">
+                <Sparkles size={12} /> AI ADVISORY
+                <span className="kpi-advisory-engine">Rule-based advisory (simulated)</span>
+              </div>
+              <p className="kpi-advisory-headline">{advisory.recommendedAction}</p>
+              <p style={{ fontSize: 11.5, color: 'var(--app-text-muted)', margin: '4px 0 0' }}>{advisory.whyItMatters}</p>
+              <div style={{ marginTop: 6 }}>
+                <span className="status-chip status-chip-neutral" style={{ textTransform: 'capitalize' }}>{advisory.confidence} confidence</span>
+              </div>
+            </div>
 
             <MapPanel center={incident.location.pos} zoom={scenario.zoom + 2} bounds={getMapRegion(hazardMode).bounds} minZoom={getMapRegion(hazardMode).minZoom} height={160}>
               <CircleMarker center={incident.location.pos as any} radius={8} pathOptions={{ color: 'var(--app-danger)', fillColor: 'var(--app-danger)', fillOpacity: 0.85, weight: 2 }} />
@@ -152,6 +179,10 @@ export function IncidentDrawer() {
           </section>
 
           <section className="alert-col">
+            <div className="kv" style={{ marginBottom: 10 }}>
+              <dt>Assistance required</dt>
+              <dd>{linkedRequests.length > 0 ? `${ASSISTANCE_TYPES[defaultType]?.label ?? 'Assistance'} requested` : (ASSISTANCE_TYPES[defaultType]?.label ?? 'Assess and determine need')}</dd>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 className="kpi-sec-title">Assistance requests</h3>
               <div style={{ display: 'flex', gap: 6 }}>

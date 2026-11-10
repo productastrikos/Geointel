@@ -1,0 +1,40 @@
+import { describe, it, expect } from 'vitest';
+import { fmtPct, fmtCount, fmtFull, fmtUnit, fmtTrendPct, fmtOf } from './format';
+
+/** A value that already carries its own unit suffix (fmtPct always bakes in "%") must never have that
+ * same unit appended again — the "98.0% %" / "Target 77.0% %" bug. */
+describe('fmtUnit never doubles a unit the formatted value already carries', () => {
+  it('a pct-formatted value with unit "%" is returned unchanged, not suffixed again', () => {
+    expect(fmtUnit(fmtPct(98), 98, '%')).toBe('98.0%');
+    expect(fmtUnit(fmtPct(77), 77, '%')).toBe('77.0%');
+    expect(fmtUnit(fmtPct(0), 0, '%')).toBe('0.0%');
+  });
+
+  it('a count-formatted value still gets its real unit appended once (not suppressed)', () => {
+    expect(fmtUnit(fmtCount(3400), 3400, 'people')).toBe('3.4k people');
+    expect(fmtUnit(fmtFull(1), 1, 'people')).toBe('1 person'); // singularises, still appended exactly once
+    expect(fmtUnit(fmtFull(250), 250, 'villages')).toBe('250 villages');
+  });
+
+  it('no fmt/unit combination ever produces a doubled unit token, across every formatter this app uses', () => {
+    const cases: Array<{ fmt: 'pct' | 'count' | 'full'; unit: string; value: number }> = [
+      { fmt: 'pct', unit: '%', value: 98 }, { fmt: 'pct', unit: '%', value: 113.4 },
+      { fmt: 'count', unit: 'people', value: 38200 }, { fmt: 'full', unit: 'people', value: 1 },
+      { fmt: 'count', unit: 'villages', value: 4 }, { fmt: 'count', unit: 'families', value: 8566 },
+    ];
+    for (const c of cases) {
+      const formatted = fmtUnit(fmtOf(c.fmt)(c.value), c.value, c.unit);
+      const unitOccurrences = formatted.split(c.unit).length - 1;
+      expect(unitOccurrences, `"${formatted}" repeats unit "${c.unit}"`).toBeLessThanOrEqual(1);
+      expect(formatted).not.toMatch(/%\s*%/);
+    }
+  });
+});
+
+describe('fmtTrendPct', () => {
+  it('reads as "No change" only below the 0.05 magnitude floor, a real sign+percentage otherwise', () => {
+    expect(fmtTrendPct(0.01)).toBe('No change');
+    expect(fmtTrendPct(0.1)).toBe('+0.1%');
+    expect(fmtTrendPct(-0.1)).toBe('-0.1%');
+  });
+});

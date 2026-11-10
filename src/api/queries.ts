@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { queryOperationalInsights } from '@simulation';
 import { apiJson, apiFetch } from './client';
 import { useStore } from '../store/uiStore';
@@ -43,6 +43,28 @@ export function useScenario(): ScenarioData {
     staleTime: 10_000,
   });
   return data;
+}
+
+const ALL_HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
+
+/**
+ * The India national overview's summary cards need a figure for every hazard at once, not just the
+ * currently-selected one — this app otherwise only ever loads one hazard's scenario at a time. Shares
+ * the same `['scenario', hazard]` cache `useScenario()` already populates for the active hazard (so
+ * switching to the national view never double-fetches it), and never suspends — the other three
+ * hazards' cards simply show a loading state until their own REST calls land. Only the currently
+ * selected hazard's figures tick live over WebSocket; the rest reflect that hazard's own last REST
+ * sync, which the UI must label honestly rather than imply all four are live simultaneously.
+ */
+export function useAllHazardsSummary(): { hazard: HazardMode; data?: ScenarioData; isLoading: boolean }[] {
+  const results = useQueries({
+    queries: ALL_HAZARDS.map((hazard) => ({
+      queryKey: ['scenario', hazard],
+      queryFn: () => apiJson<ScenarioData>(`/scenarios/${hazard}`),
+      staleTime: 10_000,
+    })),
+  });
+  return ALL_HAZARDS.map((hazard, i) => ({ hazard, data: results[i].data, isLoading: results[i].isLoading }));
 }
 
 export function useKpiInsight(

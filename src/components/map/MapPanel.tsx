@@ -6,9 +6,31 @@ import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '@shared';
 import { useStore } from '../../store/uiStore';
 
-/** English-labelled tile style via env var; default public OSM tiles show local-language place names
- * (see README "Known simplifications"). */
-const TILE_URL = (import.meta.env.VITE_MAP_TILE_URL as string | undefined) ?? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+/**
+ * Esri's free, no-API-key basemap services — English place-name labels everywhere, including India
+ * (verified directly against tiles over Delhi/Haryana: "Panipat", "Rohtak", "Gurgaon", never local
+ * script). CARTO's basemaps.cartocdn.com now requires an API key even for the free styles (confirmed:
+ * every tile there comes back as a tiny "API key required" placeholder), so this uses Esri's World
+ * Street Map for light theme, and Esri's Dark Gray Canvas — a base layer plus a separate transparent
+ * labels/boundaries "reference" layer on top — for dark theme, which is a basemap purpose-built for a
+ * dark UI instead of a light tile crudely inverted (see README "Known simplifications").
+ * `VITE_MAP_TILE_URL` still overrides the light-theme base layer, for a production tile provider.
+ */
+const ENV_TILE_URL = import.meta.env.VITE_MAP_TILE_URL as string | undefined;
+const ESRI_STREET = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+const ESRI_DARK_GRAY_BASE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const ESRI_DARK_GRAY_REFERENCE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+const TILE_ATTRIBUTION = '&copy; <a href="https://www.esri.com">Esri</a> &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS';
+
+function BaseTileLayers({ theme }: { theme: string }) {
+  if (theme === 'light') return <TileLayer url={ENV_TILE_URL ?? ESRI_STREET} attribution={TILE_ATTRIBUTION} />;
+  return (
+    <>
+      <TileLayer url={ESRI_DARK_GRAY_BASE} attribution={TILE_ATTRIBUTION} />
+      <TileLayer url={ESRI_DARK_GRAY_REFERENCE} />
+    </>
+  );
+}
 
 function MapRecenter({ center, zoom }: { center: LatLng; zoom: number }) {
   const map = useMap();
@@ -53,19 +75,24 @@ function FitAllButton({ targets }: { targets: LatLng[] }) {
 }
 
 export function MapPanel({
-  center, zoom, bounds, minZoom, fitTargets, height = 540, titleText, legend, controls, overlay, children,
+  center, zoom, bounds, minZoom, fitTargets, mapKey, height = 540, titleText, legend, controls, overlay, children,
 }: {
   center: LatLng; zoom: number; bounds?: [LatLng, LatLng]; minZoom?: number;
   /** Positions of the markers this map should open framed around (within `bounds`) — see `useFitAll`. */
   fitTargets?: LatLng[];
+  /** Overrides the remount key below (defaults to the current hazard) — set this when a single page
+   * swaps between genuinely different map contents (e.g. the India overview vs. a per-hazard state
+   * view) so each gets a clean Leaflet remount instead of reusing the other's container. */
+  mapKey?: string;
   height?: number; titleText?: string; legend?: ReactNode; controls?: ReactNode; overlay?: ReactNode; children?: ReactNode;
 }) {
   const hazardMode = useStore((s) => s.hazardMode);
+  const theme = useStore((s) => s.theme);
   return (
     <div className="map-wrap" style={{ height }}>
       <div className="map-shell">
         {/*
-          Keyed on hazardMode: when the scenario query re-suspends on a hazard
+          Keyed on hazardMode (or `mapKey`): when the scenario query re-suspends on a hazard
           switch, React can replay this subtree's layout effects on the same
           DOM node (Suspense "reappear" semantics) instead of a clean unmount,
           which makes Leaflet throw "Map container is already initialized" on
@@ -73,11 +100,11 @@ export function MapPanel({
           fresh key per hazard guarantees a real unmount/remount instead.
         */}
         <MapContainer
-          key={hazardMode} center={center as any} zoom={zoom} minZoom={minZoom} style={{ height: '100%', width: '100%' }}
+          key={mapKey ?? hazardMode} center={center as any} zoom={zoom} minZoom={minZoom} style={{ height: '100%', width: '100%' }}
           zoomControl={false} scrollWheelZoom={true}
           maxBounds={bounds as any} maxBoundsViscosity={bounds ? 1.0 : undefined}
         >
-          <TileLayer url={TILE_URL} attribution='&copy; OpenStreetMap contributors' />
+          <BaseTileLayers theme={theme} />
           <ZoomControl position="bottomright" />
           <MapRecenter center={center} zoom={zoom} />
           {fitTargets && <FitAllButton targets={fitTargets} />}

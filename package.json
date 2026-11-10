@@ -20,7 +20,8 @@
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"server/**/*.ts\"",
     "validate:kpis": "tsx scripts/validate-kpis.ts",
-    "check:env": "tsx scripts/check-env.ts"
+    "check:env": "tsx scripts/check-env.ts",
+    "check:links": "tsx scripts/check-links.ts"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",

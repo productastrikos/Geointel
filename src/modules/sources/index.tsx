@@ -5,6 +5,17 @@ import { ProvenanceChip } from '../../components/kpi/badges';
 import { useSources } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 
+/** The link's own visible label is the plain hostname (e.g. "ndrf.gov.in"), not a generic "Open" —
+ * a delegate should see exactly which domain they're about to leave to without hovering or clicking.
+ * Falls back to the raw URL if it's somehow not parseable. */
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
 export default function Sources() {
   const hazardMode = useStore((s) => s.hazardMode);
   const { data } = useSources(hazardMode);
@@ -30,7 +41,7 @@ export default function Sources() {
                     {s.externalUrl ? (
                       <a href={s.externalUrl} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex' }}>
                         {!s.verified && <ShieldAlert size={11} style={{ marginRight: 4, color: 'var(--app-warning)' }} />}
-                        {s.verified ? 'Open' : 'Open [VERIFY]'} <ExternalLink size={11} />
+                        {hostnameOf(s.externalUrl)}{!s.verified && ' [VERIFY]'} <ExternalLink size={11} />
                       </a>
                     ) : (
                       <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file [VERIFY]</span>

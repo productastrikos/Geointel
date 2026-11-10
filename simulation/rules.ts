@@ -20,7 +20,11 @@ const MOVER_PROGRESS_PER_TICK = 0.0015;
 // driving the numbers always agree on when things happened.
 const CYCLONE_WARNING_TICK = 20;
 const CYCLONE_LANDFALL_TICK = 180;
-const FLOOD_RAIN_PEAK_TICK = 150;
+// Chained lag (laggedRain then current chasing a laggedRain-driven target) pushes the river's own
+// real peak roughly 130 ticks after this — tuned so the hydrograph is still above the danger mark
+// (115-140%) through Peak response (flood's own PHASE_TICKS.peak_response = 350), not already
+// receding back toward normal by then.
+const FLOOD_RAIN_PEAK_TICK = 280;
 const LANDSLIDE_CLEARANCE_START_TICK = 300;
 
 const SECONDS_PER_HOUR = 3600;
@@ -335,7 +339,20 @@ function advanceLandslideDynamics(state: SimulationState, rng: Rng) {
  * probabilistic sequence; a rescue-efficacy multiplier decays over the "golden window" (the first
  * ~700 ticks, this scenario's compressed stand-in for 72 real hours), applied wherever a rescue wave
  * fires; hospital occupancy surges for a while after the main shock or a strong aftershock, then eases. */
+/** Unlike flood/cyclone, nothing ever moved seismic's `v.evacuated` — a quake doesn't issue an
+ * evacuation order, so Displaced Population stayed structurally stuck at 0 forever, inconsistent with
+ * real, non-zero Total Affected Population/casualties/missing at the same tick. People whose homes are
+ * damaged or destroyed do relocate to temporary shelter on their own, at a much gentler pace than a
+ * flood/cyclone's organised evacuation — this rate reaches roughly a third of the population displaced
+ * by Peak response (tick 300), continuing to rise gradually afterward. */
+const SEISMIC_DISPLACEMENT_RATE_PER_TICK = 0.0012;
+
 function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (e: Omit<SimulationEventRecord, 'tick' | 'at'>) => void) {
+  for (const v of state.villages) {
+    const remaining = v.population - v.evacuated - v.rescued;
+    if (remaining > 0) v.evacuated = Math.min(v.population, v.evacuated + Math.round(remaining * SEISMIC_DISPLACEMENT_RATE_PER_TICK));
+  }
+
   const rate = omoriRate(state.tick - state.onsetTick);
   if (rng() < rate) {
     const magnitude = sampleGutenbergRichter(rng);

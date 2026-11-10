@@ -607,8 +607,11 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .kpi-card { width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer; min-width:0; }
 .kpi-top { display:flex; align-items:flex-start; gap:6px; }
 .kpi-label {
-  font-family:'Lato',sans-serif; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
-  color:var(--app-text-faint); min-width:0; white-space:normal; overflow-wrap:break-word; word-break:normal;
+  /* No overflow-wrap:break-word here deliberately — that rule still splits a single long unbreakable
+     word (e.g. "INFRASTRUCTURE") once it overflows this narrow flex column, producing a mid-word break
+     like "INFRASTRUC TURE". white-space:normal alone wraps only at real word boundaries (spaces). */
+  font-family:'Lato',sans-serif; font-size:9.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
+  color:var(--app-text-faint); min-width:0; white-space:normal; overflow-wrap:normal; word-break:normal;
   flex:1; line-height:1.3; padding-top:2px;
 }
 .kpi-info-icon { display:inline-flex; align-items:center; color:var(--app-text-faint); flex-shrink:0; cursor:help; margin-top:2px; }
@@ -1516,8 +1519,11 @@ body[data-theme='light'] .app-tchip.is-on .app-tchip-box { background:var(--app-
 .map-wrap  { display:flex; flex-direction:column; width:100%; border-radius:14px; overflow:hidden; background:var(--app-surface-soft); }
 .map-shell { position:relative; width:100%; flex:1; min-height:0; overflow:hidden; background:var(--app-surface-soft); }
 .leaflet-container { background:var(--app-surface-soft); font-family:'Lato',sans-serif; }
-body[data-theme='dark']  .leaflet-tile-pane { filter:grayscale(1) invert(1) brightness(.78) contrast(.92); }
-body[data-theme='light'] .leaflet-tile-pane { filter:grayscale(.85) brightness(1.03); }
+/* CARTO's Dark Matter/Voyager basemaps (MapPanel.tsx) are already theme-matched — no grayscale/invert
+   filter needed (that convention was for inverting a plain light OSM tile, which also broke its own
+   colour semantics, e.g. water turning orange). A very slight contrast lift keeps dark-mode tiles from
+   reading as pure black next to the app's own panel backgrounds. */
+body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1.02); }
 .leaflet-control-attribution { background:var(--app-bg-elevated) !important; color:var(--app-text-faint) !important; font-size:9.5px !important; border-top-left-radius:8px; }
 .leaflet-control-attribution a { color:var(--app-accent) !important; }
 .leaflet-tooltip { background:var(--app-bg-elevated) !important; color:var(--app-text) !important; border:1px solid var(--app-border-strong) !important;
@@ -1566,6 +1572,72 @@ body[data-theme='light'] .leaflet-tile-pane { filter:grayscale(.85) brightness(1
 .map-selected-asset-name { font-size:12.5px; font-weight:700; color:var(--app-text); }
 .map-selected-asset-kind { font-size:10.5px; color:var(--app-text-faint); margin-top:2px; }
 .map-selected-asset .app-control-btn.is-active { background:var(--app-accent-bg); color:var(--app-accent); border-color:var(--app-accent); }
+
+.response-progress { display:flex; align-items:flex-start; overflow-x:auto; padding:10px 2px 4px; gap:0; }
+.response-progress-step { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:72px; flex-shrink:0; position:relative; opacity:.45; }
+.response-progress-step.is-reached { opacity:1; }
+.response-progress-dot { width:20px; height:20px; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700;
+  background:var(--app-surface-soft); border:1.5px solid var(--app-border-strong); color:var(--app-text-faint); flex-shrink:0; }
+.response-progress-step.is-reached .response-progress-dot { background:var(--app-success); border-color:var(--app-success); color:#fff; }
+.response-progress-label { font-size:9px; text-align:center; line-height:1.25; color:var(--app-text-faint); max-width:78px; }
+.response-progress-step.is-reached .response-progress-label { color:var(--app-text); font-weight:600; }
+.response-progress-connector { position:absolute; top:10px; left:calc(50% + 14px); width:calc(100% - 8px); height:2px; background:var(--app-border); z-index:0; }
+.response-progress-step.is-reached .response-progress-connector { background:var(--app-success); }
+
+.map-timeline { border:1px solid var(--app-border); border-radius:14px; background:var(--app-surface); padding:10px 16px 12px; margin-top:12px; }
+.map-timeline-head { display:flex; align-items:center; gap:7px; font-size:11px; font-weight:700; color:var(--app-text-muted); text-transform:uppercase; letter-spacing:.03em; }
+.map-timeline-count { margin-left:auto; font-size:10.5px; font-weight:500; text-transform:none; letter-spacing:0; color:var(--app-text-faint); }
+.map-timeline-empty { font-size:12px; color:var(--app-text-faint); padding:10px 0 2px; }
+.map-timeline-detail { display:flex; align-items:center; gap:10px; padding:8px 0; }
+.map-timeline-current { display:flex; align-items:center; gap:9px; flex:1; min-width:0; }
+.map-timeline-dot { width:10px; height:10px; border-radius:999px; flex-shrink:0; }
+.map-timeline-label { font-size:13px; font-weight:700; color:var(--app-text); }
+.map-timeline-time { font-size:10.5px; color:var(--app-text-faint); margin-top:1px; }
+.map-timeline-track { display:flex; align-items:center; gap:3px; overflow-x:auto; padding:4px 0 2px; }
+.map-timeline-tick { width:8px; height:8px; min-width:8px; border-radius:999px; border:none; cursor:pointer; background:var(--tick-color); opacity:.35; padding:0; transition:opacity .15s,transform .15s; }
+.map-timeline-tick:hover { opacity:.7; }
+.map-timeline-tick.is-current { opacity:1; transform:scale(1.35); box-shadow:0 0 0 2px var(--app-bg-elevated), 0 0 0 3px var(--tick-color); }
+.map-timeline-live-btn { display:flex; align-items:center; gap:4px; font-size:10.5px; font-weight:700; text-transform:none; letter-spacing:0;
+  color:var(--app-accent); background:var(--app-accent-bg); border:1px solid var(--app-accent-border); border-radius:999px; padding:3px 9px; cursor:pointer; }
+.map-timeline-live-btn:hover { filter:brightness(1.1); }
+
+/* Event-focus card (brief: short label card on the map for a selected timeline event) and its
+   pulsing highlight ring on the underlying marker — kept subtle (one breathing ring, no flashing
+   colour) per the "visually impressive, not a wall of information" direction. */
+.map-event-card { top:14px; left:14px; display:flex; flex-direction:column; gap:1px; }
+.map-event-card-label { font-size:12.5px; font-weight:700; color:var(--app-text); }
+.map-event-card-detail { font-size:10.5px; color:var(--app-text-faint); margin-top:1px; }
+@keyframes map-pulse-ring { 0% { stroke-opacity:.9; } 70% { stroke-opacity:.1; } 100% { stroke-opacity:.9; } }
+.map-event-pulse { animation:map-pulse-ring 1.8s ease-in-out infinite; }
+
+/* National Situation Briefing (brief §11) — control bar below the map and its per-step map-overlay
+   label card, reusing the existing accent-tint convention rather than a one-off new colour. */
+.briefing-bar { display:flex; align-items:center; gap:10px; border:1px solid var(--app-accent-border); border-radius:14px;
+  background:var(--app-accent-bg); padding:9px 14px; margin-top:12px; color:var(--app-accent); }
+.briefing-bar-title { font-size:12px; font-weight:700; color:var(--app-text); }
+.briefing-bar-step { font-weight:500; color:var(--app-text-faint); text-transform:none; }
+.briefing-bar-controls { display:flex; align-items:center; gap:6px; margin-left:auto; }
+
+.briefing-step-card { top:14px; right:14px; left:auto; display:flex; flex-direction:column; gap:3px; width:260px; }
+.briefing-step-title { font-size:12.5px; font-weight:700; color:var(--app-text); }
+.briefing-step-summary { font-size:11px; color:var(--app-text-muted); }
+.briefing-step-incident { font-size:11px; font-weight:700; color:var(--app-text); margin-top:6px; }
+.briefing-step-advisory { font-size:10.5px; color:var(--app-text-faint); margin-top:4px; }
+.briefing-step-card .response-progress { margin-top:6px; transform:scale(0.92); transform-origin:left center; }
+
+.nat-sit-row { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+.nat-sit-card { display:flex; flex-direction:column; gap:10px; text-align:left; padding:12px 14px; border-radius:12px;
+  background:var(--app-surface); border:1px solid var(--app-border); cursor:pointer; transition:border-color .15s, background .15s; }
+.nat-sit-card:hover { border-color:var(--app-border-strong); background:var(--app-surface-raised); }
+.nat-sit-card.is-active { border-color:var(--app-accent); background:var(--app-accent-bg); }
+.nat-sit-card-head { display:flex; align-items:center; gap:8px; color:var(--app-text); }
+.nat-sit-card-title { font-size:12.5px; font-weight:700; }
+.nat-sit-card-region { font-size:10.5px; color:var(--app-text-faint); }
+.nat-sit-stats { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; }
+.nat-sit-stat-value { font-size:14px; font-weight:700; color:var(--app-text); }
+.nat-sit-stat-label { font-size:9px; text-transform:uppercase; letter-spacing:.04em; color:var(--app-text-faint); margin-top:1px; }
+@media (max-width: 900px) { .nat-sit-row { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+@media (max-width: 520px) { .nat-sit-row { grid-template-columns:1fr; } }
 
 /* ============================================================
    12 · LAYOUT & GRID

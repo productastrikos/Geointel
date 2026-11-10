@@ -35,7 +35,7 @@ export const HAZARD_SOURCES: Record<HazardMode, SourceSpec[]> = {
   ],
   landslide: [
     { name: 'Arunachal Pradesh State Centre on Climate Change (APSAC) / SILAAS', provides: 'Landslide susceptibility and slope monitoring', provenance: 'periodic', verified: false },
-    { name: 'Bhuvan Landslide Portal', provides: 'Landslide inventory and early-warning mapping', provenance: 'periodic', externalUrl: 'https://bhuvan.nrsc.gov.in/governance/geoportal_landslide.php', verified: false },
+    { name: 'Bhuvan Landslide Portal', provides: 'Landslide inventory and early-warning mapping', provenance: 'periodic', externalUrl: 'https://bhuvan.nrsc.gov.in', verified: false },
     { name: 'Arunachal Pradesh State Disaster Management Authority', provides: 'State response plan and coordination', provenance: 'periodic', externalUrl: 'https://asdma.arunachal.gov.in', verified: false },
   ],
   seismic: [

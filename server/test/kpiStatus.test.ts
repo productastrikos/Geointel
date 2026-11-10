@@ -8,10 +8,12 @@ describe('kpiStatus.computeKpiStatus', () => {
     expect(computeKpiStatus('X', 50, undefined, 'higher_better', 100, 70, 50).status).toBe('critical');
   });
 
-  it('lower_better: on_track below warning, watch at/above warning, critical at/above critical', () => {
+  it('lower_better: on_track at/below warning, watch above warning (and at/below critical), critical above critical — matches the card\'s own threshold-band boundaries exactly', () => {
     expect(computeKpiStatus('X', 10, undefined, 'lower_better', 10, 20, 30).status).toBe('on_track');
-    expect(computeKpiStatus('X', 20, undefined, 'lower_better', 10, 20, 30).status).toBe('watch');
-    expect(computeKpiStatus('X', 30, undefined, 'lower_better', 10, 20, 30).status).toBe('critical');
+    expect(computeKpiStatus('X', 20, undefined, 'lower_better', 10, 20, 30).status).toBe('on_track');
+    expect(computeKpiStatus('X', 21, undefined, 'lower_better', 10, 20, 30).status).toBe('watch');
+    expect(computeKpiStatus('X', 30, undefined, 'lower_better', 10, 20, 30).status).toBe('watch');
+    expect(computeKpiStatus('X', 31, undefined, 'lower_better', 10, 20, 30).status).toBe('critical');
   });
 
   it('neutral polarity is always on_track (no threshold judgement)', () => {
