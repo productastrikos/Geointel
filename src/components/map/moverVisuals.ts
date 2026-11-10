@@ -1,0 +1,78 @@
+import L from 'leaflet';
+import type { LatLng } from '@shared';
+
+export type MoverKind = 'team' | 'vehicle' | 'boat' | 'helicopter';
+
+/** Cosmetic only — a plain-language ETA label on the drill-down card, not fed back into simulation
+ * state. Rough assumed travel speed per asset kind, km/h. */
+export const MOVER_SPEED_KMH: Record<MoverKind, number> = {
+  helicopter: 180, boat: 15, vehicle: 40, team: 4,
+};
+
+export const MOVER_SYMBOL: Record<MoverKind, string> = {
+  team: '\u{1F9CD}', vehicle: '\u{1F69A}', boat: '\u{26F5}', helicopter: '\u{1F681}',
+};
+
+export const MOVER_LABEL: Record<MoverKind, string> = {
+  team: 'Team', vehicle: 'Vehicle', boat: 'Boat', helicopter: 'Helicopter',
+};
+
+/** Shared kind->tone mapping so every module's map colours movers the same way. */
+export const MOVER_TONE: Record<MoverKind, 'accent' | 'warning' | 'info' | 'danger'> = {
+  team: 'accent', vehicle: 'warning', boat: 'info', helicopter: 'danger',
+};
+
+/** Purely visual pace of the on-map glide — independent of the real per-tick simulation rate, which
+ * stays untouched (see simulation/rules.ts MOVER_PROGRESS_PER_TICK). Fast enough that motion reads
+ * clearly within a ~30s glance at 1x. */
+export const VISUAL_PROGRESS_PER_SECOND = 0.012;
+
+const EARTH_RADIUS_KM = 6371;
+
+export function haversineKm(a: LatLng, b: LatLng): number {
+  const [lat1, lng1] = a;
+  const [lat2, lng2] = b;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h = sinLat * sinLat + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * sinLng * sinLng;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function pathLengthKm(path: LatLng[]): number {
+  let total = 0;
+  for (let i = 1; i < path.length; i += 1) total += haversineKm(path[i - 1], path[i]);
+  return total;
+}
+
+/** Bearing in degrees (0 = north, clockwise) from `a` to `b` — used to rotate the marker icon so it
+ * visibly points the way it's travelling. */
+export function bearingDeg(a: LatLng, b: LatLng): number {
+  const [lat1, lng1] = a;
+  const [lat2, lng2] = b;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+  const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+  const deg = (Math.atan2(y, x) * 180) / Math.PI;
+  return (deg + 360) % 360;
+}
+
+/** Remaining ETA, a cosmetic estimate from this asset's remaining fraction of its own fixed route and
+ * an assumed speed for its kind — not derived from the real engine tick rate. */
+export function etaLabel(kind: MoverKind, remainingKm: number): string {
+  const hrs = remainingKm / MOVER_SPEED_KMH[kind];
+  if (hrs < 1) return `ETA ${Math.max(1, Math.round(hrs * 60))}m`;
+  return `ETA ${hrs.toFixed(1)}h`;
+}
+
+export function moverIcon(kind: MoverKind, color: string, headingDeg: number, selected: boolean): L.DivIcon {
+  const size = selected ? 34 : 28;
+  const html = `
+    <div class="mover-icon-badge" style="width:${size}px;height:${size}px;background:${color};${selected ? 'box-shadow:0 0 0 3px rgba(255,255,255,0.55),0 0 0 6px ' + color + '66;' : ''}">
+      <span class="mover-icon-glyph">${MOVER_SYMBOL[kind]}</span>
+      <span class="mover-icon-heading" style="transform:translate(-50%,-50%) rotate(${headingDeg}deg);border-bottom-color:${color};"></span>
+    </div>`;
+  return L.divIcon({ html, className: 'mover-icon', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+}

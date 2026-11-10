@@ -1,11 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { fixtures } from '../server/seed/fixtures/index.js';
 import { createInitialState } from './state.js';
-import { advanceAlerts, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert } from './alerts.js';
+import { advanceAlerts, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert, ALERT_OPEN_DEBOUNCE_TICKS } from './alerts.js';
 import type { SimulationState } from './types.js';
 
 function freshFloodState(): SimulationState {
   return createInitialState('flood', fixtures.flood, 'alerts-test');
+}
+
+/** Drives `advanceAlerts` through the noise-limiting debounce window — a condition only actually
+ * raises an alert once it's stayed continuously true for ALERT_OPEN_DEBOUNCE_TICKS ticks. Tests that
+ * set up a condition and need it to have actually raised call this instead of a single `advanceAlerts`. */
+function raiseAlerts(state: SimulationState) {
+  for (let i = 0; i < ALERT_OPEN_DEBOUNCE_TICKS; i++) { advanceAlerts(state); state.tick += 1; }
 }
 
 describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => {
@@ -16,7 +23,7 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
     };
     for (const v of state.villages) v.cutOff = true; // villages_cut_off == state.villages.length, well above critical=2
 
-    advanceAlerts(state);
+    raiseAlerts(state);
     const firstPass = state.alerts.filter((a) => a.rule === 'kpi_critical');
     expect(firstPass.length).toBe(1);
     expect(firstPass[0].id).toMatch(/^ALR-FLD-\d{5}$/);
@@ -32,7 +39,7 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
   it('does not resolve an alert on a single clear tick (hysteresis), only after enough consecutive clear ticks', () => {
     const state = freshFloodState();
     state.sensors[0].status = 'offline';
-    advanceAlerts(state);
+    raiseAlerts(state);
     const alert = state.alerts.find((a) => a.rule === 'sensor_offline')!;
     expect(alert).toBeTruthy();
     expect(alert.status).not.toBe('resolved');
@@ -48,7 +55,7 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
   it('acknowledge, assign, escalate and resolve each mutate the alert and append a history entry', () => {
     const state = freshFloodState();
     state.stock[0].hoursLeft = 40; // 24 <= h < 48 -> medium
-    advanceAlerts(state);
+    raiseAlerts(state);
     const alert = state.alerts.find((a) => a.rule === 'stock_low')!;
     expect(alert.severity).toBe('medium');
 
@@ -73,7 +80,7 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
   it('a snoozed alert returns early if its own severity worsens', () => {
     const state = freshFloodState();
     state.stock[0].hoursLeft = 40;
-    advanceAlerts(state);
+    raiseAlerts(state);
     const alert = state.alerts.find((a) => a.rule === 'stock_low')!;
 
     snoozeAlert(state, alert.id, 15);
@@ -88,21 +95,19 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
   it('a snoozed alert is unaffected by an unrelated non-critical alert, but returns once a new Critical alert appears anywhere', () => {
     const state = freshFloodState();
     state.stock[0].hoursLeft = 40;
-    advanceAlerts(state);
+    raiseAlerts(state);
     const alert = state.alerts.find((a) => a.rule === 'stock_low')!;
     snoozeAlert(state, alert.id, 15);
 
-    state.tick += 1;
     state.sensors[0].status = 'offline'; // unrelated medium-severity condition
-    advanceAlerts(state);
+    raiseAlerts(state);
     expect(state.alerts.find((a) => a.id === alert.id)!.snoozedUntilTick).toBeDefined();
 
-    state.tick += 1;
     state.kpiThresholds.villages_cut_off = {
       warning: 1, critical: 2, polarity: 'lower_better', module: 'operations', label: 'Villages Cut Off',
     };
     for (const v of state.villages) v.cutOff = true; // a brand-new Critical alert elsewhere
-    advanceAlerts(state);
+    raiseAlerts(state);
     expect(state.alerts.find((a) => a.id === alert.id)!.snoozedUntilTick).toBeUndefined();
   });
 
@@ -116,7 +121,7 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
     };
     for (const v of state.villages) v.cutOff = true; // drives villages_cut_off well above its critical=2
 
-    advanceAlerts(state);
+    raiseAlerts(state);
     const cutOffAlert = state.alerts.find((a) => a.rule === 'kpi_critical' && a.kpiKeys.includes('villages_cut_off'))!;
     expect(cutOffAlert.summary).toMatch(/above the 2 critical limit/);
     expect(cutOffAlert.summary).not.toMatch(/past the/);
@@ -133,10 +138,40 @@ describe('alert engine rules (isomorphic, pure — no DB/server needed)', () => 
       id: 'veh-1', name: 'Excavator', category: 'Heavy equipment', status: 'Available', pos: [0, 0],
       owner: 'Test', custodian: 'Test', requestableBy: 'Test',
     }];
-    advanceAlerts(state);
+    raiseAlerts(state);
     const vehicleAlert = state.alerts.find((a) => a.rule === 'kpi_critical' && a.kpiKeys.includes('operational_vehicles'));
     expect(vehicleAlert).toBeDefined();
     expect(vehicleAlert!.summary).toMatch(/is 1 vehicle,/);
     expect(vehicleAlert!.summary).not.toMatch(/is 1 vehicles,/);
+  });
+
+  it('noise limiting: a condition true for fewer than ALERT_OPEN_DEBOUNCE_TICKS never raises an alert, but the same number of consecutive ticks does', () => {
+    const state = freshFloodState();
+    for (const s of state.sensors) s.status = 'live'; // isolate this test from any sensor the fixture itself seeds offline
+    state.sensors[0].status = 'offline';
+    for (let i = 0; i < ALERT_OPEN_DEBOUNCE_TICKS - 1; i++) { advanceAlerts(state); state.tick += 1; }
+    expect(state.alerts.find((a) => a.rule === 'sensor_offline')).toBeUndefined();
+
+    advanceAlerts(state); // the ALERT_OPEN_DEBOUNCE_TICKS-th consecutive true tick
+    expect(state.alerts.find((a) => a.rule === 'sensor_offline')).toBeDefined();
+  });
+
+  it('noise limiting: a condition that clears before the debounce window completes never raises, and restarts the count from zero if it returns', () => {
+    const state = freshFloodState();
+    for (const s of state.sensors) s.status = 'live'; // isolate this test from any sensor the fixture itself seeds offline
+    state.sensors[0].status = 'offline';
+    for (let i = 0; i < ALERT_OPEN_DEBOUNCE_TICKS - 1; i++) { advanceAlerts(state); state.tick += 1; }
+    expect(state.alerts.find((a) => a.rule === 'sensor_offline')).toBeUndefined();
+
+    state.sensors[0].status = 'live'; // clears one tick short of raising
+    advanceAlerts(state); // this would have been the raising tick, had the condition stayed true
+    state.tick += 1;
+    expect(state.alerts.find((a) => a.rule === 'sensor_offline')).toBeUndefined();
+
+    state.sensors[0].status = 'offline'; // comes back — must restart the debounce count, not resume it
+    for (let i = 0; i < ALERT_OPEN_DEBOUNCE_TICKS - 1; i++) { advanceAlerts(state); state.tick += 1; }
+    expect(state.alerts.find((a) => a.rule === 'sensor_offline')).toBeUndefined();
+    advanceAlerts(state);
+    expect(state.alerts.find((a) => a.rule === 'sensor_offline')).toBeDefined();
   });
 });

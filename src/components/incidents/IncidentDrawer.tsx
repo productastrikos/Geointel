@@ -7,6 +7,7 @@ import { useScenario } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
 import { useSimIncidents, useSimAssistanceRequests } from '../../store/simulationStore';
 import { MapPanel } from '../map/MapPanel';
+import { getMapRegion } from '../../lib/mapRegions';
 import { ProvenanceChip } from '../kpi/badges';
 import { fmtDateTimeIST } from '../../lib/format';
 import { RequestTracker } from './RequestTracker';
@@ -99,7 +100,7 @@ export function IncidentDrawer() {
             </div>
             <div style={{ marginTop: 4 }}><ProvenanceChip provenance="simulated" /></div>
 
-            <MapPanel center={incident.location.pos} zoom={scenario.zoom + 2} height={160}>
+            <MapPanel center={incident.location.pos} zoom={scenario.zoom + 2} bounds={getMapRegion(hazardMode).bounds} minZoom={getMapRegion(hazardMode).minZoom} height={160}>
               <CircleMarker center={incident.location.pos as any} radius={8} pathOptions={{ color: 'var(--app-danger)', fillColor: 'var(--app-danger)', fillOpacity: 0.85, weight: 2 }} />
             </MapPanel>
 

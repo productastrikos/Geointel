@@ -12,6 +12,7 @@ export { deriveOperationalInsights, queryOperationalInsights } from './insightRo
 export type { InsightRowSpec, OperationalInsightQuery } from './insightRows.js';
 export {
   advanceAlerts, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert, createFollowUpTask,
+  ALERT_OPEN_DEBOUNCE_TICKS,
 } from './alerts.js';
 export { reportIncident, recomputeIncidents } from './incidents.js';
 export {

@@ -20,7 +20,7 @@ export function infraPointsToWire(state: SimulationState): InfraPoint[] {
 export function assetsToWire(state: SimulationState): Asset[] {
   return state.assets.map((a) => ({
     id: a.id, name: a.name, category: a.category, status: a.status, pos: a.pos,
-    owner: a.owner, custodian: a.custodian, requestableBy: a.requestableBy, qty: a.qty,
+    owner: a.owner, custodian: a.custodian, requestableBy: a.requestableBy, qty: a.qty, moverId: a.moverId,
   }));
 }
 

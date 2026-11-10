@@ -29,6 +29,9 @@ export function AttentionBanner({ module }: { module?: KpiModule }) {
   const visible = useMemo(() => {
     return allAlerts
       .filter((a) => a.status !== 'resolved')
+      // The banner is for what genuinely needs attention right now — Medium/Info never rotate through
+      // it, even if open; they're still visible in the summary card and the Alert Center.
+      .filter((a) => a.severity === 'critical' || a.severity === 'high')
       .filter((a) => !a.snoozedUntilTick || a.snoozedUntilTick <= tick)
       .filter((a) => !module || a.module === module)
       .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.raisedAtTick - a.raisedAtTick);

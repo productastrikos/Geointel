@@ -7,6 +7,7 @@ import { MapPanel, LegendRow } from '../../components/map/MapPanel';
 import { useScenario } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 import { useMapTokens } from '../../components/map/useMapTokens';
+import { getMapRegion } from '../../lib/mapRegions';
 
 const SEV_TONE: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> = { critical: 'danger', high: 'warning', medium: 'info', low: 'neutral' };
 
@@ -44,6 +45,8 @@ export default function Drawbacks() {
         <MapPanel
           center={active ? active.pos : scenario.center}
           zoom={scenario.zoom + 1}
+          bounds={getMapRegion(hazardMode).bounds}
+          minZoom={getMapRegion(hazardMode).minZoom}
           height={420}
           titleText={active?.location}
           legend={<>

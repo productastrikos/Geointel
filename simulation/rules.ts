@@ -4,6 +4,7 @@ import { interpolatePath, moveToward, haversineKm } from './geo.js';
 import { advanceAlerts } from './alerts.js';
 import { reportIncident, recomputeIncidents } from './incidents.js';
 import { advanceAssistanceRequests } from './assistance.js';
+import { advanceRoutineMissions } from './routineMissions.js';
 import {
   chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter,
   WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
@@ -372,6 +373,11 @@ const LEGACY_ASSET_RETURN_TICKS = 2400;
 function advanceLegacyAssetReturns(state: SimulationState) {
   for (const a of state.assets) {
     if (a.status !== 'Deployed' && a.status !== 'En-route') continue;
+    // An asset with a live `moverId` is under active, tracked management right now — a real
+    // assistance mission or a routine background mission (simulation/routineMissions.ts) — and
+    // releases itself on its own completion. This blunt time-based heuristic is only for the
+    // untracked "ambient Deployed" flavour assets nothing else is managing.
+    if (a.moverId) continue;
     // A seed-time Deployed/En-route asset (the fixture's own starting snapshot) has no `deployedAtTick`
     // at all — treat it as deployed since tick 0, otherwise it would never be eligible to return either.
     const since = a.deployedAtTick ?? 0;
@@ -467,6 +473,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceNdrfPositions(state);
   advanceRequests(state, rng);
   advanceAssistanceRequests(state, rng, recordEvent);
+  advanceRoutineMissions(state, recordEvent);
   recomputeIncidents(state);
   advanceAlerts(state);
 

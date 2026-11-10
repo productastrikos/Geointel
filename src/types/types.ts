@@ -347,6 +347,10 @@ export interface Asset {
   custodian: string;
   requestableBy: string;
   qty?: number;
+  /** Set only while this asset is on a real assistance mission with a tracked live position (see
+   * simulation/assistance.ts) — looks up the matching entry in `movingAssets`/`useLivePositions`.
+   * Undefined whenever `status === 'Available'`, so a moving/dispatched asset is never mistaken for one. */
+  moverId?: string;
 }
 
 export interface StockItem {

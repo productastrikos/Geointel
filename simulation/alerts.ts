@@ -9,6 +9,8 @@ const SEVERITY_RANK: Record<AlertSeverityValue, number> = { info: 0, medium: 1, 
 /** How many consecutive ticks a condition must stay clear before its alert auto-resolves — the
  * hysteresis that stops alerts flapping open/closed on a borderline reading. */
 const HYSTERESIS_TICKS = 10;
+/** How many consecutive ticks a condition must stay true before it actually raises an alert. */
+export const ALERT_OPEN_DEBOUNCE_TICKS = 5;
 
 // Duplicated from src/lib/format.ts rather than imported — this isomorphic package never imports
 // from the client-only src/ tree (same reason TICKS_PER_SIMULATED_HOUR is duplicated elsewhere).
@@ -214,6 +216,14 @@ export function advanceAlerts(state: SimulationState): void {
       }
       continue;
     }
+    // Noise limiting: a condition must stay continuously true for ALERT_OPEN_DEBOUNCE_TICKS before it
+    // actually becomes an alert — a single borderline-crossing tick (sensor jitter, a KPI wobbling
+    // exactly on its threshold) never raises one on its own.
+    const streak = (state.pendingAlertStreaks[cond.dedupeKey] ?? 0) + 1;
+    state.pendingAlertStreaks[cond.dedupeKey] = streak;
+    if (streak < ALERT_OPEN_DEBOUNCE_TICKS) continue;
+
+    delete state.pendingAlertStreaks[cond.dedupeKey];
     state.alertSeq += 1;
     const record: AlertRecord = {
       id: `ALR-${HAZARD_CODE[state.hazard]}-${String(state.alertSeq).padStart(5, '0')}`,
@@ -226,6 +236,11 @@ export function advanceAlerts(state: SimulationState): void {
     };
     state.alerts.push(record);
     if (cond.severity === 'critical') newCriticalRaisedThisTick = true;
+  }
+
+  // A condition that's no longer true never gets to keep partial credit toward the debounce window.
+  for (const key of Object.keys(state.pendingAlertStreaks)) {
+    if (!activeKeys.has(key)) delete state.pendingAlertStreaks[key];
   }
 
   for (const alert of state.alerts) {

@@ -5,6 +5,7 @@ import { useStore } from '../../store/uiStore';
 import { useScenario } from '../../api/queries';
 import { useSimAlerts } from '../../store/simulationStore';
 import { useAuthStore } from '../../auth/authStore';
+import { isUrgentUnacknowledged } from '../../lib/alerts';
 import { AdvisoryPopover } from '../advisory/AdvisoryPopover';
 import { SimulationControls } from './SimulationControls';
 
@@ -27,7 +28,9 @@ export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
-  const openAlertsCount = liveAlerts.filter((a) => a.status !== 'resolved').length;
+  // Bell count = unacknowledged Critical + High only — Medium/Info, and anything already
+  // acknowledged/assigned/resolved, never inflate this number.
+  const openAlertsCount = liveAlerts.filter(isUrgentUnacknowledged).length;
 
   async function handleLogout() {
     await logout();

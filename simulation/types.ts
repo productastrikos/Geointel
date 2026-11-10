@@ -144,6 +144,32 @@ export interface LiveTraining {
 
 export type LiveCutoffVillage = CutoffVillage;
 
+/** A routine background logistics/rescue run the engine dispatches itself (never user-initiated,
+ * unlike `AssistanceRequest`) from real inventory assets — relief trucks to camps, boats/helicopters
+ * to cut-off or needy villages, porter/medical teams on foot — so the map and the Resources table
+ * never sit static during a demo. See `simulation/routineMissions.ts`. */
+export interface LiveRoutineMission {
+  id: string;
+  label: string;
+  visualKind: MovingAsset['kind'];
+  assetId: string;
+  assetName: string;
+  moverId: string;
+  originPos: LatLng;
+  targetId: string;
+  targetName: string;
+  targetKind: 'village' | 'camp';
+  /** Set only for missions that draw down a real stock item (relief/supply runs). */
+  stockId?: string;
+  status: 'en_route' | 'returning' | 'completed';
+  startedAtTick: number;
+  /** Reset at the turnaround (en_route → returning) — `advanceRoutineMissions`' own per-leg progress clock. */
+  legStartedAtTick: number;
+  legTicks: number;
+  completedAtTick?: number;
+  outcome?: 'success';
+}
+
 /** A moving marker (team/vehicle/boat/helicopter) animated along its fixed path. Ground kinds
  * (`team`/`vehicle`) pause while any road is blocked; `boat`/`helicopter` always keep moving. */
 export interface LiveMover extends MovingAsset {
@@ -191,10 +217,17 @@ export interface SimulationState {
   movers: LiveMover[];
   alerts: AlertRecord[];
   alertSeq: number;
+  /** How many consecutive ticks each still-unraised condition (by dedupeKey) has been continuously
+   * true — a condition only actually becomes an alert once this reaches `ALERT_OPEN_DEBOUNCE_TICKS`
+   * (simulation/alerts.ts), so a single-tick blip in a borderline reading never raises noise. Cleared
+   * once an alert is actually raised (no longer needed) or once the condition stops being true. */
+  pendingAlertStreaks: Record<string, number>;
   incidents: IncidentRecord[];
   incidentSeq: number;
   assistanceRequests: AssistanceRequest[];
   assistanceRequestSeq: number;
+  routineMissions: LiveRoutineMission[];
+  routineMissionSeq: number;
   /** Demo Mode (header toggle): while true, `approveAssistanceRequest`'s scripted rejection chance is
    * suppressed — approvals always succeed deterministically — so a presenter only sees a
    * Rejected/Unavailable outcome when they deliberately trigger it via `forceAssistanceOutcome`

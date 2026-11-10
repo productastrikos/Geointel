@@ -14,6 +14,7 @@ import { useSendMessage, useAckMessage, useBuildPlan, useReliefGaps, type PlanSu
 import { useStore } from '../../store/uiStore';
 import { useMapTokens } from '../../components/map/useMapTokens';
 import { useCan } from '../../auth/authStore';
+import { getMapRegion } from '../../lib/mapRegions';
 
 const FALLBACK_ICON: Record<string, any> = { VHF: Radio, Satellite: Plane, HAM: Radio, Mobile: Radio };
 const KPI_ICON: Record<string, any> = {
@@ -31,6 +32,7 @@ export default function Operations() {
   const theme = useStore((s) => s.theme);
   const mt = useMapTokens(theme);
   const hazardMode = useStore((s) => s.hazardMode);
+  const region = getMapRegion(hazardMode);
   const pushToast = useStore((s) => s.pushToast);
   const [channel, setChannel] = useState(scenario.commsChannels[0]?.id ?? '');
   const [draft, setDraft] = useState('');
@@ -150,6 +152,9 @@ export default function Operations() {
           <MapPanel
             center={scenario.center}
             zoom={scenario.zoom}
+            bounds={region.bounds}
+            minZoom={region.minZoom}
+            fitTargets={[...scenario.stagingAreas.map((s) => s.pos), ...scenario.convoys.map((c) => c.pos)]}
             height={640}
             titleText="Logistics"
             legend={<>
@@ -285,7 +290,7 @@ export default function Operations() {
           {!reliefGaps || reliefGaps.points.length === 0 ? (
             <EmptyState title="No relief camp geo-data for this scenario" />
           ) : (
-            <MapPanel center={scenario.center} zoom={scenario.zoom} height={360} titleText="Relief gap intensity by camp">
+            <MapPanel center={scenario.center} zoom={scenario.zoom} bounds={region.bounds} minZoom={region.minZoom} height={360} titleText="Relief gap intensity by camp">
               <HeatLayer points={reliefGaps.points.map((p) => ({ pos: p.pos, weight: p.weight }))} theme={theme} />
               {reliefGaps.points.map((p) => (
                 <CircleMarker key={p.id} center={p.pos as any} radius={3} pathOptions={{ color: '#fff', fillColor: '#fff', fillOpacity: 0.8, weight: 1 }}>

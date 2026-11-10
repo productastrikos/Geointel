@@ -211,3 +211,58 @@ describe('Demo Mode: deterministic/repeatable approvals, and the scripted reject
     expect(result!.status).toBe(live.status);
   });
 });
+
+describe('asset ↔ marker consistency: an asset the table shows is never also drawn/implied as Available while really out on a tracked mission', () => {
+  const ASSET_BIASED_TYPES = ['boat_rescue', 'helicopter_evacuation', 'engineering_clearance', 'maritime_rescue'];
+
+  function assertAssetInvariant(state: SimulationState) {
+    for (const a of state.assets) {
+      if (a.status === 'Available') {
+        expect(a.moverId, `${a.id} (${a.name}) is Available but still has a moverId`).toBeUndefined();
+      }
+      if (a.moverId) {
+        expect(a.status, `${a.id} (${a.name}) has an active moverId but is listed Available`).not.toBe('Available');
+        expect(
+          state.movers.some((m) => m.id === a.moverId),
+          `${a.id} (${a.name})'s moverId ${a.moverId} does not match any live mover — marker position would be stale`,
+        ).toBe(true);
+      }
+    }
+  }
+
+  for (const hazard of HAZARDS) {
+    it(`${hazard}: table status (Asset.status) and marker state (Asset.moverId → a live mover) agree for every asset, every tick, over 200 ticks`, () => {
+      let state = runTicks(hazard, `asset-consistency-${hazard}`, 220);
+      assertAssetInvariant(state);
+
+      // Dispatch a real asset-kind mission so the positive case (a moving asset) is actually exercised,
+      // not just the vacuous "nothing is dispatched yet" case.
+      let dispatchedAssetId: string | undefined;
+      for (const incident of state.incidents) {
+        if (dispatchedAssetId) break;
+        for (const type of ASSET_BIASED_TYPES) {
+          const req = createAssistanceRequest(state, incident.id, type, 'test', 'high', state.agencyNames[0], 'Agency Officer', () => {});
+          if (!req) continue;
+          const after = approveAssistanceRequest(state, req.id, 'Commander', () => {});
+          if (after?.assignedResourceKind === 'asset' && after.assignedResourceId) {
+            dispatchedAssetId = after.assignedResourceId;
+            break;
+          }
+        }
+      }
+
+      for (let i = 0; i < 200; i++) {
+        state = advanceTick(state).state;
+        assertAssetInvariant(state);
+        if (dispatchedAssetId) {
+          const asset = state.assets.find((a) => a.id === dispatchedAssetId)!;
+          if (asset.status !== 'Available') {
+            // While genuinely out on the mission, there must be a live mover a map can actually draw —
+            // this is the concrete "moving asset" case the invariant above is meant to cover.
+            expect(asset.moverId ?? state.movers.some((m) => m.name === asset.name)).toBeTruthy();
+          }
+        }
+      }
+    });
+  }
+});

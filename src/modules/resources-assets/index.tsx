@@ -14,7 +14,26 @@ import { useCreateAssetRequest, useAssetRequests, useDecideAssetRequest } from '
 import { useStore } from '../../store/uiStore';
 import { useMapTokens } from '../../components/map/useMapTokens';
 import { useCan } from '../../auth/authStore';
-import type { Asset } from '@shared';
+import { getMapRegion } from '../../lib/mapRegions';
+import { useLivePositions } from '../../hooks/useLiveUpdates';
+import { useAnimatedPosition } from '../../hooks/useAnimatedPosition';
+import type { Asset, LatLng } from '@shared';
+
+/**
+ * One asset's own marker — colour and position both read straight off the SAME `Asset` record the
+ * table renders (never a second, independently-drifting copy): colour always matches `a.status`
+ * exactly, and position is the asset's live mission position (`a.moverId` → the matching entry in
+ * `useLivePositions`) while truly out on a tracked mission, falling back to its base `pos` otherwise.
+ * So a moving/deployed asset is never drawn — or listed — as Available.
+ */
+function AssetMarker({ asset, livePos, color, onClick }: { asset: Asset; livePos?: LatLng; color: string; onClick: () => void }) {
+  const pos = useAnimatedPosition(livePos ?? asset.pos, 900);
+  return (
+    <CircleMarker center={pos as any} radius={6} pathOptions={{ color, fillColor: color, fillOpacity: 0.9, weight: 2 }} eventHandlers={{ click: onClick }}>
+      <Tooltip>{asset.name} — {asset.status}</Tooltip>
+    </CircleMarker>
+  );
+}
 
 const STATUS_TONE: Record<Asset['status'], 'success' | 'info' | 'warning' | 'danger'> = {
   Available: 'success', Deployed: 'info', 'En-route': 'warning', 'Under repair': 'danger',
@@ -37,6 +56,8 @@ export default function Resources() {
     Available: mt.success, Deployed: mt.info, 'En-route': mt.warning, 'Under repair': mt.danger,
   };
   const openPreview = useStore((s) => s.openPreview);
+  const region = getMapRegion(hazardMode);
+  const livePositions = useLivePositions(hazardMode);
   const [requestOpen, setRequestOpen] = useState(false);
   const [need, setNeed] = useState(scenario.assets[0]?.category ?? '');
   const [approvalStage, setApprovalStage] = useState<'idle' | 'submitting' | 'submitted'>('idle');
@@ -144,10 +165,13 @@ export default function Resources() {
       )}
 
       <div className="map-grid">
-        <Panel flush title="Asset locations">
+        <Panel flush title="Asset locations" eyebrow="Marker colour always matches the table's Status column — a dot glides along its real route only while truly deployed on a tracked mission">
           <MapPanel
             center={scenario.center}
             zoom={scenario.zoom}
+            bounds={region.bounds}
+            minZoom={region.minZoom}
+            fitTargets={scenario.assets.map((a) => a.pos)}
             height={640}
             titleText="Asset locations"
             legend={
@@ -160,15 +184,10 @@ export default function Resources() {
             }
           >
             {scenario.assets.map((a) => (
-              <CircleMarker
-                key={a.id}
-                center={a.pos as any}
-                radius={6}
-                pathOptions={{ color: STATUS_DOT[a.status], fillColor: STATUS_DOT[a.status], fillOpacity: 0.9, weight: 2 }}
-                eventHandlers={{ click: () => openAssetPreview(a) }}
-              >
-                <Tooltip>{a.name} — {a.status}</Tooltip>
-              </CircleMarker>
+              <AssetMarker
+                key={a.id} asset={a} livePos={a.moverId ? livePositions[a.moverId] : undefined}
+                color={STATUS_DOT[a.status]} onClick={() => openAssetPreview(a)}
+              />
             ))}
           </MapPanel>
         </Panel>

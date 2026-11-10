@@ -319,7 +319,7 @@ function releaseResource(state: SimulationState, req: AssistanceRequest): void {
   if (!chosen) return;
   if (chosen.resourceKind === 'asset') {
     const asset = state.assets.find((a) => a.id === chosen.resourceId);
-    if (asset) asset.status = 'Available';
+    if (asset) { asset.status = 'Available'; asset.moverId = undefined; }
   } else {
     const team = state.ndrfTeams.find((t) => t.id === chosen.resourceId);
     if (team) team.status = 'Completed';
@@ -357,6 +357,7 @@ export function advanceAssistanceRequests(state: SimulationState, rng: ReturnTyp
           };
           state.movers.push(mover);
           req.moverId = mover.id;
+          asset.moverId = mover.id;
         }
       }
       continue;

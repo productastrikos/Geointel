@@ -152,28 +152,58 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
       };
     });
 
-  const mission_outcome: InsightRowSpec[] = state.assistanceRequests
-    .filter((r) => r.status === 'completed')
-    .map((r) => {
-      const chosen = r.chosenOptionIndex !== undefined ? r.routeOptions[r.chosenOptionIndex] : undefined;
-      const plannedHrs = chosen?.etaHrs ?? 0;
-      const actualHrs = r.completedAtTick !== undefined ? Math.round(((r.completedAtTick - r.requestedAtTick) / TICKS_PER_SIMULATED_HOUR) * 10) / 10 : plannedHrs;
-      const gap = r.supersedesRequestId ? 'An earlier attempt was Rejected/Unavailable before this one was approved.' : '—';
-      return {
-        id: `mission_outcome-${r.id}`, kind: 'mission_outcome', title: r.id, district: primaryDistrict,
-        status: r.outcome === 'failed' ? 'Failed' : 'Completed', severity: r.outcome === 'failed' ? 'high' : 'low',
-        reportingAgency: r.requestingAgency, lastUpdatedAt: at,
-        fields: {
-          'Request ID': r.id, Incident: r.incidentId, Type: r.assistanceTypeLabel, Agency: r.requestingAgency,
-          'Planned response (h)': plannedHrs, 'Actual response (h)': actualHrs, Outcome: r.outcome ?? 'success', Gaps: gap,
-        },
-      };
-    });
+  const mission_outcome: InsightRowSpec[] = [
+    ...state.assistanceRequests
+      .filter((r) => r.status === 'completed')
+      .map((r) => {
+        const chosen = r.chosenOptionIndex !== undefined ? r.routeOptions[r.chosenOptionIndex] : undefined;
+        const plannedHrs = chosen?.etaHrs ?? 0;
+        const actualHrs = r.completedAtTick !== undefined ? Math.round(((r.completedAtTick - r.requestedAtTick) / TICKS_PER_SIMULATED_HOUR) * 10) / 10 : plannedHrs;
+        const gap = r.supersedesRequestId ? 'An earlier attempt was Rejected/Unavailable before this one was approved.' : '—';
+        return {
+          id: `mission_outcome-${r.id}`, kind: 'mission_outcome', title: r.id, district: primaryDistrict,
+          status: r.outcome === 'failed' ? 'Failed' : 'Completed', severity: (r.outcome === 'failed' ? 'high' : 'low') as Severity,
+          reportingAgency: r.requestingAgency, lastUpdatedAt: at,
+          fields: {
+            'Request ID': r.id, Incident: r.incidentId, Type: r.assistanceTypeLabel, Agency: r.requestingAgency,
+            'Planned response (h)': plannedHrs, 'Actual response (h)': actualHrs, Outcome: r.outcome ?? 'success', Gaps: gap,
+          },
+        };
+      }),
+    // Routine background missions (simulation/routineMissions.ts) show up here too, once complete —
+    // same "mission outcome" table, since they're a real dispatch against real inventory, not a
+    // separate, second-class record.
+    ...state.routineMissions
+      .filter((m) => m.status === 'completed')
+      .map((m) => {
+        const plannedHrs = Math.round((m.legTicks / TICKS_PER_SIMULATED_HOUR) * 10) / 10;
+        const actualHrs = m.completedAtTick !== undefined ? Math.round(((m.completedAtTick - m.startedAtTick) / TICKS_PER_SIMULATED_HOUR) * 10) / 10 : plannedHrs;
+        return {
+          id: `mission_outcome-${m.id}`, kind: 'mission_outcome', title: m.id, district: primaryDistrict,
+          status: 'Completed', severity: 'low' as Severity, reportingAgency: m.assetName, lastUpdatedAt: at,
+          fields: {
+            'Request ID': m.id, Incident: '— (routine dispatch)', Type: m.label, Agency: m.assetName,
+            'Planned response (h)': plannedHrs, 'Actual response (h)': actualHrs, Outcome: 'success', Gaps: '—',
+          },
+        };
+      }),
+  ];
+
+  const routine_mission: InsightRowSpec[] = state.routineMissions
+    .filter((m) => m.status !== 'completed')
+    .map((m) => ({
+      id: `routine_mission-${m.id}`, kind: 'routine_mission', title: m.label, district: primaryDistrict,
+      status: m.status === 'en_route' ? 'En route' : 'Returning', severity: 'low', reportingAgency: m.assetName, lastUpdatedAt: at,
+      fields: {
+        Mission: m.label, Asset: m.assetName, Destination: m.targetName, Status: m.status === 'en_route' ? 'En route' : 'Returning',
+        'Started at': at,
+      },
+    }));
 
   return {
     critical_zone, unassessed_location, missing_person, resource_shortage, pending_rescue_mission,
     pending_delivery, blocked_route, unmet_requirement, unresolved_incident, outstanding_recommendation,
-    assistance_request, mission_outcome,
+    assistance_request, mission_outcome, routine_mission,
   };
 }
 

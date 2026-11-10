@@ -15,6 +15,7 @@ import { useMapTokens } from '../../components/map/useMapTokens';
 import { useCan } from '../../auth/authStore';
 import { useSimNdrfPositions } from '../../store/simulationStore';
 import { useAnimatedPosition } from '../../hooks/useAnimatedPosition';
+import { getMapRegion } from '../../lib/mapRegions';
 import type { NdrfTeam, LatLng } from '@shared';
 
 /** Glides between the engine's per-tick positions instead of snapping — falls back to the team's
@@ -51,6 +52,7 @@ export default function Ndrf() {
   const [dragOverStage, setDragOverStage] = useState<NdrfTeam['status'] | null>(null);
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'ndrf');
   const ndrfPositions = useSimNdrfPositions(hazardMode);
+  const region = getMapRegion(hazardMode);
 
   const teams = scenario.ndrfTeams;
 
@@ -73,6 +75,9 @@ export default function Ndrf() {
         <MapPanel
           center={scenario.center}
           zoom={scenario.zoom}
+          bounds={region.bounds}
+          minZoom={region.minZoom}
+          fitTargets={teams.map((t) => t.pos)}
           height={480}
           titleText="NDRF battalions & response rings"
           legend={<>
@@ -193,6 +198,8 @@ export default function Ndrf() {
         </div>
         <div className="sub-h">Rescue missions pending</div>
         <OperationalInsightsTable hazard={hazardMode} kind="pending_rescue_mission" title="Rescue Missions Pending" />
+        <div className="sub-h">Active routine dispatch missions</div>
+        <OperationalInsightsTable hazard={hazardMode} kind="routine_mission" title="Active Routine Missions" />
         <div className="sub-h">Assistance requests tasked to NDRF/SDRF &amp; assets</div>
         <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Assistance Requests" />
       </Panel>

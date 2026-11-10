@@ -9,6 +9,7 @@ import {
 } from '../../api/queries';
 import { useSimAlerts, useSimKpis, useSimTick } from '../../store/simulationStore';
 import { MapPanel } from '../map/MapPanel';
+import { getMapRegion } from '../../lib/mapRegions';
 import { TrendChart } from '../kpi/TrendChart';
 import { ProvenanceChip } from '../kpi/badges';
 import { fmtDateTimeIST } from '../../lib/format';
@@ -96,7 +97,7 @@ export function AlertDrawer() {
             {alert.pos && (
               <>
                 <div className="sub-h">Location</div>
-                <MapPanel center={alert.pos} zoom={scenario.zoom + 2} height={160}>
+                <MapPanel center={alert.pos} zoom={scenario.zoom + 2} bounds={getMapRegion(hazardMode).bounds} minZoom={getMapRegion(hazardMode).minZoom} height={160}>
                   <CircleMarker center={alert.pos as any} radius={8} pathOptions={{ color: 'var(--app-danger)', fillColor: 'var(--app-danger)', fillOpacity: 0.85, weight: 2 }} />
                 </MapPanel>
                 <button
