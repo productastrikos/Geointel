@@ -372,6 +372,10 @@ export interface NdrfTeam {
   task: string;
   status: 'Assigned' | 'En-route' | 'On-site' | 'Completed';
   rescues: number;
+  /** The incident this team is currently tasked against (unset while on standby/'Assigned'). */
+  assignedIncidentId?: string;
+  /** Hours to reach that incident, from the route comparison that tasked it. */
+  etaHours?: number;
 }
 
 export interface AgencyRow {
@@ -637,6 +641,8 @@ export interface OperationalInsightTable {
 
 // ---- Sources panel ----
 
+export type LinkFailureReason = 'blocked' | 'dns' | 'timeout' | 'tls' | 'http_error' | 'network';
+
 export interface SourceEntry {
   id: string;
   name: string;
@@ -644,6 +650,18 @@ export interface SourceEntry {
   provenance: ProvenanceType;
   externalUrl?: string;
   verified: boolean;
+  /** From the most recent `npm run check:links` run (`server/seed/linkCheckStatus.json`) — `undefined`
+   * if that `externalUrl` has never been checked. The Sources screen only ever renders a clickable
+   * link when this is `true`, so a user is never sent to a page that's known to error. */
+  linkOk?: boolean;
+  linkCheckedAt?: string;
+  linkFailureReason?: LinkFailureReason;
+  /** Set when `server/seed/linkManualOverrides.json` has an entry for this URL — a human has opened
+   * and confirmed it themselves, typically because the automated checker can't reach it from its own
+   * network. Always implies `linkOk: true`. */
+  linkVerifiedManually?: boolean;
+  linkManualVerifiedAt?: string;
+  linkManualNote?: string;
 }
 
 // ---- Structured AI advisory (brief §6) ----

@@ -32,6 +32,7 @@ export function ndrfTeamsToWire(state: SimulationState): NdrfTeam[] {
   return state.ndrfTeams.map((t) => ({
     id: t.id, battalion: t.battalion, pos: t.pos, responseHrs: t.responseHrs, strength: t.strength,
     specialisation: t.specialisation, equipment: t.equipment, task: t.task, status: t.status, rescues: t.rescues,
+    assignedIncidentId: t.assignedIncidentId, etaHours: t.etaHours,
   }));
 }
 

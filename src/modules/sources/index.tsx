@@ -1,4 +1,5 @@
-import { ExternalLink, ShieldAlert } from 'lucide-react';
+import { useState } from 'react';
+import { ExternalLink, ShieldAlert, Copy, Check } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/ui/Primitives';
 import { ProvenanceChip } from '../../components/kpi/badges';
@@ -16,6 +17,30 @@ function hostnameOf(url: string): string {
   }
 }
 
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="icon-btn sm"
+      aria-label="Copy link"
+      title="Copy link"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          // Clipboard access can be denied (e.g. no HTTPS context, no permission) — the address is
+          // already shown as plain text right next to this button, so there's nothing else to do.
+        }
+      }}
+    >
+      {copied ? <Check size={11} /> : <Copy size={11} />}
+    </button>
+  );
+}
+
 export default function Sources() {
   const hazardMode = useStore((s) => s.hazardMode);
   const { data } = useSources(hazardMode);
@@ -27,7 +52,7 @@ export default function Sources() {
         subtitle="Every reporting agency or system referenced by a KPI or table in this scenario, what it provides, and its data provenance"
       />
 
-      <Panel title="Reference sources" eyebrow="External links are [VERIFY] until a human confirms them" flush>
+      <Panel title="Reference sources" eyebrow="Links are clickable only once npm run check:links has confirmed them from this network" flush>
         <div className="table-wrap">
           <table className="app-table">
             <thead><tr><th>Source</th><th>Provides</th><th>Provenance</th><th>Link</th></tr></thead>
@@ -38,13 +63,30 @@ export default function Sources() {
                   <td>{s.provides}</td>
                   <td><ProvenanceChip provenance={s.provenance} /></td>
                   <td>
-                    {s.externalUrl ? (
-                      <a href={s.externalUrl} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex' }}>
-                        {!s.verified && <ShieldAlert size={11} style={{ marginRight: 4, color: 'var(--app-warning)' }} />}
-                        {hostnameOf(s.externalUrl)}{!s.verified && ' [VERIFY]'} <ExternalLink size={11} />
-                      </a>
-                    ) : (
+                    {!s.externalUrl ? (
                       <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file [VERIFY]</span>
+                    ) : s.linkOk ? (
+                      // Only a link the automated check reached, or a human has manually confirmed, is
+                      // ever rendered as clickable — never send someone to a page that's known to error.
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <a href={s.externalUrl} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex' }}>
+                          {!s.verified && <ShieldAlert size={11} style={{ marginRight: 4, color: 'var(--app-warning)' }} />}
+                          {hostnameOf(s.externalUrl)}{!s.verified && ' [VERIFY]'} <ExternalLink size={11} />
+                        </a>
+                        {s.linkVerifiedManually && (
+                          <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }} title={s.linkManualNote}>
+                            Checked manually on {new Date(s.linkManualVerifiedAt ?? '').toLocaleDateString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontSize: 11.5 }} title={s.linkFailureReason ? `Last check: ${s.linkFailureReason}` : 'Never checked from this network'}>
+                          {hostnameOf(s.externalUrl)}
+                        </span>
+                        <CopyButton text={s.externalUrl} />
+                        <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }}>Not confirmed from this network</span>
+                      </div>
                     )}
                   </td>
                 </tr>

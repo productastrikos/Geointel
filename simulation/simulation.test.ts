@@ -301,3 +301,23 @@ describe('inter-agency requests have a real SLA and raise an alert once overdue'
     expect(state.alerts.find((a) => a.id === alert!.id)!.status).toBe('resolved');
   });
 });
+
+describe('assistance-request growth stays bounded (guards against the auto-dispatch runaway-alternative bug)', () => {
+  // A rejected/unavailable request may only ever be followed up once (its one alternative) — if that
+  // guard regresses, the same terminal request spawns a fresh alternative every tick forever, and the
+  // count explodes exponentially rather than tracking the (small, slowly-growing) number of incidents.
+  const MAX_REQUESTS_PER_INCIDENT = 20;
+
+  for (const hazard of HAZARDS) {
+    it(`${hazard}: assistanceRequests.length stays within ${MAX_REQUESTS_PER_INCIDENT}x the incident count, checked every 300 ticks over 3000 ticks`, () => {
+      let state = createInitialState(hazard, fixtures[hazard], `request-growth-${hazard}`);
+      for (let tick = 1; tick <= 3000; tick++) {
+        state = advanceTick(state).state;
+        if (tick % 300 === 0) {
+          const incidentCount = Math.max(1, state.incidents.length);
+          expect(state.assistanceRequests.length).toBeLessThanOrEqual(MAX_REQUESTS_PER_INCIDENT * incidentCount);
+        }
+      }
+    });
+  }
+});

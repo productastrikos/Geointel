@@ -123,7 +123,10 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
 
   const deliveriesDone = state.convoys.filter((c) => c.delivered).length;
   const deliveriesPending = pendingConvoysList(state).length;
-  const missionsCompleted = state.ndrfTeams.filter((t) => t.status === 'Completed').length + deliveriesDone;
+  // Cumulative, not "how many teams currently show status Completed" — a team recycles back to
+  // Assigned after a stand-down (`advanceNdrfTeamReturns` in rules.ts) so it can be tasked again, and
+  // that recycling must never make this KPI go backwards.
+  const missionsCompleted = state.ndrfTeams.reduce((s, t) => s + t.totalMissionsCompleted, 0) + deliveriesDone;
   const totalMissionsConducted = state.ndrfTeams.length + state.convoys.length;
 
   const sortiesHeli = state.sorties.filter((s) => s.kind === 'helicopter');

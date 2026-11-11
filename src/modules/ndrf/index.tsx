@@ -182,7 +182,12 @@ export default function Ndrf() {
         <div className="sub-h">Team roster</div>
         <div className="table-wrap" style={{ marginBottom: 18 }}>
           <table className="app-table compact">
-            <thead><tr><th>Battalion</th><th>Strength</th><th>Specialisation</th><th>Task</th><th>Status</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Battalion</th><th>Strength</th><th>Specialisation</th><th>Task</th><th>Status</th>
+                <th>Location</th><th>Assigned incident</th><th>ETA</th>
+              </tr>
+            </thead>
             <tbody>
               {teams.map((t) => (
                 <tr key={t.id}>
@@ -191,6 +196,9 @@ export default function Ndrf() {
                   <td>{t.specialisation}</td>
                   <td>{t.task}</td>
                   <td><StatusChip tone={STAGE_TONE[t.status]}>{t.status}</StatusChip></td>
+                  <td style={{ fontSize: 11, color: 'var(--app-text-faint)' }}>{t.pos[0].toFixed(2)}, {t.pos[1].toFixed(2)}</td>
+                  <td>{t.assignedIncidentId ?? '—'}</td>
+                  <td>{t.etaHours !== undefined ? `${t.etaHours}h` : '—'}</td>
                 </tr>
               ))}
             </tbody>

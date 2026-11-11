@@ -4,6 +4,7 @@ import { interpolatePath, moveToward, haversineKm } from './geo.js';
 import { advanceAlerts } from './alerts.js';
 import { reportIncident, recomputeIncidents } from './incidents.js';
 import { advanceAssistanceRequests } from './assistance.js';
+import { advanceAutoAssistance } from './autoAssistance.js';
 import { advanceRoutineMissions } from './routineMissions.js';
 import {
   chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter,
@@ -240,6 +241,36 @@ function advanceNdrfPositions(state: SimulationState) {
     if (team.status !== 'En-route') continue;
     const target = nextNeedTarget(state, team.pos);
     if (target) team.pos = moveToward(team.pos, target, NDRF_SPEED_KM_PER_TICK);
+  }
+}
+
+/** A short stand-down before a team released from a mission (`releaseResource` in `assistance.ts`) is
+ * tasked again — long enough to read as a real turnaround, short enough that this scenario's small,
+ * fixed team roster never sits permanently drained to all-`'Completed'`. */
+const NDRF_TEAM_RETURN_COOLDOWN_TICKS = Math.round(2 * TICKS_PER_SIMULATED_HOUR);
+
+/** Sends a team that's finished its stand-down back to base and onto standby ("Assigned") — see the
+ * `completedAtTick`/`totalMissionsCompleted` doc comments on `LiveNdrfTeam` for why this exists. */
+function advanceNdrfTeamReturns(state: SimulationState) {
+  for (const team of state.ndrfTeams) {
+    if (team.status === 'Completed' && team.completedAtTick !== undefined) {
+      if (state.tick - team.completedAtTick < NDRF_TEAM_RETURN_COOLDOWN_TICKS) continue;
+      team.status = 'Assigned';
+      team.dutyHours = 0;
+      team.pos = team.basePos;
+      team.completedAtTick = undefined;
+      continue;
+    }
+    // A team shown En-route/On-site with no real `AssistanceRequest` tasking it was never actually
+    // moving toward completion in the first place — some scenario fixtures seed a team already
+    // "mid-mission" for Peak-response realism, with nothing in the request pipeline ever driving it
+    // forward. Left alone it would sit frozen there forever (the exact bug this closes), so stand it
+    // down the moment it's recognised as untracked rather than leaving a permanent placeholder.
+    if ((team.status === 'En-route' || team.status === 'On-site') && team.assignedIncidentId === undefined) {
+      team.status = 'Assigned';
+      team.dutyHours = 0;
+      team.pos = team.basePos;
+    }
   }
 }
 
@@ -485,12 +516,16 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   if (state.hazard === 'seismic') advanceSeismicDynamics(state, rng, recordEvent);
   advanceFreshWave(state, rng, recordEvent);
   assignEvacueesToCamps(state);
-  recomputeCutoffVillages(state);
   advanceMovers(state);
   advanceNdrfPositions(state);
+  advanceNdrfTeamReturns(state);
   advanceRequests(state, rng);
   advanceAssistanceRequests(state, rng, recordEvent);
+  advanceAutoAssistance(state, recordEvent);
   advanceRoutineMissions(state, recordEvent);
+  // Runs last of all state mutations that can flip a road/village cutoff status this tick (e.g. a
+  // completed "clear road" mission in advanceAssistanceRequests) so the list is never one tick stale.
+  recomputeCutoffVillages(state);
   recomputeIncidents(state);
   advanceAlerts(state);
 

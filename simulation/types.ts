@@ -62,6 +62,24 @@ export interface LiveStock extends StockItem {
 export interface LiveNdrfTeam extends NdrfTeam {
   dutyHours: number;
   firstRescueTick?: number;
+  /** The team's home base — its seeded starting position, before any mission ever moves `pos` away
+   * from it. Used to send a team back to base once a mission completes, so it can be re-tasked from
+   * somewhere real rather than wherever it happened to stop. */
+  basePos: LatLng;
+  /** Set when this team is released after a mission (`releaseResource` in `assistance.ts`) — once
+   * `tick - completedAtTick` passes a short stand-down cooldown, `advanceNdrfTeamReturns` (rules.ts)
+   * returns the team to `'Assigned'` so it can be tasked again. A real NDRF/SDRF battalion doesn't
+   * retire after one mission, and this scenario's small, fixed team roster otherwise permanently
+   * drains to all-`'Completed'` the first time every team has been used once. */
+  completedAtTick?: number;
+  /** Cumulative, monotonic lifetime mission count — `missions_completed`'s real source. Deliberately
+   * NOT derived from "how many teams currently show `status: 'Completed'`" any more, since that count
+   * now goes back down every time a team recycles back to `'Assigned'`. */
+  totalMissionsCompleted: number;
+  /** The incident this team is currently tasked against, and its ETA for that mission — cleared when
+   * the team is released. Unset for a team that has never been tasked, or is back on standby. */
+  assignedIncidentId?: string;
+  etaHours?: number;
 }
 
 /** A hospital settlement point, carried onto live state (the baseline fixture has no per-hospital bed

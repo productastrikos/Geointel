@@ -91,7 +91,7 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
   const fuelStockItem = stock.find((s) => /fuel/i.test(s.name));
   const fuelStockHoursLeft = fuelStockItem ? fuelStockItem.hoursLeft : rngInt(rng, 48, 240);
 
-  const ndrfTeams: LiveNdrfTeam[] = baseline.ndrfTeams.map((t) => ({ ...t, dutyHours: 0 }));
+  const ndrfTeams: LiveNdrfTeam[] = baseline.ndrfTeams.map((t) => ({ ...t, dutyHours: 0, basePos: t.pos, totalMissionsCompleted: 0 }));
 
   const convoys: LiveConvoy[] = baseline.convoys.map((c) => ({ ...c, progress: 0, delivered: false }));
 

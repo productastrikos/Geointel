@@ -1,0 +1,72 @@
+{
+  "checkedAt": "2026-11-10T12:26:34.106Z",
+  "results": {
+    "https://ndrf.gov.in": {
+      "ok": false,
+      "reason": "tls",
+      "detail": "TLS/certificate error (ERR_TLS_CERT_ALTNAME_INVALID)",
+      "checkedAt": "2026-11-10T12:26:05.742Z"
+    },
+    "https://idrn.gov.in": {
+      "ok": false,
+      "reason": "timeout",
+      "detail": "No response within 10s",
+      "checkedAt": "2026-11-10T12:26:34.103Z"
+    },
+    "https://bhuvan.nrsc.gov.in": {
+      "ok": true,
+      "httpStatus": 200,
+      "detail": "HTTP 200",
+      "checkedAt": "2026-11-10T12:26:05.293Z"
+    },
+    "https://bro.gov.in": {
+      "ok": false,
+      "reason": "timeout",
+      "detail": "No response within 10s",
+      "checkedAt": "2026-11-10T12:26:34.104Z"
+    },
+    "https://sachet.ndma.gov.in": {
+      "ok": true,
+      "httpStatus": 200,
+      "detail": "HTTP 200",
+      "checkedAt": "2026-11-10T12:26:05.697Z"
+    },
+    "https://mausam.imd.gov.in": {
+      "ok": true,
+      "httpStatus": 200,
+      "detail": "HTTP 200",
+      "checkedAt": "2026-11-10T12:26:04.910Z"
+    },
+    "https://www.nrsc.gov.in": {
+      "ok": true,
+      "httpStatus": 200,
+      "detail": "HTTP 200",
+      "checkedAt": "2026-11-10T12:26:04.651Z"
+    },
+    "https://gsdma.org": {
+      "ok": true,
+      "httpStatus": 200,
+      "detail": "HTTP 200",
+      "checkedAt": "2026-11-10T12:26:04.857Z"
+    },
+    "https://cwc.gov.in": {
+      "ok": false,
+      "httpStatus": 401,
+      "reason": "blocked",
+      "detail": "HTTP 401",
+      "checkedAt": "2026-11-10T12:26:06.090Z"
+    },
+    "https://sdma-arunachal.in": {
+      "ok": true,
+      "httpStatus": 200,
+      "detail": "HTTP 200",
+      "checkedAt": "2026-11-10T12:26:08.919Z"
+    },
+    "https://seismo.gov.in": {
+      "ok": false,
+      "reason": "tls",
+      "detail": "TLS/certificate error (ERR_SSL_UNSAFE_LEGACY_RENEGOTIATION_DISABLED)",
+      "checkedAt": "2026-11-10T12:26:05.319Z"
+    }
+  }
+}

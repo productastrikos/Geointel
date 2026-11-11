@@ -31,15 +31,15 @@ export const HAZARD_SOURCES: Record<HazardMode, SourceSpec[]> = {
   flood: [
     { name: 'Central Water Commission (CWC)', provides: 'River gauge levels and flood forecasting', provenance: 'periodic', externalUrl: 'https://cwc.gov.in', verified: false },
     { name: 'NRSC / ISRO flood monitoring', provides: 'Satellite flood-extent mapping', provenance: 'periodic', externalUrl: 'https://www.nrsc.gov.in', verified: false },
-    { name: 'Arunachal Pradesh State Disaster Management Authority', provides: 'State response plan and coordination', provenance: 'periodic', externalUrl: 'https://asdma.arunachal.gov.in', verified: false },
+    { name: 'Arunachal Pradesh State Disaster Management Authority', provides: 'State response plan and coordination', provenance: 'periodic', externalUrl: 'https://sdma-arunachal.in', verified: false },
   ],
   landslide: [
     { name: 'Arunachal Pradesh State Centre on Climate Change (APSAC) / SILAAS', provides: 'Landslide susceptibility and slope monitoring', provenance: 'periodic', verified: false },
     { name: 'Bhuvan Landslide Portal', provides: 'Landslide inventory and early-warning mapping', provenance: 'periodic', externalUrl: 'https://bhuvan.nrsc.gov.in', verified: false },
-    { name: 'Arunachal Pradesh State Disaster Management Authority', provides: 'State response plan and coordination', provenance: 'periodic', externalUrl: 'https://asdma.arunachal.gov.in', verified: false },
+    { name: 'Arunachal Pradesh State Disaster Management Authority', provides: 'State response plan and coordination', provenance: 'periodic', externalUrl: 'https://sdma-arunachal.in', verified: false },
   ],
   seismic: [
     { name: 'National Centre for Seismology (NCS)', provides: 'Earthquake magnitude, epicentre and aftershock tracking', provenance: 'periodic', externalUrl: 'https://seismo.gov.in', verified: false },
-    { name: 'Arunachal Pradesh State Disaster Management Authority', provides: 'State response plan and coordination', provenance: 'periodic', externalUrl: 'https://asdma.arunachal.gov.in', verified: false },
+    { name: 'Arunachal Pradesh State Disaster Management Authority', provides: 'State response plan and coordination', provenance: 'periodic', externalUrl: 'https://sdma-arunachal.in', verified: false },
   ],
 };

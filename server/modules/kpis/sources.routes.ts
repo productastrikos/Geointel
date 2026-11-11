@@ -3,6 +3,8 @@ import { hazardModeSchema } from '@shared';
 import { prisma } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
+import { readLinkCheckStatus, resolveLinkStatus } from '../../seed/linkCheckStatus.js';
+import { readLinkManualOverrides } from '../../seed/linkManualOverrides.js';
 
 export async function sourceRoutes(app: FastifyInstance) {
   // The Sources panel — global sources plus this scenario's hazard-specific primary sources.
@@ -18,9 +20,15 @@ export async function sourceRoutes(app: FastifyInstance) {
       where: { OR: [{ scenarioId: null }, { scenarioId: scenarioId ?? undefined }] },
       orderBy: { sortOrder: 'asc' },
     });
-    reply.send(rows.map((s) => ({
-      id: s.id, name: s.name, provides: s.provides, provenance: s.provenance.toLowerCase(),
-      externalUrl: s.externalUrl ?? undefined, verified: s.verified,
-    })));
+    const linkStatus = readLinkCheckStatus();
+    const manualOverrides = readLinkManualOverrides();
+    reply.send(rows.map((s) => {
+      const resolved = s.externalUrl ? resolveLinkStatus(linkStatus[s.externalUrl], manualOverrides[s.externalUrl]) : {};
+      return {
+        id: s.id, name: s.name, provides: s.provides, provenance: s.provenance.toLowerCase(),
+        externalUrl: s.externalUrl ?? undefined, verified: s.verified,
+        ...resolved,
+      };
+    }));
   });
 }

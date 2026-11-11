@@ -1,4 +1,4 @@
-import type { LatLng, Severity } from '@shared';
+import type { LatLng, Severity, AssistanceRequest } from '@shared';
 import type { SimulationState } from './types.js';
 import {
   criticalZoneDistricts, resourceShortageItems, pendingRescueTeams, pendingConvoysList,
@@ -24,6 +24,20 @@ const BLOCKED_CAUSE: Record<SimulationState['hazard'], string> = {
   landslide: 'Debris / slope failure', flood: 'Submerged roadway', seismic: 'Structural damage', cyclone: 'Storm debris',
 };
 
+/** A pure function of `tick` (never wall-clock), duplicated from `rules.ts`/`state.ts` rather than
+ * imported, to avoid insightRows.ts depending on rules.ts for one line. */
+function istAt(tick: number): string {
+  const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+  return new Date(SIM_EPOCH_MS + tick * 1000 + 5.5 * 3600 * 1000).toISOString().replace('Z', '+05:30');
+}
+
+/** The asset's real owning agency (NDRF, SDRF, IAF, Army, Navy, District Administration, …) — the
+ * fixtures' own `Asset.owner` field — not the asset's own name, which is what "Reporting agency" used
+ * to show here (e.g. "Rescue boats (fleet)" instead of "SDRF"). */
+function assetAgency(state: SimulationState, assetId: string, fallback: string): string {
+  return state.assets.find((a) => a.id === assetId)?.owner ?? fallback;
+}
+
 /** Repeats `items` to produce exactly `n` rows (cycling once the pool is exhausted) — only needed
  * for the two kinds whose count isn't already the length of a real filtered entity list. */
 function takeN<T>(items: T[], n: number): T[] {
@@ -48,7 +62,7 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     id: `critical_zone-${d.name}`, kind: 'critical_zone', title: d.name, district: d.name,
     status: d.severity === 'critical' ? 'Critical' : 'High', severity: d.severity,
     reportingAgency: 'NRSC–ISRO Bhuvan / NDEM', pos: d.center, lastUpdatedAt: at,
-    fields: { Zone: d.name, District: d.name, Hazard: hazardLabel, 'Population at risk': d.populationAffected, Status: d.severity, 'Last assessed': at.slice(0, 10) },
+    fields: { Zone: d.name, District: d.name, Hazard: hazardLabel, 'Population at risk': d.populationAffected, 'Last assessed': at.slice(0, 10) },
   }));
 
   const unassessedCount = unassessedLocationsCount(state);
@@ -58,7 +72,7 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     return {
       id: `unassessed_location-${i}`, kind: 'unassessed_location', title: label, district: primaryDistrict,
       status: 'Pending assessment', reportingAgency: 'DDMA / DEOC', pos: v?.pos, lastUpdatedAt: at,
-      fields: { Location: label, District: primaryDistrict ?? '—', 'Reporting agency': 'DDMA / DEOC', Status: 'Pending assessment' },
+      fields: { Location: label, District: primaryDistrict ?? '—' },
     };
   });
 
@@ -67,7 +81,7 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     return {
       id: `missing_person-${i}`, kind: 'missing_person', title: caseId, district: primaryDistrict,
       status: 'Open', severity: 'high', reportingAgency: 'Police Department', pos: entry.village.pos, lastUpdatedAt: at,
-      fields: { 'Case ID': caseId, 'Last seen place': entry.village.name, 'Reported by': 'District EOC', Status: 'Open' },
+      fields: { 'Case ID': caseId, 'Last seen place': entry.village.name, 'Reported by': 'District EOC' },
     };
   });
 
@@ -87,7 +101,7 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     return {
       id: `pending_rescue_mission-${t.id}`, kind: 'pending_rescue_mission', title: missionId, district: primaryDistrict,
       status: 'Assigned', severity: t.responseHrs > 3 ? 'high' : 'medium', reportingAgency: 'NDRF / DEOC Mission Register', pos: t.pos, lastUpdatedAt: at,
-      fields: { 'Mission ID': missionId, Location: t.task || t.battalion, Priority: t.responseHrs > 3 ? 'High' : 'Medium', 'Requested at': at, 'Assigned team': t.battalion, ETA: `${t.responseHrs}h`, Status: 'Assigned' },
+      fields: { 'Mission ID': missionId, Location: t.task || t.battalion, Priority: t.responseHrs > 3 ? 'High' : 'Medium', 'Requested at': at, 'Assigned team': t.battalion, ETA: `${t.responseHrs}h` },
     };
   });
 
@@ -114,7 +128,7 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     return {
       id: `unmet_requirement-${p.district}`, kind: 'unmet_requirement', title: requestId, district: p.district,
       status: 'Open', severity: p.gapSeverity, reportingAgency: 'District Needs Assessment Reports', lastUpdatedAt: at,
-      fields: { 'Request ID': requestId, Village: p.district, Need: 'Food, water and shelter materials', 'Requested at': at, 'Age (days)': Math.round(state.tick / 86400), Status: 'Open' },
+      fields: { 'Request ID': requestId, Village: p.district, Need: 'Food, water and shelter materials', 'Requested at': at, 'Age (days)': Math.round(state.tick / 86400) },
     };
   });
 
@@ -123,34 +137,46 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
     return {
       id: `unresolved_incident-${e.tick}-${i}`, kind: 'unresolved_incident', title: `${e.kind} — tick ${e.tick}`, district: primaryDistrict,
       status: 'Open', severity: 'high', reportingAgency: 'Incident Management Register', lastUpdatedAt: at,
-      fields: { 'Incident ID': incidentId, Location: primaryDistrict ?? '—', 'Reported at': e.at, Severity: 'High', Status: 'Open' },
+      fields: { 'Incident ID': incidentId, Location: primaryDistrict ?? '—', 'Reported at': e.at, Severity: 'High' },
     };
   });
 
   const outstanding_recommendation: InsightRowSpec[] = openLessonsList(state).map((l) => ({
     id: `outstanding_recommendation-${l.id}`, kind: 'outstanding_recommendation', title: l.recommendation.slice(0, 60), district: primaryDistrict,
     status: 'Outstanding', severity: 'medium', reportingAgency: 'After-Action Review Reports', lastUpdatedAt: at,
-    fields: { Recommendation: l.recommendation, 'Linked gap': l.gapTitle ?? '—', Owner: 'Training', 'Due date': at.slice(0, 10), Status: 'Outstanding' },
+    fields: { Recommendation: l.recommendation, 'Linked gap': l.gapTitle ?? '—', Owner: 'Training', 'Due date': at.slice(0, 10) },
   }));
 
   // The same compressed scale `simulation/assistance.ts` uses, duplicated here (not imported, to avoid
   // insightRows.ts depending on assistance.ts) just to turn tick deltas back into readable hours.
   const TICKS_PER_SIMULATED_HOUR = 400 / 72;
 
-  const assistance_request: InsightRowSpec[] = state.assistanceRequests
-    .filter((r) => r.status === 'approved' || r.status === 'mobilising' || r.status === 'deployed')
-    .map((r) => {
-      const chosen = r.chosenOptionIndex !== undefined ? r.routeOptions[r.chosenOptionIndex] : undefined;
-      return {
-        id: `assistance_request-${r.id}`, kind: 'assistance_request', title: r.id, district: primaryDistrict,
-        status: r.status, severity: r.priority === 'info' ? 'low' : r.priority, reportingAgency: r.requestingAgency, lastUpdatedAt: at,
-        fields: {
-          'Request ID': r.id, Type: r.assistanceTypeLabel, Agency: r.requestingAgency,
-          Resource: chosen ? `${chosen.resourceName} (${chosen.resourceKind === 'ndrf_team' ? 'NDRF/SDRF' : 'Asset'})` : '—',
-          Status: r.status, ETA: chosen ? `${chosen.etaHrs}h` : '—', 'Requested at': r.requestedAt,
-        },
-      };
-    });
+  /** Within SLA / breached / closed — computed the same way regardless of whether the request is
+   * still open or already resolved, so this column keeps meaning something after the fact instead of
+   * going blank the moment a request completes. */
+  function slaState(r: AssistanceRequest): string {
+    if (r.status === 'rejected' || r.status === 'unavailable') return 'Closed — no mission tasked';
+    const endTick = r.completedAtTick ?? state.tick;
+    const withinSla = endTick - r.requestedAtTick <= r.slaTicks;
+    if (r.status === 'completed') return withinSla ? 'Completed within SLA' : 'Completed — SLA breached';
+    return withinSla ? 'Within SLA' : 'SLA breached';
+  }
+
+  // Every request ever raised against this scenario — whatever its current status — so this table
+  // shows the full "tasked to NDRF/SDRF & assets" lifecycle (requested through completed/rejected),
+  // not just a slice of the middle of it, and updates in place as each one's status progresses.
+  const assistance_request: InsightRowSpec[] = state.assistanceRequests.map((r) => {
+    const chosen = r.chosenOptionIndex !== undefined ? r.routeOptions[r.chosenOptionIndex] : undefined;
+    return {
+      id: `assistance_request-${r.id}`, kind: 'assistance_request', title: r.id, district: primaryDistrict,
+      status: r.status, severity: r.priority === 'info' ? 'low' : r.priority, reportingAgency: r.requestingAgency, lastUpdatedAt: at,
+      fields: {
+        'Request ID': r.id, Incident: r.incidentId, Type: r.assistanceTypeLabel, Agency: r.requestingAgency,
+        Resource: chosen ? `${chosen.resourceName} (${chosen.resourceKind === 'ndrf_team' ? 'NDRF/SDRF' : 'Asset'})` : '—',
+        ETA: chosen ? `${chosen.etaHrs}h` : '—', 'Requested at': r.requestedAt, 'SLA state': slaState(r),
+      },
+    };
+  });
 
   const mission_outcome: InsightRowSpec[] = [
     ...state.assistanceRequests
@@ -178,11 +204,12 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
       .map((m) => {
         const plannedHrs = Math.round((m.legTicks / TICKS_PER_SIMULATED_HOUR) * 10) / 10;
         const actualHrs = m.completedAtTick !== undefined ? Math.round(((m.completedAtTick - m.startedAtTick) / TICKS_PER_SIMULATED_HOUR) * 10) / 10 : plannedHrs;
+        const agency = assetAgency(state, m.assetId, m.assetName);
         return {
           id: `mission_outcome-${m.id}`, kind: 'mission_outcome', title: m.id, district: primaryDistrict,
-          status: 'Completed', severity: 'low' as Severity, reportingAgency: m.assetName, lastUpdatedAt: at,
+          status: 'Completed', severity: 'low' as Severity, reportingAgency: agency, lastUpdatedAt: at,
           fields: {
-            'Request ID': m.id, Incident: '— (routine dispatch)', Type: m.label, Agency: m.assetName,
+            'Request ID': m.id, Incident: '— (routine dispatch)', Type: m.label, Agency: agency,
             'Planned response (h)': plannedHrs, 'Actual response (h)': actualHrs, Outcome: 'success', Gaps: '—',
           },
         };
@@ -191,14 +218,20 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
 
   const routine_mission: InsightRowSpec[] = state.routineMissions
     .filter((m) => m.status !== 'completed')
-    .map((m) => ({
-      id: `routine_mission-${m.id}`, kind: 'routine_mission', title: m.label, district: primaryDistrict,
-      status: m.status === 'en_route' ? 'En route' : 'Returning', severity: 'low', reportingAgency: m.assetName, lastUpdatedAt: at,
-      fields: {
-        Mission: m.label, Asset: m.assetName, Destination: m.targetName, Status: m.status === 'en_route' ? 'En route' : 'Returning',
-        'Started at': at,
-      },
-    }));
+    .map((m) => {
+      const agency = assetAgency(state, m.assetId, m.assetName);
+      return {
+        id: `routine_mission-${m.id}`, kind: 'routine_mission', title: m.label, district: primaryDistrict,
+        status: m.status === 'en_route' ? 'En route' : 'Returning', severity: 'low', reportingAgency: agency, lastUpdatedAt: at,
+        fields: {
+          Mission: m.label, Asset: m.assetName, Destination: m.targetName,
+          // The mission's own real start time (simulation clock), not "now" — a bug this closes:
+          // this used to read `at` (the current tick's time), which meant every still-running mission
+          // showed the same ever-advancing "just started" timestamp instead of when it actually began.
+          'Started at': istAt(m.startedAtTick),
+        },
+      };
+    });
 
   return {
     critical_zone, unassessed_location, missing_person, resource_shortage, pending_rescue_mission,

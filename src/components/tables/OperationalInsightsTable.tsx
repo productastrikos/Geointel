@@ -11,6 +11,25 @@ const SEVERITY_TONE: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> =
   critical: 'danger', high: 'warning', medium: 'info', low: 'neutral',
 };
 
+/** Why each table's "No rows" state is fine, not broken — every kind here can legitimately empty out
+ * (a genuinely good outcome, or just a quiet moment), so an empty table always says why instead of
+ * leaving a delegate to wonder whether something is missing a data source. */
+const EMPTY_REASON: Record<string, string> = {
+  critical_zone: 'No district is currently at critical/high severity.',
+  unassessed_location: 'Every location has been assessed.',
+  missing_person: 'No open missing-person cases right now.',
+  resource_shortage: 'No stock item is currently below its shortage threshold.',
+  pending_delivery: 'No relief convoy is currently in transit.',
+  blocked_route: 'No road or bridge is currently blocked or damaged.',
+  unmet_requirement: 'No district currently has an unmet relief requirement.',
+  unresolved_incident: 'No unresolved incident event right now.',
+  outstanding_recommendation: 'No open after-action recommendation.',
+  mission_outcome: 'No mission has completed yet.',
+  pending_rescue_mission: 'No NDRF/SDRF team is currently on standby awaiting tasking — check back shortly, or see the task board above for teams already in the field.',
+  assistance_request: 'No assistance request has been raised or auto-tasked yet for this scenario.',
+  routine_mission: 'No background relief/rescue run is in flight right now — check back shortly.',
+};
+
 export function OperationalInsightsTable({
   hazard, kind, title, compact,
 }: { hazard: HazardMode; kind: string; title: string; compact?: boolean }) {
@@ -48,7 +67,9 @@ export function OperationalInsightsTable({
   }
 
   if (isLoading) return <div className="app-drawer-center"><span className="app-spinner" /></div>;
-  if (!data || data.rows.length === 0) return <EmptyState title="No rows for this table" text="Nothing currently matches this operational insight." />;
+  if (!data || data.rows.length === 0) {
+    return <EmptyState title="No rows for this table" text={EMPTY_REASON[kind] ?? 'Nothing currently matches this operational insight.'} />;
+  }
 
   return (
     <div>

@@ -238,6 +238,8 @@ export function approveAssistanceRequest(state: SimulationState, requestId: stri
     const team = state.ndrfTeams.find((t) => t.id === chosen.resourceId);
     if (team && team.status === 'Assigned') {
       team.status = 'En-route';
+      team.assignedIncidentId = req.incidentId;
+      team.etaHours = chosen.etaHrs;
       const task: LiveTask = { id: `assist-task-${req.id}`, teamId: team.id, targetEtaHours: chosen.etaHrs, completed: false };
       state.tasks.push(task);
       req.linkedTaskId = task.id;
@@ -271,6 +273,24 @@ function moverKindForAsset(category: string): 'vehicle' | 'boat' | 'helicopter' 
  * `requiringMedical` down via medical), rescued/evacuated/assisted up — by mutating the SAME village
  * (and, for medical, relief-camp) fields the KPI engine and the incident's own derived counts already
  * read, so nothing here is a second, independently-drifting ledger. */
+/** Places up to `count` people from `villageId` into whichever relief camps have room, nearest-least-
+ * full first, never pushing any camp's `occupancy` past its `capacity`. Returns how many were actually
+ * placed — any remainder (every camp full) is left unplaced rather than overflowing one. */
+function assignToCampsWithRoom(state: SimulationState, villageId: string, count: number): number {
+  let remaining = count;
+  const camps = [...state.reliefCamps].sort((a, b) => a.occupancy / a.capacity - b.occupancy / b.capacity);
+  for (const camp of camps) {
+    if (remaining <= 0) break;
+    const room = Math.max(0, camp.capacity - camp.occupancy);
+    const give = Math.min(remaining, room);
+    if (give <= 0) continue;
+    camp.assignedFrom[villageId] = (camp.assignedFrom[villageId] ?? 0) + give;
+    camp.occupancy = Object.values(camp.assignedFrom).reduce((s, n) => s + n, 0);
+    remaining -= give;
+  }
+  return count - remaining;
+}
+
 function applyMissionEffect(state: SimulationState, req: AssistanceRequest): void {
   const incident = state.incidents.find((i) => i.id === req.incidentId);
   if (!incident) return;
@@ -294,11 +314,7 @@ function applyMissionEffect(state: SimulationState, req: AssistanceRequest): voi
       if (give <= 0) continue;
       v.missing -= give;
       remaining -= give;
-      if (state.reliefCamps.length > 0) {
-        const camp = [...state.reliefCamps].sort((a, b) => a.occupancy / a.capacity - b.occupancy / b.capacity)[0];
-        camp.assignedFrom[v.id] = (camp.assignedFrom[v.id] ?? 0) + give;
-        camp.occupancy = Object.values(camp.assignedFrom).reduce((s, n) => s + n, 0);
-      }
+      if (state.reliefCamps.length > 0) assignToCampsWithRoom(state, v.id, give);
     }
     return;
   }
@@ -322,7 +338,13 @@ function releaseResource(state: SimulationState, req: AssistanceRequest): void {
     if (asset) { asset.status = 'Available'; asset.moverId = undefined; }
   } else {
     const team = state.ndrfTeams.find((t) => t.id === chosen.resourceId);
-    if (team) team.status = 'Completed';
+    if (team) {
+      team.status = 'Completed';
+      team.completedAtTick = state.tick;
+      team.totalMissionsCompleted += 1;
+      team.assignedIncidentId = undefined;
+      team.etaHours = undefined;
+    }
     if (req.linkedTaskId) {
       const task = state.tasks.find((t) => t.id === req.linkedTaskId);
       if (task) {
