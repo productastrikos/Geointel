@@ -19,7 +19,7 @@ async function requireScenario(query: Record<string, string>, reply: import('fas
     reply.code(404).send({ error: 'not_found', message: 'Scenario not found.' });
     return null;
   }
-  return scenarioId;
+  return { scenarioId, hazard: hazard.data };
 }
 
 export async function advisoryRoutes(app: FastifyInstance) {
@@ -41,35 +41,35 @@ export async function advisoryRoutes(app: FastifyInstance) {
 
   // All structured, KPI-driven advisories for the scenario (used internally and for debugging via /docs).
   app.get('/detailed', { preHandler: authenticate }, async (req, reply) => {
-    const scenarioId = await requireScenario(req.query as Record<string, string>, reply);
-    if (!scenarioId) return;
-    reply.send(await generateAdvisoriesForScenario(scenarioId));
+    const resolved = await requireScenario(req.query as Record<string, string>, reply);
+    if (!resolved) return;
+    reply.send(await generateAdvisoriesForScenario(resolved.scenarioId, resolved.hazard));
   });
 
   // Top-3 priority actions for a module's page-level advisory strip.
   app.get('/module/:module', { preHandler: authenticate }, async (req, reply) => {
-    const scenarioId = await requireScenario(req.query as Record<string, string>, reply);
-    if (!scenarioId) return;
+    const resolved = await requireScenario(req.query as Record<string, string>, reply);
+    if (!resolved) return;
     const mod = kpiModuleSchema.safeParse((req.params as { module: string }).module);
     if (!mod.success) {
       reply.code(400).send({ error: 'validation_error', message: 'Unknown module.' });
       return;
     }
-    reply.send(await topAdvisoriesForModule(scenarioId, mod.data, 3));
+    reply.send(await topAdvisoriesForModule(resolved.scenarioId, mod.data, 3, resolved.hazard));
   });
 
   // The structured advisory shown in a KPI's detail drawer.
   app.get('/kpi/:kpiId', { preHandler: authenticate }, async (req, reply) => {
-    const scenarioId = await requireScenario(req.query as Record<string, string>, reply);
-    if (!scenarioId) return;
+    const resolved = await requireScenario(req.query as Record<string, string>, reply);
+    if (!resolved) return;
     const { kpiId } = req.params as { kpiId: string };
-    const detail = await advisoryForKpi(scenarioId, kpiId);
+    const detail = await advisoryForKpi(resolved.scenarioId, kpiId, resolved.hazard);
     if (!detail) {
       reply.code(404).send({ error: 'not_found', message: 'KPI not found for this scenario.' });
       return;
     }
     // Overlay persisted apply-state, if this advisory was already applied.
-    const applied = await prisma.advisory.findFirst({ where: { scenarioId, kpiId }, orderBy: { createdAt: 'desc' } });
+    const applied = await prisma.advisory.findFirst({ where: { scenarioId: resolved.scenarioId, kpiId }, orderBy: { createdAt: 'desc' } });
     if (applied?.appliedAt) {
       reply.send({ ...detail, applied: true, appliedResultType: applied.appliedResultType ?? undefined, appliedResultId: applied.appliedResultId ?? undefined });
       return;
@@ -97,7 +97,7 @@ export async function advisoryRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Advisory not found.' });
       return;
     }
-    const detail = await advisoryForKpi(scenarioId, kpi.key);
+    const detail = await advisoryForKpi(scenarioId, kpi.key, body.data.scenarioHazard);
     if (!detail) {
       reply.code(404).send({ error: 'not_found', message: 'Advisory not found.' });
       return;

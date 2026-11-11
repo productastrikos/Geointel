@@ -30,7 +30,9 @@ const KPI_STATUS_CONFIG: Record<KpiStatusValue, { label: string; rag: 'normal' |
   critical: { label: 'Critical', rag: 'critical' },
 };
 
-/** Status is computed server-side from the KPI's polarity/target/thresholds (brief §5) — never set client-side. */
+/** Status is computed from the KPI's polarity/target/thresholds via the one shared rule (brief §5) —
+ * server-side at REST-load time, or live client-side off the same rule (`liveStatusFor` in
+ * `lib/kpiTrend.ts`) once a WS value exists — never a second, independently-drifting copy of it. */
 export function KpiStatusBadge({ status, title }: { status: KpiStatusValue; title?: string }) {
   const cfg = KPI_STATUS_CONFIG[status];
   return <span title={title}><RagLabel rag={cfg.rag} text={cfg.label} /></span>;

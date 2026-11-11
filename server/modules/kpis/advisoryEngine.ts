@@ -1,6 +1,9 @@
 import { prisma } from '../../db.js';
 import { computeKpiStatus, trendDirection, trendPct } from './kpiStatus.js';
+import { deriveKpis } from '@simulation';
+import { getEngine } from '../../simulation/engine.js';
 import type { AdvisoryAction, AdvisoryConfidenceValue, AdvisoryDetail, KpiModule, Severity } from '@shared';
+import type { HazardMode } from '@shared';
 
 const ADVISORY_LABEL = 'Rule-based advisory (simulated)';
 
@@ -55,17 +58,23 @@ function severityFor(status: string): Severity {
   return 'low';
 }
 
-export async function generateAdvisoriesForScenario(scenarioId: string): Promise<AdvisoryDetail[]> {
+export async function generateAdvisoriesForScenario(scenarioId: string, hazard?: HazardMode): Promise<AdvisoryDetail[]> {
   const kpis = await prisma.scenarioKpi.findMany({
     where: { scenarioId },
     include: { snapshots: { orderBy: { recordedAt: 'desc' }, take: 2 } },
   });
 
+  // Same rule `loadModuleKpis` (scenarioRepo.ts) follows: the live engine's current reading is "now",
+  // persisted snapshots are only ever "previous" — so the advisory text and the KPI card it describes
+  // can never disagree about whether a KPI is currently critical.
+  const engine = hazard ? getEngine(hazard) : null;
+  const liveKpis = engine ? deriveKpis(engine.state) : null;
+
   const results: AdvisoryDetail[] = [];
   for (const k of kpis) {
-    if (k.snapshots.length === 0) continue;
-    const value = k.snapshots[0].value;
-    const previousValue = k.snapshots[1]?.value ?? value;
+    if (k.snapshots.length === 0 && liveKpis?.[k.key] === undefined) continue;
+    const value = liveKpis?.[k.key] ?? k.snapshots[0].value;
+    const previousValue = k.snapshots[0]?.value ?? value;
     const polarity = k.polarity.toLowerCase() as never;
     const { status, reason } = computeKpiStatus(k.label, value, k.unit ?? undefined, polarity, k.target, k.thresholdWarning, k.thresholdCritical);
     if (status === 'on_track') continue;
@@ -81,7 +90,11 @@ export async function generateAdvisoriesForScenario(scenarioId: string): Promise
       module: moduleKey,
       kpiId: k.key,
       label: ADVISORY_LABEL,
-      whatIsHappening: `${k.label} is ${value}${k.unit ? ` ${k.unit}` : ''}, ${direction === 'flat' ? 'holding steady' : `${direction === 'up' ? 'up' : 'down'} ${Math.abs(pct)}%`} vs the previous period.`,
+      whatIsHappening: `${k.label} is ${value}${k.unit ? ` ${k.unit}` : ''}, ${
+        direction === 'flat'
+          ? status === 'critical' ? 'remaining at a critical level with no improvement' : 'holding steady'
+          : `${direction === 'up' ? 'up' : 'down'} ${Math.abs(pct)}%`
+      } vs the previous period.`,
       whyItMatters: reason,
       actions,
       expectedEffect: status === 'critical'
@@ -99,13 +112,13 @@ export async function generateAdvisoriesForScenario(scenarioId: string): Promise
   return results;
 }
 
-export async function topAdvisoriesForModule(scenarioId: string, module: KpiModule, limit = 3): Promise<AdvisoryDetail[]> {
-  const all = await generateAdvisoriesForScenario(scenarioId);
+export async function topAdvisoriesForModule(scenarioId: string, module: KpiModule, limit = 3, hazard?: HazardMode): Promise<AdvisoryDetail[]> {
+  const all = await generateAdvisoriesForScenario(scenarioId, hazard);
   return all.filter((a) => a.module === module).slice(0, limit);
 }
 
-export async function advisoryForKpi(scenarioId: string, kpiKey: string): Promise<AdvisoryDetail | null> {
-  const all = await generateAdvisoriesForScenario(scenarioId);
+export async function advisoryForKpi(scenarioId: string, kpiKey: string, hazard?: HazardMode): Promise<AdvisoryDetail | null> {
+  const all = await generateAdvisoriesForScenario(scenarioId, hazard);
   const found = all.find((a) => a.kpiId === kpiKey);
   if (found) return found;
 

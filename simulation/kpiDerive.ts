@@ -138,9 +138,6 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     ? messagesAcked.reduce((s, m) => s + ((m.ackAtTick! - m.sentAtTick) / 60), 0) / messagesAcked.length
     : 0;
 
-  const requestsFulfilled = state.requests.filter((r) => r.fulfilled).length;
-  const requestsTotal = state.requests.length;
-
   const lessonsClosed = state.lessons.filter((l) => l.closed).length;
   const trainingCompleted = state.training.filter((t) => t.completed).length;
   const tasksWithinTarget = state.tasks.filter((t) => t.completed && t.withinTarget).length;
@@ -216,7 +213,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     helicopter_sorties_vs_plan: pct(sortiesCompleted, Math.max(1, sortiesPlanned)),
     villages_reached_with_relief: villagesReachedWithRelief,
     lifelines_restored: Math.round(utilitiesAvg),
-    interagency_requests_fulfilled: pct(requestsFulfilled, Math.max(1, requestsTotal)),
+    interagency_requests_fulfilled: Math.round(state.interagencyFulfilledEma),
     average_acknowledgement_time: Math.round(avgAckMinutes * 10) / 10,
     average_blockage_clearance_time: (() => {
       const cleared = state.roads.filter((r) => r.blockedAtTick !== undefined && r.clearedAtTick !== undefined);

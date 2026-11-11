@@ -258,6 +258,10 @@ export interface SimulationState {
   /** Real agency names from the baseline, carried onto state so request-generation (and anything
    * else that needs a plausible "who" without a server-only lookup) stays isomorphic. */
   agencyNames: string[];
+  /** Exponential moving average of the inter-agency fulfilled-request ratio, updated once per tick
+   * in `advanceRequests` — smooths `interagency_requests_fulfilled` so a single request flipping
+   * fulfilled while few requests are open can't swing the KPI card between 0% and 100% tick to tick. */
+  interagencyFulfilledEma: number;
 
   /** Real per-district baseline rows (name/severity/center/population) — static, but kept on
    * live state (not re-fetched from the baseline elsewhere) so district-aware derivations stay

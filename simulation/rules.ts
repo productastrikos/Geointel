@@ -180,6 +180,12 @@ function advanceRequests(state: SimulationState, rng: Rng) {
       r.fulfilledAtTick = state.tick;
     }
   }
+
+  // Smooth the instantaneous fulfilled-ratio into an EMA so the KPI card can't swing between 0% and
+  // 100% from a single request flipping while few are open — only ever moves a small step per tick.
+  const total = state.requests.length;
+  const instantaneousPct = total > 0 ? (100 * state.requests.filter((r) => r.fulfilled).length) / total : state.interagencyFulfilledEma;
+  state.interagencyFulfilledEma += (instantaneousPct - state.interagencyFulfilledEma) * 0.03;
 }
 
 function advanceHospitalBeds(state: SimulationState, rng: Rng) {
