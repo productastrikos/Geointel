@@ -105,6 +105,15 @@ export interface LiveReliefCamp {
 export interface LiveConvoy extends Convoy {
   progress: number;
   delivered: boolean;
+  /** Running behind its own schedule — shown as "Delayed" instead of "In transit" in the Pending
+   * deliveries table, so that table shows real status variety instead of every row saying the same
+   * thing. Set once at creation, not re-rolled per tick. */
+  delayed?: boolean;
+  quantity?: number;
+  dispatchedAtTick?: number;
+  /** Which `LiveStock` item this convoy is actually carrying, so it delivers to that exact item on
+   * arrival instead of a random one — only set for routine convoys that were given a real load. */
+  stockId?: string;
 }
 
 export interface LiveSortie {

@@ -5,6 +5,7 @@ import {
   blockedRoadsList, openLessonsList, unmetRequirementDistricts, unresolvedIncidentEvents,
   missingPersonEntries, unassessedLocationsCount,
 } from './kpiDerive.js';
+import { roadClearanceHoursRemaining, roadClearanceCause, roadClearanceCrew, roadAlternateName } from './roadClearance.js';
 
 export interface InsightRowSpec {
   id: string;
@@ -20,9 +21,12 @@ export interface InsightRowSpec {
 }
 
 const HAZARD_LABEL: Record<SimulationState['hazard'], string> = { cyclone: 'Cyclone', flood: 'Flood', landslide: 'Landslide', seismic: 'Earthquake' };
-const BLOCKED_CAUSE: Record<SimulationState['hazard'], string> = {
-  landslide: 'Debris / slope failure', flood: 'Submerged roadway', seismic: 'Structural damage', cyclone: 'Storm debris',
-};
+
+function hashStr(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
 
 /** A pure function of `tick` (never wall-clock), duplicated from `rules.ts`/`state.ts` rather than
  * imported, to avoid insightRows.ts depending on rules.ts for one line. */
@@ -87,7 +91,9 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
 
   const resource_shortage: InsightRowSpec[] = resourceShortageItems(state).map((s) => {
     const available = Math.round(s.pct * 10);
-    const required = 1000;
+    // A stable per-item requirement (varies item to item, not the same round 1000 for everything),
+    // not re-rolled each tick — otherwise "Gap" would jump around even while availability holds still.
+    const required = 500 + (hashStr(s.id) % 9) * 500;
     return {
       id: `resource_shortage-${s.id}`, kind: 'resource_shortage', title: s.name, district: primaryDistrict,
       status: s.tone === 'danger' ? 'Critical shortage' : 'Low stock', severity: s.tone === 'danger' ? 'critical' : 'medium',
@@ -107,19 +113,23 @@ export function deriveOperationalInsights(state: SimulationState): Record<string
 
   const pending_delivery: InsightRowSpec[] = pendingConvoysList(state).map((c) => {
     const deliveryId = `DEL-${c.id.slice(0, 6)}`;
+    const statusLabel = c.delayed ? 'Delayed' : 'In transit';
     return {
       id: `pending_delivery-${c.id}`, kind: 'pending_delivery', title: deliveryId, district: primaryDistrict,
-      status: 'In transit', severity: 'medium', reportingAgency: 'Logistics Dispatch & Delivery Records', pos: c.pos, lastUpdatedAt: at,
-      fields: { 'Delivery ID': deliveryId, Item: c.load, Quantity: '—', From: c.origin, To: c.destination, 'Dispatched at': at, ETA: c.eta, Status: 'In transit' },
+      status: statusLabel, severity: c.delayed ? 'high' : 'medium', reportingAgency: 'Logistics Dispatch & Delivery Records', pos: c.pos, lastUpdatedAt: at,
+      fields: { 'Delivery ID': deliveryId, Item: c.load, Quantity: c.quantity ?? '—', From: c.origin, To: c.destination, 'Dispatched at': istAt(c.dispatchedAtTick ?? state.tick), ETA: c.eta, Status: statusLabel },
     };
   });
 
   const blocked_route: InsightRowSpec[] = blockedRoadsList(state).map((r) => {
-    const clearanceEtaH = r.blockedAtTick !== undefined ? Math.max(1, 12 - Math.floor((state.tick - r.blockedAtTick) / 3600)) : 12;
+    const clearanceEtaH = roadClearanceHoursRemaining(state, r);
     return {
       id: `blocked_route-${r.id}`, kind: 'blocked_route', title: r.name, district: primaryDistrict,
       status: r.status === 'blocked' ? 'Blocked' : 'Damaged', severity: 'high', reportingAgency: 'District Administration / PWD / BRO', lastUpdatedAt: at,
-      fields: { Route: r.name, Cause: BLOCKED_CAUSE[state.hazard], 'Reported by': 'PWD field team', 'Estimated clearance': `${clearanceEtaH}h`, 'Alternate route': '—' },
+      fields: {
+        Route: r.name, Cause: roadClearanceCause(state.hazard, r.id), 'Reported by': 'PWD field team',
+        'Crew assigned': roadClearanceCrew(r.id), 'Estimated clearance': `${clearanceEtaH}h`, 'Alternate route': roadAlternateName(state, r),
+      },
     };
   });
 

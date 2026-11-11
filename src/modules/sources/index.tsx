@@ -64,15 +64,18 @@ export default function Sources() {
                   <td><ProvenanceChip provenance={s.provenance} /></td>
                   <td>
                     {!s.externalUrl ? (
-                      <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file [VERIFY]</span>
+                      <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file — source to be confirmed</span>
                     ) : s.linkOk ? (
                       // Only a link the automated check reached, or a human has manually confirmed, is
                       // ever rendered as clickable — never send someone to a page that's known to error.
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <a href={s.externalUrl} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex' }}>
                           {!s.verified && <ShieldAlert size={11} style={{ marginRight: 4, color: 'var(--app-warning)' }} />}
-                          {hostnameOf(s.externalUrl)}{!s.verified && ' [VERIFY]'} <ExternalLink size={11} />
+                          {hostnameOf(s.externalUrl)} <ExternalLink size={11} />
                         </a>
+                        {!s.verified && (
+                          <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }}>Source: to be confirmed</span>
+                        )}
                         {s.linkVerifiedManually && (
                           <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }} title={s.linkManualNote}>
                             Checked manually on {new Date(s.linkManualVerifiedAt ?? '').toLocaleDateString('en-IN')}

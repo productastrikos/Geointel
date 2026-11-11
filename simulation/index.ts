@@ -24,3 +24,7 @@ export { PHASE_TICKS, DEFAULT_BOOT_PHASE } from './realism.js';
 export type { ScenarioPhase } from './realism.js';
 export { computeKpiStatus, trendDirection, trendPct } from './kpiStatus.js';
 export type { KpiStatusResult } from './kpiStatus.js';
+export { liveResponseTimeByDistrict, liveSuppliesDeliveredVsPlanned } from './afterActionCharts.js';
+export {
+  roadClearanceTotalHours, roadClearanceHoursRemaining, roadClearanceCause, roadClearanceCrew, roadAlternateName,
+} from './roadClearance.js';

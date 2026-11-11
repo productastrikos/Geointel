@@ -4,7 +4,11 @@ import { useOperationalInsights, downloadExport } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 import { StatusChip, EmptyState } from '../ui/Primitives';
 import { ProvenanceChip } from '../kpi/badges';
-import { fmtDateTime } from '../../lib/format';
+import { fmtDateTime, fmtSimTime, isIsoLike } from '../../lib/format';
+
+function cell(v: string | number): string | number {
+  return isIsoLike(v) ? fmtSimTime(v) : v;
+}
 import type { HazardMode } from '@shared';
 
 const SEVERITY_TONE: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> = {
@@ -106,7 +110,7 @@ export function OperationalInsightsTable({
                   body: (
                     <div className="kv">
                       {Object.entries(r.fields).map(([k, v]) => (
-                        <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>
+                        <Fragment key={k}><dt>{k}</dt><dd>{isIsoLike(v) ? fmtSimTime(v) : String(v)}</dd></Fragment>
                       ))}
                       <dt>Reporting agency</dt><dd>{r.reportingAgency}</dd>
                       <dt>Last updated</dt><dd>{fmtDateTime(r.lastUpdatedAt)}</dd>
@@ -115,7 +119,7 @@ export function OperationalInsightsTable({
                 }) : undefined}
               >
                 {columns.map((c) => (
-                  <td key={c}>{c === columns[0] && r.pos ? <><MapPin size={10} style={{ marginRight: 4, color: 'var(--app-accent)' }} />{r.fields[c]}</> : r.fields[c]}</td>
+                  <td key={c}>{c === columns[0] && r.pos ? <><MapPin size={10} style={{ marginRight: 4, color: 'var(--app-accent)' }} />{cell(r.fields[c])}</> : cell(r.fields[c])}</td>
                 ))}
                 <td><StatusChip tone={SEVERITY_TONE[r.severity ?? 'low'] ?? 'neutral'}>{r.status}</StatusChip></td>
                 <td style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>{r.reportingAgency}</td>

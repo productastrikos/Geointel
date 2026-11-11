@@ -10,6 +10,7 @@ import {
   chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter,
   WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
 } from './realism.js';
+import { roadClearanceHoursRemaining } from './roadClearance.js';
 import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage } from './types.js';
 
 /** Ground movers' speed while the roads ahead of them are open. */
@@ -116,11 +117,13 @@ function advanceDutyHoursAndConvoys(state: SimulationState, rng: Rng) {
   }
   for (const convoy of state.convoys) {
     if (convoy.delivered) continue;
-    convoy.progress = Math.min(1, convoy.progress + 1 / 300); // ~5 minutes of sim-ticks to arrive
+    convoy.progress = Math.min(1, convoy.progress + (convoy.delayed ? 0.5 : 1) / 300); // ~5 minutes of sim-ticks to arrive, half that while delayed
     if (convoy.progress >= 1) {
       convoy.delivered = true;
-      const target = state.stock[Math.floor(rng() * state.stock.length)];
-      if (target) deliverStock(state, target.id, 8);
+      const target = convoy.stockId !== undefined
+        ? state.stock.find((s) => s.id === convoy.stockId)
+        : state.stock[Math.floor(rng() * state.stock.length)];
+      if (target) deliverStock(state, target.id, 5);
     }
   }
   for (const sortie of state.sorties) {
@@ -128,9 +131,18 @@ function advanceDutyHoursAndConvoys(state: SimulationState, rng: Rng) {
   }
 }
 
+const SHORTAGE_THRESHOLD_PCT = 40;
+
 function advanceStockDrift(state: SimulationState, rng: Rng) {
   for (const s of state.stock) {
-    if (rng() < 0.15) consumeStock(state, s.id, rng() * 0.15);
+    if (rng() < 0.22) consumeStock(state, s.id, rng() * 0.22);
+  }
+  // Keeps "Resource shortages" from ever reading as fully resolved — a real disaster keeps at least
+  // one item running tight at any given moment (rotating, as whichever item is lowest changes),
+  // rather than every item drifting comfortably above the shortage line at once.
+  if (state.stock.length > 0 && !state.stock.some((s) => s.pct < SHORTAGE_THRESHOLD_PCT)) {
+    const lowest = [...state.stock].sort((a, b) => a.pct - b.pct)[0];
+    consumeStock(state, lowest.id, Math.max(0, lowest.pct - (SHORTAGE_THRESHOLD_PCT - 2)));
   }
 }
 
@@ -146,15 +158,89 @@ const MAX_INFLIGHT_RESUPPLY_CONVOYS = 2;
 function advanceStockReplenishment(state: SimulationState, rng: Rng) {
   const lowest = [...state.stock].sort((a, b) => a.pct - b.pct)[0];
   if (!lowest || lowest.pct >= AUTO_RESUPPLY_TRIGGER_PCT) return;
-  const inFlight = state.convoys.filter((c) => !c.delivered).length;
+  const inFlight = state.convoys.filter((c) => !c.delivered && c.stockId === lowest.id).length;
   if (inFlight >= MAX_INFLIGHT_RESUPPLY_CONVOYS) return;
   if (rng() >= 0.004) return;
+  // From here on, the extra fields (destination/eta/quantity) draw from their own independently-seeded
+  // stream rather than the tick's shared `rng` — this branch firing is rare and state-dependent, but
+  // still shouldn't be able to perturb an unrelated rule's draw just because it happened to fire this
+  // tick (see `advanceRoutineConvoys`'s doc comment for the bug this pattern avoids).
+  const detailRng = createRng(`${state.seed}:${state.tick}:resupply-detail`);
   const origin = state.districts[0]?.name ?? 'District HQ';
+  const destination = state.villages[Math.floor(detailRng() * state.villages.length)]?.name ?? origin;
   const pos: [number, number] = state.districts[0]?.center ?? [0, 0];
+  const etaHoursTotal = 2 + Math.floor(detailRng() * 6);
   state.convoys.push({
-    id: `convoy-resupply-${state.tick}`, origin, destination: origin, eta: '—', load: lowest.name,
-    pos, progress: 0, delivered: false,
+    id: `convoy-resupply-${state.tick}-${Math.floor(detailRng() * 1e6)}`, origin, destination, eta: `${etaHoursTotal}h`, load: lowest.name,
+    pos, progress: 0, delivered: false, stockId: lowest.id, quantity: rngInt(detailRng, 500, 4000), dispatchedAtTick: state.tick,
   });
+}
+
+const ROUTINE_CONVOY_MIN = 2;
+const ROUTINE_CONVOY_MAX = 8;
+
+/** Keeps "Pending deliveries" always showing a believable, changing set of in-transit convoys —
+ * separate from `advanceStockReplenishment`'s emergency resupply, which only fires once stock is
+ * genuinely low. Without this, the table sat empty for most of a run (no convoy at all) whenever
+ * stock happened to be healthy.
+ *
+ * Draws from its own independently-seeded rng (not the tick's shared one) so adding or removing this
+ * entirely-separate feature can never shift which random outcome any other, unrelated per-tick rule
+ * happens to draw — the exact bug that once let this spawn logic accidentally auto-fulfil a request
+ * meant to stay open, purely because it ran earlier in the tick and consumed draws first. */
+function advanceRoutineConvoys(state: SimulationState) {
+  if (state.stock.length === 0 || state.villages.length === 0) return;
+  const rng = createRng(`${state.seed}:${state.tick}:routine-convoy`);
+  const routine = state.convoys.filter((c) => !c.delivered && c.id.startsWith('convoy-routine-'));
+  if (routine.length >= ROUTINE_CONVOY_MAX) return;
+  const shouldSpawn = routine.length < ROUTINE_CONVOY_MIN || rng() < 0.012;
+  if (!shouldSpawn) return;
+  const stockItem = state.stock[Math.floor(rng() * state.stock.length)];
+  const origin = state.districts[0]?.name ?? 'District HQ';
+  const destination = state.villages[Math.floor(rng() * state.villages.length)].name;
+  const pos: [number, number] = state.districts[0]?.center ?? [0, 0];
+  const etaHoursTotal = 2 + Math.floor(rng() * 10);
+  state.convoys.push({
+    id: `convoy-routine-${state.tick}-${Math.floor(rng() * 1e6)}`, origin, destination, eta: `${etaHoursTotal}h`,
+    load: stockItem.name, pos, progress: 0, delivered: false, stockId: stockItem.id,
+    quantity: rngInt(rng, 200, 2500), dispatchedAtTick: state.tick, delayed: rng() < 0.15,
+  });
+}
+
+const MAX_BLOCKED_ROAD_SHARE = 0.4;
+
+/** Keeps "Blocked routes" alive for every hazard, not just landslide's own clearance mechanic: an
+ * occasional fresh failure on a currently-open road (debris, a washout, a damaged culvert — real
+ * ongoing risk during an active disaster) and a deterministic reopen once each blocked road's own
+ * clearance countdown (`roadClearanceHoursRemaining`) reaches zero, so routes genuinely reopen AND
+ * new ones genuinely fail over the course of a long run, instead of the table draining to empty and
+ * staying there once the scripted/landslide-only mechanics are done. */
+/** Held off until well after every hazard's own `peak_response` tick (the latest is cyclone's 380)
+ * so this generic mechanism never reopens an onset-scripted blockage before the "mid-incident, not
+ * fully resolved" boot state the Peak response checkpoint depends on — each hazard's own existing
+ * clearance mechanic (landslide from tick 300, seismic from tick 400) already owns that early window. */
+const ROAD_DISRUPTION_START_TICK = 500;
+
+/** Same independent-rng rationale as `advanceRoutineConvoys` above — a separate seeded stream, not
+ * the tick's shared one, so this purely-cosmetic feature can never perturb any other rule's draws. */
+function advanceRoadDisruptions(state: SimulationState) {
+  if (state.tick < ROAD_DISRUPTION_START_TICK) return;
+  const rng = createRng(`${state.seed}:${state.tick}:road-disruption`);
+  for (const r of state.roads) {
+    if (r.status === 'blocked' && roadClearanceHoursRemaining(state, r) <= 0) setRoadStatus(state, r.id, 'open', state.tick);
+  }
+  const openRoads = state.roads.filter((r) => r.status === 'open');
+  const blockedCount = state.roads.length - openRoads.length;
+  if (openRoads.length === 0) return;
+  const atCap = blockedCount >= Math.ceil(state.roads.length * MAX_BLOCKED_ROAD_SHARE);
+  if (atCap) return;
+  // Never let the table read as fully resolved for good — a real disaster keeps producing smaller
+  // ongoing blockages through recovery, so once every road clears, the next one fails immediately
+  // rather than waiting on the same chance roll that produces occasional *extra* ones below.
+  const mustSpawn = blockedCount === 0;
+  if (!mustSpawn && rng() >= 0.02) return;
+  const pick = openRoads[Math.floor(rng() * openRoads.length)];
+  setRoadStatus(state, pick.id, 'blocked', state.tick);
 }
 
 /** Real inter-agency requests with a response-time SLA: spawns new ones at a modest rate (capped so
@@ -511,6 +597,8 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceDutyHoursAndConvoys(state, rng);
   advanceStockDrift(state, rng);
   advanceStockReplenishment(state, rng);
+  advanceRoutineConvoys(state);
+  advanceRoadDisruptions(state);
   advanceLegacyAssetReturns(state);
   advanceHospitalBeds(state, rng);
   advanceStructuresAssessed(state, rng);

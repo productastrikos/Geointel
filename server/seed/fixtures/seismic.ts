@@ -4,11 +4,11 @@ import { agencyListArunachal, commsChannelListArunachal, tempoTemplate, training
 export const seismic: Omit<ScenarioData, 'kpis'> = {
   hazard: 'seismic',
   title: 'Himalayan Earthquake — Capital Region Building Collapse & Aftershock Response',
-  region: 'Arunachal Pradesh · Itanagar–Naharlagun capital region (Seismic Zone V [VERIFY zone])',
+  region: 'Arunachal Pradesh · Itanagar–Naharlagun capital region (Seismic Zone V)',
   narrative:
     'A major earthquake in the Himalayan seismic belt, centred near the Itanagar–Naharlagun capital region, has caused structural collapses in the densest urban wards, with damage reports and felt aftershocks from Pasighat to Tezu, Bomdila, Tawang and Ziro.',
   lessonsLearned:
-    'Lessons-learned context only (not this simulation\'s data): the 1950 Assam–Tibet earthquake, one of the largest recorded in the region, is a reminder that the eastern Himalaya can produce very large events and that landslide-damming of rivers can follow a major quake as a secondary hazard [VERIFY]. All figures on this screen are simulated.',
+    'Lessons-learned context only (not this simulation\'s data): the 1950 Assam–Tibet earthquake, one of the largest recorded in the region, is a reminder that the eastern Himalaya can produce very large events and that landslide-damming of rivers can follow a major quake as a secondary hazard. All figures on this screen are simulated.',
   districts: [
     { name: 'Itanagar–Naharlagun (capital)', center: [27.1, 93.65], populationAffected: 46000, severity: 'critical' },
     { name: 'Pasighat', center: [28.07, 95.33], populationAffected: 7200, severity: 'high' },
@@ -22,15 +22,15 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
   footprint: {
     kind: 'seismic',
     zones: [
-      { center: [27.1, 93.65], radiusKm: 3, label: 'Shake intensity VIII (severe) [VERIFY]' },
-      { center: [27.1, 93.65], radiusKm: 8, label: 'Shake intensity VII (very strong) [VERIFY]' },
-      { center: [27.1, 93.65], radiusKm: 110, label: 'Felt region — intensity V-VI across the state [VERIFY]' },
+      { center: [27.1, 93.65], radiusKm: 3, label: 'Shake intensity VIII (severe)' },
+      { center: [27.1, 93.65], radiusKm: 8, label: 'Shake intensity VII (very strong)' },
+      { center: [27.1, 93.65], radiusKm: 110, label: 'Felt region — intensity V-VI across the state' },
     ],
   },
   sensors: [
-    { id: 's-seismo-1', kind: 'seismo', name: 'Seismograph — Itanagar capital complex', pos: [27.1, 93.65], status: 'live', reading: 'M 6.8 [VERIFY]' },
+    { id: 's-seismo-1', kind: 'seismo', name: 'Seismograph — Itanagar capital complex', pos: [27.1, 93.65], status: 'live', reading: 'M 6.8' },
     { id: 's-seismo-2', kind: 'seismo', name: 'Seismograph — Naharlagun', pos: [27.1, 93.7], status: 'live' },
-    { id: 's-seismo-3', kind: 'seismo', name: 'Strong-motion accelerometer — Pasighat bridge', pos: [28.07, 95.33], status: 'live', reading: 'PGA 0.32g [VERIFY]' },
+    { id: 's-seismo-3', kind: 'seismo', name: 'Strong-motion accelerometer — Pasighat bridge', pos: [28.07, 95.33], status: 'live', reading: 'PGA 0.32g' },
     { id: 's-seismo-4', kind: 'seismo', name: 'Strong-motion accelerometer — Tawang', pos: [27.59, 91.86], status: 'live' },
     { id: 's-cctv-1', kind: 'cctv', name: 'Itanagar market CCTV', pos: [27.1, 93.65], status: 'offline' },
     { id: 's-cctv-2', kind: 'cctv', name: 'Naharlagun junction CCTV', pos: [27.1, 93.7], status: 'live' },
@@ -56,7 +56,7 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     { id: 'b1', kind: 'bridge', name: 'Senki river bridge, Itanagar', path: [[27.1, 93.64], [27.101, 93.642]], status: 'damaged' },
   ],
   infraPoints: [
-    { id: 'a1', kind: 'airstrip', name: 'Donyi Polo Airport, Itanagar (Hollongi) [VERIFY]', pos: [27.1, 93.69], status: 'open' },
+    { id: 'a1', kind: 'airstrip', name: 'Donyi Polo Airport, Itanagar (Hollongi)', pos: [27.1, 93.69], status: 'open' },
     { id: 'hp1', kind: 'helipad', name: 'Helipad — Naharlagun', pos: [27.1, 93.7], status: 'open' },
   ],
   utilities: [
@@ -72,16 +72,16 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
   ],
   alerts: [
     { id: 'al1', severity: 'danger', title: 'Building collapse confirmed, Itanagar market complex', meaning: 'A 4-storey market building has collapsed; people are believed trapped.', action: 'Keep a 50 m cordon; only USAR-trained teams to enter the debris field.', time: '2026-02-18T04:12:00Z' },
-    { id: 'al2', severity: 'danger', title: 'Aftershock risk elevated', meaning: 'Seismologists expect aftershocks above M 4.5 in the next 24 hours [VERIFY].', action: 'Keep evacuated buildings closed until structural clearance.', time: '2026-02-18T04:40:00Z' },
-    { id: 'al3', severity: 'warning', title: 'M 4.3 aftershock felt at Itanagar [VERIFY]', meaning: 'A magnitude 4.3 aftershock was recorded 2 hours after the main shock.', action: 'Hold search teams clear of unstable structures until the all-clear.', time: '2026-02-18T06:15:00Z' },
+    { id: 'al2', severity: 'danger', title: 'Aftershock risk elevated', meaning: 'Seismologists expect aftershocks above M 4.5 in the next 24 hours.', action: 'Keep evacuated buildings closed until structural clearance.', time: '2026-02-18T04:40:00Z' },
+    { id: 'al3', severity: 'warning', title: 'M 4.3 aftershock felt at Itanagar', meaning: 'A magnitude 4.3 aftershock was recorded 2 hours after the main shock.', action: 'Hold search teams clear of unstable structures until the all-clear.', time: '2026-02-18T06:15:00Z' },
     { id: 'al4', severity: 'warning', title: 'Itanagar market CCTV offline', meaning: 'The market CCTV feed has been lost, likely due to power loss.', action: 'Rely on drone sweep footage for the Itanagar market site.', time: '2026-02-18T04:20:00Z' },
     { id: 'al5', severity: 'info', title: 'Naharlagun Stadium shelter at 88% occupancy', meaning: 'The Naharlagun Stadium relief camp is close to capacity.', action: 'Prepare overflow at Itanagar Govt HSS ground.', time: '2026-02-18T06:00:00Z' },
   ],
   timeline: [
-    { hour: -1, text: 'Earthquake of estimated magnitude 6.8 [VERIFY] strikes the Itanagar–Naharlagun capital region.' },
+    { hour: -1, text: 'Earthquake of estimated magnitude 6.8 strikes the Itanagar–Naharlagun capital region.' },
     { hour: 0, text: 'Multiple structural collapses reported; Itanagar market complex and Naharlagun residential block confirmed down.' },
     { hour: 1, text: 'NDRF/local USAR teams mobilised; cordons established at both collapse sites.' },
-    { hour: 2, text: 'M 4.3 aftershock felt across the capital region [VERIFY]; search paused for structural checks.' },
+    { hour: 2, text: 'M 4.3 aftershock felt across the capital region; search paused for structural checks.' },
     { hour: 3, text: 'First live casualty extracted from the Itanagar market debris field.' },
     { hour: 8, text: 'Search dog teams and listening devices deployed at the Naharlagun site.' },
     { hour: 20, text: 'Structural engineers begin assessing aftershock-damaged buildings for re-entry.' },
@@ -111,8 +111,8 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     { id: 'st4', name: 'Tarpaulins & tents', pct: 50, hoursLeft: 16, tone: 'warning' },
   ],
   ndrfTeams: [
-    { id: 'nd1', battalion: '1st Battalion NDRF (airlifted via Guwahati) · Itanagar market site det. [VERIFY staging distance]', pos: [27.102, 93.652], responseHrs: 4.5, strength: 44, specialisation: 'Collapsed-structure search & rescue', equipment: ['Concrete cutters', 'Search cameras', 'Hydraulic jacks'], task: 'Itanagar market complex extraction', status: 'On-site', rescues: 31 },
-    { id: 'nd2', battalion: '1st Battalion NDRF (airlifted via Guwahati) · Naharlagun det. [VERIFY staging distance]', pos: [27.103, 93.695], responseHrs: 5.0, strength: 38, specialisation: 'Collapsed-structure search & rescue, K9', equipment: ['Search dogs', 'Listening devices', 'Shoring timber'], task: 'Naharlagun residential block extraction', status: 'En-route', rescues: 10 },
+    { id: 'nd1', battalion: '1st Battalion NDRF (airlifted via Guwahati) · Itanagar market site det.', pos: [27.102, 93.652], responseHrs: 4.5, strength: 44, specialisation: 'Collapsed-structure search & rescue', equipment: ['Concrete cutters', 'Search cameras', 'Hydraulic jacks'], task: 'Itanagar market complex extraction', status: 'On-site', rescues: 31 },
+    { id: 'nd2', battalion: '1st Battalion NDRF (airlifted via Guwahati) · Naharlagun det.', pos: [27.103, 93.695], responseHrs: 5.0, strength: 38, specialisation: 'Collapsed-structure search & rescue, K9', equipment: ['Search dogs', 'Listening devices', 'Shoring timber'], task: 'Naharlagun residential block extraction', status: 'En-route', rescues: 10 },
     { id: 'nd3', battalion: 'Arunachal Pradesh SDRF, medical first responder', pos: [27.095, 93.62], responseHrs: 0.8, strength: 22, specialisation: 'Medical first responder', equipment: ['Trauma kits', 'Triage tags'], task: 'TRIHMS casualty triage support', status: 'On-site', rescues: 0 },
   ],
   agencies: agencyListArunachal('the Arunachal Pradesh earthquake'),
@@ -128,17 +128,17 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     { id: 'sr2', name: 'Itanagar depot → Naharlagun site', path: [[27.09, 93.63], [27.097, 93.66], [27.103, 93.695]], status: 'blocked', alternatePath: [[27.09, 93.63], [27.085, 93.65], [27.095, 93.68], [27.103, 93.695]] },
   ],
   stagingAreas: [
-    { id: 'sa1', name: 'Staging Area — Donyi Polo Airport, Itanagar [VERIFY]', kind: 'staging', pos: [27.1, 93.69] },
+    { id: 'sa1', name: 'Staging Area — Donyi Polo Airport, Itanagar', kind: 'staging', pos: [27.1, 93.69] },
     { id: 'sa2', name: 'Relief Camp — Itanagar Govt HSS ground', kind: 'camp', pos: [27.09, 93.63] },
     { id: 'sa3', name: 'Distribution Point — Naharlagun', kind: 'distribution', pos: [27.1, 93.7] },
     { id: 'sa4', name: 'Helipad — Naharlagun', kind: 'helipad', pos: [27.1, 93.7] },
-    { id: 'sa5', name: 'ALG — Pasighat [VERIFY]', kind: 'helipad', pos: [28.07, 95.33] },
-    { id: 'sa6', name: 'ALG — Tezu [VERIFY]', kind: 'helipad', pos: [27.92, 96.17] },
-    { id: 'sa7', name: 'ALG — Ziro [VERIFY]', kind: 'helipad', pos: [27.55, 93.83] },
-    { id: 'sa8', name: 'Helipad — Tawang [VERIFY]', kind: 'helipad', pos: [27.59, 91.86] },
-    { id: 'sa9', name: 'ALG — Along [VERIFY]', kind: 'helipad', pos: [28.17, 94.8] },
-    { id: 'sa10', name: 'ALG — Walong [VERIFY]', kind: 'helipad', pos: [28.13, 97.01] },
-    { id: 'sa11', name: 'ALG — Vijaynagar [VERIFY]', kind: 'helipad', pos: [27.05, 97.34] },
+    { id: 'sa5', name: 'ALG — Pasighat', kind: 'helipad', pos: [28.07, 95.33] },
+    { id: 'sa6', name: 'ALG — Tezu', kind: 'helipad', pos: [27.92, 96.17] },
+    { id: 'sa7', name: 'ALG — Ziro', kind: 'helipad', pos: [27.55, 93.83] },
+    { id: 'sa8', name: 'Helipad — Tawang', kind: 'helipad', pos: [27.59, 91.86] },
+    { id: 'sa9', name: 'ALG — Along', kind: 'helipad', pos: [28.17, 94.8] },
+    { id: 'sa10', name: 'ALG — Walong', kind: 'helipad', pos: [28.13, 97.01] },
+    { id: 'sa11', name: 'ALG — Vijaynagar', kind: 'helipad', pos: [27.05, 97.34] },
   ],
   convoys: [
     { id: 'cv1', origin: 'Itanagar depot', destination: 'Naharlagun site (via alternate route)', eta: '2026-02-18T09:00:00Z', load: '3 trucks · shoring timber & medical supplies', pos: [27.095, 93.68] },
@@ -203,6 +203,6 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     'Trigger hospital mass-casualty surge plans automatically on a casualty-count threshold.',
     'Build a standing Aapda Mitra volunteer roster for the capital region, not just outstation districts.',
     'Pre-identify overflow shelters across every capital-region ward before the next drill cycle.',
-    'Pre-position one NDRF quick-reaction team within Arunachal Pradesh rather than relying solely on airlift from Guwahati [VERIFY].',
+    'Pre-position one NDRF quick-reaction team within Arunachal Pradesh rather than relying solely on airlift from Guwahati.',
   ],
 };

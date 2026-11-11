@@ -73,6 +73,30 @@ export function fmtDateTimeIST(iso: string): string {
   return `${date} · ${time} IST`;
 }
 
+/** Matches the one ISO-8601 shape every simulated timestamp on this app is written in
+ * (`simulation/rules.ts`'s `istAt`) — used to tell "this field holds a real timestamp" apart from
+ * an ordinary text field before formatting it, rather than guessing from the column name. */
+const ISO_LIKE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?[+-]\d{2}:\d{2}$/;
+
+export function isIsoLike(v: unknown): v is string {
+  return typeof v === 'string' && ISO_LIKE.test(v);
+}
+
+/** Jan 1 2026, 00:00 IST — the simulation's own epoch (`simulation/rules.ts`'s `SIM_EPOCH_MS`,
+ * duplicated here per this codebase's convention of a tiny shared constant over a cross-package
+ * import), used only to turn a sim timestamp into a "Day N" count for display. */
+const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+
+/** The simulated-clock display for any timestamp this app produces — "Day N, HH:MM IST" — never a
+ * raw ISO string, which is what an operational-insight table cell or drawer field used to show
+ * verbatim for every "Requested at" / "Dispatched at" / "Started at" style field. */
+export function fmtSimTime(iso: string): string {
+  const ms = new Date(iso).getTime();
+  const day = Math.max(1, Math.floor((ms - SIM_EPOCH_MS) / 86_400_000) + 1);
+  const time = new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+  return `Day ${day}, ${time} IST`;
+}
+
 export function slug(s: string): string {
   return s
     .toLowerCase()

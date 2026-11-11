@@ -2,17 +2,17 @@ import type { AgencyRow, CommsChannel, TempoItem } from '@shared';
 
 export function agencyList(hazardLabel: string): AgencyRow[] {
   return [
-    { name: 'NDRF', role: 'Lead HADR coordination, search & rescue, flood/collapse rescue', tasks: `Commanding ${hazardLabel} rescue operations across affected districts`, liaison: 'DIG Ops, NDRF HQ · [VERIFY]' },
-    { name: 'Indian Army', role: 'Mass rescue, engineering support, column deployment', tasks: 'Column movement to cut-off areas, bridging and route clearance', liaison: 'Col GS, nearest Command HQ · [VERIFY]' },
-    { name: 'Indian Navy', role: 'Coastal rescue, diving teams, ship-borne relief', tasks: 'Ships on standby for coastal evacuation and relief supply', liaison: 'Staff Officer (Ops), Naval Command · [VERIFY]' },
-    { name: 'Indian Air Force', role: 'Air evacuation, airdrop of relief material, helicopter rescue', tasks: 'Helicopter sorties for casualty evacuation and airdrops to cut-off villages', liaison: 'Command Post, nearest Air Force Station · [VERIFY]' },
-    { name: 'Indian Coast Guard', role: 'Search and rescue at sea, coastal patrol', tasks: 'Patrol and rescue along the coastline, fishermen safety advisory', liaison: 'Regional Commander, Coast Guard · [VERIFY]' },
-    { name: 'SDRF', role: 'State-level first response, local search and rescue', tasks: 'First responders in district headquarters, shelter management support', liaison: 'Commandant, SDRF · [VERIFY]' },
-    { name: 'State Police', role: 'Law and order, evacuation enforcement, traffic control', tasks: 'Evacuation enforcement in vulnerable zones, security at relief camps', liaison: 'SP Control Room · [VERIFY]' },
-    { name: 'Home Guards', role: 'Local volunteer support for evacuation and shelters', tasks: 'Shelter management, crowd control, local guidance', liaison: 'District Home Guard Commandant · [VERIFY]' },
-    { name: 'Fire Services', role: 'Fire and rescue, debris and structural hazards', tasks: 'Structural fire risk mitigation, debris cutting support', liaison: 'Chief Fire Officer · [VERIFY]' },
-    { name: 'Health Department', role: 'Medical response, trauma care, disease surveillance', tasks: 'Mobile medical units, trauma stabilisation, epidemic watch in shelters', liaison: 'CMO, District Health Office · [VERIFY]' },
-    { name: 'Civil Administration', role: 'Overall command, resource mobilisation, public communication', tasks: 'District Collector chairing the Emergency Operations Centre', liaison: 'District Collector / DM · [VERIFY]' },
+    { name: 'NDRF', role: 'Lead HADR coordination, search & rescue, flood/collapse rescue', tasks: `Commanding ${hazardLabel} rescue operations across affected districts`, liaison: 'DIG Ops, NDRF HQ' },
+    { name: 'Indian Army', role: 'Mass rescue, engineering support, column deployment', tasks: 'Column movement to cut-off areas, bridging and route clearance', liaison: 'Col GS, nearest Command HQ' },
+    { name: 'Indian Navy', role: 'Coastal rescue, diving teams, ship-borne relief', tasks: 'Ships on standby for coastal evacuation and relief supply', liaison: 'Staff Officer (Ops), Naval Command' },
+    { name: 'Indian Air Force', role: 'Air evacuation, airdrop of relief material, helicopter rescue', tasks: 'Helicopter sorties for casualty evacuation and airdrops to cut-off villages', liaison: 'Command Post, nearest Air Force Station' },
+    { name: 'Indian Coast Guard', role: 'Search and rescue at sea, coastal patrol', tasks: 'Patrol and rescue along the coastline, fishermen safety advisory', liaison: 'Regional Commander, Coast Guard' },
+    { name: 'SDRF', role: 'State-level first response, local search and rescue', tasks: 'First responders in district headquarters, shelter management support', liaison: 'Commandant, SDRF' },
+    { name: 'State Police', role: 'Law and order, evacuation enforcement, traffic control', tasks: 'Evacuation enforcement in vulnerable zones, security at relief camps', liaison: 'SP Control Room' },
+    { name: 'Home Guards', role: 'Local volunteer support for evacuation and shelters', tasks: 'Shelter management, crowd control, local guidance', liaison: 'District Home Guard Commandant' },
+    { name: 'Fire Services', role: 'Fire and rescue, debris and structural hazards', tasks: 'Structural fire risk mitigation, debris cutting support', liaison: 'Chief Fire Officer' },
+    { name: 'Health Department', role: 'Medical response, trauma care, disease surveillance', tasks: 'Mobile medical units, trauma stabilisation, epidemic watch in shelters', liaison: 'CMO, District Health Office' },
+    { name: 'Civil Administration', role: 'Overall command, resource mobilisation, public communication', tasks: 'District Collector chairing the Emergency Operations Centre', liaison: 'District Collector / DM' },
   ];
 }
 
@@ -29,16 +29,16 @@ export function commsChannelList(): CommsChannel[] {
 
 export function agencyListArunachal(hazardLabel: string): AgencyRow[] {
   return [
-    { name: 'NDRF', role: 'Lead HADR coordination, search & rescue — staged and airlifted into the state', tasks: `Commanding ${hazardLabel} rescue operations; teams flown or driven in from the nearest mainland battalion`, liaison: 'DIG Ops, NDRF HQ · [VERIFY]' },
-    { name: 'Arunachal Pradesh SDRF', role: 'State-level first response, local search and rescue', tasks: 'First responders at district headquarters, shelter management support', liaison: 'Commandant, Arunachal SDRF · [VERIFY]' },
-    { name: 'Indian Army', role: 'Mass rescue, engineering support, column and air-tasking support in mountain terrain', tasks: 'Column movement on hill roads, bridging, helicopter tasking support', liaison: 'Col GS, nearest Command HQ · [VERIFY]' },
-    { name: 'Assam Rifles', role: 'Border-area first responder, local area familiarity, route security', tasks: 'First-responder support from forward posts and border-adjacent villages', liaison: 'Sector HQ, Assam Rifles · [VERIFY]' },
-    { name: 'ITBP', role: 'High-altitude search and rescue, border-post evacuation support', tasks: 'High-altitude rescue support near the international border', liaison: 'Sector HQ, ITBP · [VERIFY]' },
-    { name: 'Indian Air Force', role: 'Air evacuation, relief airdrop, helicopter rescue to remote ALGs', tasks: 'Helicopter sorties and fixed-wing airdrops to Advanced Landing Grounds and cut-off villages', liaison: 'Command Post, nearest Air Force Station · [VERIFY]' },
-    { name: 'Border Roads Organisation (BRO)', role: 'Road and bridge clearance, debris removal on hill highways', tasks: 'Heavy-machinery debris clearance and emergency road/bridge repair', liaison: 'Chief Engineer, BRO Project · [VERIFY]' },
-    { name: 'State Police', role: 'Law and order, evacuation enforcement, traffic control', tasks: 'Evacuation enforcement, security at relief camps and staging areas', liaison: 'SP Control Room · [VERIFY]' },
-    { name: 'Health Department', role: 'Medical response, trauma care, disease surveillance', tasks: 'Mobile medical teams, trauma stabilisation, epidemic watch in shelters', liaison: 'CMO, District Health Office · [VERIFY]' },
-    { name: 'District Administration', role: 'Overall command, resource mobilisation, public communication', tasks: 'District Deputy Commissioner chairing the Emergency Operations Centre', liaison: 'Deputy Commissioner · [VERIFY]' },
+    { name: 'NDRF', role: 'Lead HADR coordination, search & rescue — staged and airlifted into the state', tasks: `Commanding ${hazardLabel} rescue operations; teams flown or driven in from the nearest mainland battalion`, liaison: 'DIG Ops, NDRF HQ' },
+    { name: 'Arunachal Pradesh SDRF', role: 'State-level first response, local search and rescue', tasks: 'First responders at district headquarters, shelter management support', liaison: 'Commandant, Arunachal SDRF' },
+    { name: 'Indian Army', role: 'Mass rescue, engineering support, column and air-tasking support in mountain terrain', tasks: 'Column movement on hill roads, bridging, helicopter tasking support', liaison: 'Col GS, nearest Command HQ' },
+    { name: 'Assam Rifles', role: 'Border-area first responder, local area familiarity, route security', tasks: 'First-responder support from forward posts and border-adjacent villages', liaison: 'Sector HQ, Assam Rifles' },
+    { name: 'ITBP', role: 'High-altitude search and rescue, border-post evacuation support', tasks: 'High-altitude rescue support near the international border', liaison: 'Sector HQ, ITBP' },
+    { name: 'Indian Air Force', role: 'Air evacuation, relief airdrop, helicopter rescue to remote ALGs', tasks: 'Helicopter sorties and fixed-wing airdrops to Advanced Landing Grounds and cut-off villages', liaison: 'Command Post, nearest Air Force Station' },
+    { name: 'Border Roads Organisation (BRO)', role: 'Road and bridge clearance, debris removal on hill highways', tasks: 'Heavy-machinery debris clearance and emergency road/bridge repair', liaison: 'Chief Engineer, BRO Project' },
+    { name: 'State Police', role: 'Law and order, evacuation enforcement, traffic control', tasks: 'Evacuation enforcement, security at relief camps and staging areas', liaison: 'SP Control Room' },
+    { name: 'Health Department', role: 'Medical response, trauma care, disease surveillance', tasks: 'Mobile medical teams, trauma stabilisation, epidemic watch in shelters', liaison: 'CMO, District Health Office' },
+    { name: 'District Administration', role: 'Overall command, resource mobilisation, public communication', tasks: 'District Deputy Commissioner chairing the Emergency Operations Centre', liaison: 'Deputy Commissioner' },
   ];
 }
 

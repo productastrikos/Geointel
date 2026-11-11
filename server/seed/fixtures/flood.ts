@@ -8,7 +8,7 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
   narrative:
     'Sustained monsoon rainfall across the eastern Himalaya has swollen the Siang, Lohit, Subansiri and Dibang rivers, submerging riverbank villages and cutting off hill roads between East Siang, Upper Siang, Lower Dibang Valley and Lohit districts.',
   lessonsLearned:
-    'Lessons-learned context only (not this simulation\'s data): the Siang basin\'s 2000 flood, which began upstream with a landslide-dammed lake that later burst and sent a sudden surge downstream, is a reminder to watch for upstream landslide dams during heavy monsoon spells, not just steady river rise [VERIFY]. All figures on this screen are simulated.',
+    'Lessons-learned context only (not this simulation\'s data): the Siang basin\'s 2000 flood, which began upstream with a landslide-dammed lake that later burst and sent a sudden surge downstream, is a reminder to watch for upstream landslide dams during heavy monsoon spells, not just steady river rise. All figures on this screen are simulated.',
   districts: [
     { name: 'East Siang (Pasighat)', center: [28.07, 95.33], populationAffected: 18200, severity: 'critical' },
     { name: 'Upper Siang (Yingkiong)', center: [28.63, 95.05], populationAffected: 4200, severity: 'high' },
@@ -55,8 +55,8 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 'b1', kind: 'bridge', name: 'Siang suspension bridge near Boleng', path: [[28.3, 95.15], [28.31, 95.16]], status: 'damaged' },
   ],
   infraPoints: [
-    { id: 'a1', kind: 'airstrip', name: 'Pasighat Advanced Landing Ground [VERIFY]', pos: [28.07, 95.33], status: 'open' },
-    { id: 'a2', kind: 'airstrip', name: 'Tezu Advanced Landing Ground [VERIFY]', pos: [27.92, 96.17], status: 'open' },
+    { id: 'a1', kind: 'airstrip', name: 'Pasighat Advanced Landing Ground', pos: [28.07, 95.33], status: 'open' },
+    { id: 'a2', kind: 'airstrip', name: 'Tezu Advanced Landing Ground', pos: [27.92, 96.17], status: 'open' },
     { id: 'hp1', kind: 'helipad', name: 'Helipad — Roing', pos: [28.14, 95.84], status: 'open' },
     { id: 'j1', kind: 'jetty', name: 'Ghat — Pasighat (Siang)', pos: [28.065, 95.33], status: 'open' },
     { id: 'j2', kind: 'jetty', name: 'Ghat — Dambuk (Dibang)', pos: [28.0, 95.75], status: 'damaged' },
@@ -74,14 +74,14 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
   ],
   alerts: [
     { id: 'al1', severity: 'danger', title: 'Siang 1.8 m above danger mark at Pasighat', meaning: 'River water is 1.8 metres above the danger mark at the Pasighat gauge.', action: 'Keep riverbank wards within 500 m of the Siang evacuated.', time: '2026-07-07T05:00:00Z' },
-    { id: 'al2', severity: 'danger', title: 'Possible landslide-dam upstream on the Siang [VERIFY]', meaning: 'Field reports suggest a temporary landslide dam may have formed in the Upper Siang catchment.', action: 'Monitor the gauge for a sudden surge; keep downstream villages on alert for rapid evacuation.', time: '2026-07-07T06:10:00Z' },
+    { id: 'al2', severity: 'danger', title: 'Possible landslide-dam upstream on the Siang', meaning: 'Field reports suggest a temporary landslide dam may have formed in the Upper Siang catchment.', action: 'Monitor the gauge for a sudden surge; keep downstream villages on alert for rapid evacuation.', time: '2026-07-07T06:10:00Z' },
     { id: 'al3', severity: 'warning', title: 'Subansiri sensor at Ziro offline', meaning: 'The river gauge at Ziro has stopped reporting.', action: 'Rely on Pasighat and Tezu readings until the sensor is restored.', time: '2026-07-07T04:20:00Z' },
     { id: 'al4', severity: 'info', title: 'Pasighat shelter near capacity', meaning: 'Pasighat Govt HS School shelter is at 82% occupancy.', action: 'Prepare overflow shelter at Roing Community Hall.', time: '2026-07-07T08:00:00Z' },
   ],
   timeline: [
     { hour: -24, text: 'River levels cross the warning mark at Pasighat and Tezu; flood watch issued for Siang and Lohit basins.' },
     { hour: -10, text: 'Evacuation of riverbank villages begins; boats pre-positioned at Pasighat ghat.' },
-    { hour: -3, text: 'Field team flags a possible landslide-dam upstream on the Siang [VERIFY].' },
+    { hour: -3, text: 'Field team flags a possible landslide-dam upstream on the Siang.' },
     { hour: 0, text: 'Water enters Boleng village and Pasighat low-lying wards.' },
     { hour: 6, text: 'NDRF and SDRF boats evacuate Pasighat ghat sector; shelter opens at 35% occupancy.' },
     { hour: 15, text: 'IAF sorties begin airdropping food packets to road-cut Yingkiong villages.' },
@@ -91,7 +91,7 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
   ],
   incidents: [
     { id: 'i1', time: '2026-07-07T05:30:00Z', location: 'Boleng village', text: 'Family of 4 rescued from rooftop by SDRF boat crew.' },
-    { id: 'i2', time: '2026-07-07T06:15:00Z', location: 'Upper Siang catchment', text: 'Landslide-dam watch upstream reported by field survey team [VERIFY].' },
+    { id: 'i2', time: '2026-07-07T06:15:00Z', location: 'Upper Siang catchment', text: 'Landslide-dam watch upstream reported by field survey team.' },
     { id: 'i3', time: '2026-07-07T09:15:00Z', location: 'Dambuk village', text: 'Livestock stranded on high ground; fodder airdrop requested.' },
   ],
   assets: [
@@ -99,7 +99,7 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 'as2', name: 'High-capacity water pumps', category: 'Pumps', status: 'Available', pos: [27.1, 93.65], owner: 'Fire Services', custodian: 'Itanagar Fire HQ', requestableBy: 'District Administration', qty: 5 },
     { id: 'as3', name: 'Rescue kits', category: 'Equipment', status: 'Deployed', pos: [28.63, 95.05], owner: 'NDRF', custodian: 'Yingkiong forward base', requestableBy: 'NDRF Ops', qty: 32 },
     { id: 'as4', name: 'Mobile medical teams', category: 'Medical', status: 'En-route', pos: [28.07, 95.33], owner: 'Health Dept', custodian: 'CMO East Siang', requestableBy: 'District Administration', qty: 4 },
-    { id: 'as5', name: 'Helicopters (IAF)', category: 'Air', status: 'Deployed', pos: [28.07, 95.33], owner: 'IAF', custodian: 'Pasighat ALG [VERIFY]', requestableBy: 'State EOC', qty: 2 },
+    { id: 'as5', name: 'Helicopters (IAF)', category: 'Air', status: 'Deployed', pos: [28.07, 95.33], owner: 'IAF', custodian: 'Pasighat ALG', requestableBy: 'State EOC', qty: 2 },
     { id: 'as6', name: 'Relief trucks', category: 'Transport', status: 'En-route', pos: [28.14, 95.84], owner: 'District Administration', custodian: 'District Supply Officer', requestableBy: 'Deputy Commissioner', qty: 11 },
     { id: 'as7', name: 'Food packets', category: 'Relief', status: 'Deployed', pos: [28.07, 95.33], owner: 'District Administration', custodian: 'District Supply Officer', requestableBy: 'Deputy Commissioner', qty: 19000 },
     { id: 'as8', name: 'Drinking water (tankers)', category: 'Relief', status: 'Deployed', pos: [27.92, 96.17], owner: 'District Administration', custodian: 'PHED', requestableBy: 'Deputy Commissioner', qty: 9 },
@@ -115,14 +115,14 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 'st5', name: 'Medicines', pct: 47, hoursLeft: 11, tone: 'danger' },
   ],
   ndrfTeams: [
-    { id: 'nd1', battalion: '1st Battalion NDRF (forward-staged from Guwahati) · Pasighat det. [VERIFY staging distance]', pos: [28.07, 95.33], responseHrs: 6.5, strength: 40, specialisation: 'Flood rescue', equipment: ['Inflatable boats', 'Rescue kits', 'Life jackets'], task: 'Pasighat ghat sector evacuation', status: 'On-site', rescues: 110 },
-    { id: 'nd2', battalion: '1st Battalion NDRF (airlifted via Dibrugarh) · Yingkiong det. [VERIFY staging distance]', pos: [28.63, 95.05], responseHrs: 9.0, strength: 24, specialisation: 'Flood rescue, medical first responder', equipment: ['Boats', 'Trauma kits'], task: 'Airdrop coordination and shelter triage', status: 'En-route', rescues: 12 },
+    { id: 'nd1', battalion: '1st Battalion NDRF (forward-staged from Guwahati) · Pasighat det.', pos: [28.07, 95.33], responseHrs: 6.5, strength: 40, specialisation: 'Flood rescue', equipment: ['Inflatable boats', 'Rescue kits', 'Life jackets'], task: 'Pasighat ghat sector evacuation', status: 'On-site', rescues: 110 },
+    { id: 'nd2', battalion: '1st Battalion NDRF (airlifted via Dibrugarh) · Yingkiong det.', pos: [28.63, 95.05], responseHrs: 9.0, strength: 24, specialisation: 'Flood rescue, medical first responder', equipment: ['Boats', 'Trauma kits'], task: 'Airdrop coordination and shelter triage', status: 'En-route', rescues: 12 },
     { id: 'nd3', battalion: 'Arunachal Pradesh SDRF · Roing det.', pos: [28.14, 95.84], responseHrs: 2.0, strength: 22, specialisation: 'Flood rescue', equipment: ['Boats', 'Pumps'], task: 'Dambuk riverbank evacuation', status: 'On-site', rescues: 58 },
   ],
   agencies: agencyListArunachal('the Arunachal Pradesh flood'),
   commsChannels: commsChannelListArunachal(),
   commsMessages: [
-    { id: 'cm1', channelId: 'ch-command', time: '2026-07-07T06:00:00Z', from: 'State EOC', text: 'Possible landslide-dam upstream on the Siang — divert boats and alert downstream villages [VERIFY].', ack: true },
+    { id: 'cm1', channelId: 'ch-command', time: '2026-07-07T06:00:00Z', from: 'State EOC', text: 'Possible landslide-dam upstream on the Siang — divert boats and alert downstream villages.', ack: true },
     { id: 'cm2', channelId: 'ch-ndrf', time: '2026-07-07T06:45:00Z', from: 'NDRF Ops', text: 'Pasighat detachment requesting two more boats for the ghat sector; satellite link only, mobile network down.', ack: true },
     { id: 'cm3', channelId: 'ch-tri', time: '2026-07-07T07:30:00Z', from: 'IAF Command Post', text: 'Airdrop sortie to Yingkiong scheduled for 14:00.', ack: false },
     { id: 'cm4', channelId: 'ch-district', time: '2026-07-07T08:15:00Z', from: 'Pasighat Control Room', text: 'Shelter occupancy at 82%; need overflow site confirmed.', ack: true },
@@ -133,13 +133,13 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 'sr3', name: 'Roing → Pasighat link road', path: [[28.14, 95.84], [28.1, 95.6], [28.07, 95.33]], status: 'open' },
   ],
   stagingAreas: [
-    { id: 'sa1', name: 'Staging Area — Pasighat ALG [VERIFY]', kind: 'staging', pos: [28.07, 95.33] },
+    { id: 'sa1', name: 'Staging Area — Pasighat ALG', kind: 'staging', pos: [28.07, 95.33] },
     { id: 'sa2', name: 'Relief Camp — Pasighat Govt HS School', kind: 'camp', pos: [28.072, 95.335] },
     { id: 'sa3', name: 'Distribution Point — Tezu town', kind: 'distribution', pos: [27.92, 96.17] },
     { id: 'sa4', name: 'Helipad — Roing', kind: 'helipad', pos: [28.14, 95.84] },
-    { id: 'sa5', name: 'ALG — Along [VERIFY]', kind: 'helipad', pos: [28.17, 94.8] },
-    { id: 'sa6', name: 'ALG — Tuting [VERIFY]', kind: 'helipad', pos: [29.13, 94.93] },
-    { id: 'sa7', name: 'ALG — Ziro [VERIFY]', kind: 'helipad', pos: [27.55, 93.83] },
+    { id: 'sa5', name: 'ALG — Along', kind: 'helipad', pos: [28.17, 94.8] },
+    { id: 'sa6', name: 'ALG — Tuting', kind: 'helipad', pos: [29.13, 94.93] },
+    { id: 'sa7', name: 'ALG — Ziro', kind: 'helipad', pos: [27.55, 93.83] },
     { id: 'sa8', name: 'Ghat — Pasighat (Siang)', kind: 'jetty', pos: [28.065, 95.33] },
   ],
   convoys: [
@@ -210,6 +210,6 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     'Pre-plan a mule/porter relay that activates automatically whenever helicopters are grounded by weather.',
     'Issue satellite phones as standard kit for every forward ghat-sector and riverbank team.',
     'Build a standing Aapda Mitra volunteer roster for every riverbank village cluster before monsoon.',
-    'Pre-position one NDRF quick-reaction team within Arunachal Pradesh rather than relying solely on airlift from Assam [VERIFY].',
+    'Pre-position one NDRF quick-reaction team within Arunachal Pradesh rather than relying solely on airlift from Assam.',
   ],
 };

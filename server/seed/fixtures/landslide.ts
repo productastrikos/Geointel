@@ -105,7 +105,7 @@ export const landslide: Omit<ScenarioData, 'kpis'> = {
     { id: 'st4', name: 'Medicines', pct: 52, hoursLeft: 13, tone: 'warning' },
   ],
   ndrfTeams: [
-    { id: 'nd1', battalion: '1st Battalion NDRF (airlifted via Tezpur) · Tawang det. [VERIFY staging distance]', pos: [27.59, 91.86], responseHrs: 8.0, strength: 32, specialisation: 'Collapsed-structure & debris search & rescue', equipment: ['Cutting tools', 'Search cameras', 'Rope rescue kit'], task: 'Sela Pass debris clearance support', status: 'En-route', rescues: 14 },
+    { id: 'nd1', battalion: '1st Battalion NDRF (airlifted via Tezpur) · Tawang det.', pos: [27.59, 91.86], responseHrs: 8.0, strength: 32, specialisation: 'Collapsed-structure & debris search & rescue', equipment: ['Cutting tools', 'Search cameras', 'Rope rescue kit'], task: 'Sela Pass debris clearance support', status: 'En-route', rescues: 14 },
     { id: 'nd2', battalion: 'Arunachal Pradesh SDRF · Bomdila det.', pos: [27.27, 92.42], responseHrs: 2.5, strength: 20, specialisation: 'Medical first responder', equipment: ['Trauma kits', 'Stretchers'], task: 'Shelter medical support', status: 'On-site', rescues: 9 },
     { id: 'nd3', battalion: 'Assam Rifles (forward post) · Dirang det.', pos: [27.36, 92.24], responseHrs: 1.0, strength: 18, specialisation: 'First responder, route security', equipment: ['First-aid kits', 'Route-clearance tools'], task: 'Debris-site cordon and first aid', status: 'On-site', rescues: 6 },
   ],
@@ -124,7 +124,7 @@ export const landslide: Omit<ScenarioData, 'kpis'> = {
     { id: 'sa1', name: 'Staging Area — Tawang', kind: 'staging', pos: [27.59, 91.86] },
     { id: 'sa2', name: 'Relief Camp — Tawang Govt HSS', kind: 'camp', pos: [27.59, 91.86] },
     { id: 'sa3', name: 'Helipad — Bomdila', kind: 'helipad', pos: [27.27, 92.42] },
-    { id: 'sa4', name: 'ALG — Mechuka [VERIFY]', kind: 'helipad', pos: [28.63, 94.26] },
+    { id: 'sa4', name: 'ALG — Mechuka', kind: 'helipad', pos: [28.63, 94.26] },
   ],
   convoys: [
     { id: 'cv1', origin: 'Bomdila depot', destination: 'Jang village (airdrop)', eta: '2026-07-19T10:00:00Z', load: 'Helicopter · food & medical supplies', pos: [27.4, 91.95] },
