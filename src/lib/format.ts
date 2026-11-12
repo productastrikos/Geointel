@@ -87,14 +87,17 @@ export function isIsoLike(v: unknown): v is string {
  * import), used only to turn a sim timestamp into a "Day N" count for display. */
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
 
-/** The simulated-clock display for any timestamp this app produces — "Day N, HH:MM IST" — never a
- * raw ISO string, which is what an operational-insight table cell or drawer field used to show
- * verbatim for every "Requested at" / "Dispatched at" / "Started at" style field. */
+/** The operational-clock display for any timestamp this app produces — "D+1 0532 IST", the
+ * standard exercise-day-relative, 24-hour, IST convention — never a raw ISO string (what an
+ * operational-insight table cell or drawer field used to show verbatim for every "Requested at" /
+ * "Dispatched at" / "Started at" style field), and never the viewer's own local timezone. */
 export function fmtSimTime(iso: string): string {
   const ms = new Date(iso).getTime();
-  const day = Math.max(1, Math.floor((ms - SIM_EPOCH_MS) / 86_400_000) + 1);
-  const time = new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
-  return `Day ${day}, ${time} IST`;
+  const day = Math.max(0, Math.floor((ms - SIM_EPOCH_MS) / 86_400_000));
+  const hhmm = new Date(ms)
+    .toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+    .replace(/\D/g, '');
+  return `D+${day} ${hhmm} IST`;
 }
 
 export function slug(s: string): string {

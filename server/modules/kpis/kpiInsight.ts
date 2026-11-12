@@ -98,6 +98,7 @@ export async function getKpiInsight(
     verification: def.verification.toLowerCase() as VerificationStatusValue,
     derivedFrom: (def.derivedFrom as string[] | null) ?? undefined,
     reportingArea: region,
+    licence: 'Exercise dataset — synthetic, for training use only. No external licence applies.',
     lastUpdatedAt: def.lastUpdatedAt.toISOString(),
   };
 

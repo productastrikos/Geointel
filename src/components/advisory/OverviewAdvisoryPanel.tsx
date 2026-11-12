@@ -15,7 +15,7 @@ export function OverviewAdvisoryPanel() {
       <div className="panel-head" style={{ padding: '16px 18px 0' }}>
         <div>
           <div className="astk-eyebrow">Where problems keep coming back, what to deal with first, and why</div>
-          <h3 className="panel-title adv-panel-title"><Sparkles size={14} /> AI Advisory</h3>
+          <h3 className="panel-title adv-panel-title"><Sparkles size={14} /> Advisory</h3>
         </div>
         <button className="app-ghost-btn btn-sm" onClick={() => navigate('/after-action?tab=drawbacks')} type="button">
           Full advisory <ChevronRight size={12} />

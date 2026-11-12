@@ -3,7 +3,6 @@ import { Search, ChevronUp, ChevronDown, Download, MapPin } from 'lucide-react';
 import { useOperationalInsights, downloadExport } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 import { StatusChip, EmptyState } from '../ui/Primitives';
-import { ProvenanceChip } from '../kpi/badges';
 import { fmtDateTime, fmtSimTime, isIsoLike } from '../../lib/format';
 
 function cell(v: string | number): string | number {
@@ -97,7 +96,6 @@ export function OperationalInsightsTable({
               ))}
               <th>Status</th>
               <th>Reporting agency</th>
-              <th>Provenance</th>
             </tr>
           </thead>
           <tbody>
@@ -123,7 +121,6 @@ export function OperationalInsightsTable({
                 ))}
                 <td><StatusChip tone={SEVERITY_TONE[r.severity ?? 'low'] ?? 'neutral'}>{r.status}</StatusChip></td>
                 <td style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>{r.reportingAgency}</td>
-                <td><ProvenanceChip provenance="simulated" /></td>
               </tr>
             ))}
           </tbody>

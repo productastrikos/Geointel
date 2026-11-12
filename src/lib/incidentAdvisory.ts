@@ -42,7 +42,7 @@ export interface IncidentAdvisory {
 }
 
 /**
- * The incident drawer's "AI Advisory" block — same rule-based, simulated convention as the per-KPI
+ * The incident drawer's advisory block — same rule-based convention as the per-KPI
  * advisory engine (`server/modules/kpis/advisoryEngine.ts`), just incident-scoped instead of KPI-scoped
  * (that engine has no incident-level entry point), so this is a small local generator rather than a
  * second ML system. Every sentence is built only from this incident's own real fields.

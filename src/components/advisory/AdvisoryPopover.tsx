@@ -44,7 +44,7 @@ export function AdvisoryPopover({ onClose }: { onClose: () => void }) {
       <div className="adv-pop-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Sparkles size={14} style={{ color: 'var(--app-advisory-soft)' }} />
-          <strong style={{ fontFamily: 'Lexend Deca', fontSize: 13 }}>AI Advisory</strong>
+          <strong style={{ fontFamily: 'Lexend Deca', fontSize: 13 }}>Advisory</strong>
           <span style={{ fontSize: 10.5, color: 'var(--app-text-faint)' }}>Updated {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
         </div>
         <button className="app-ghost-btn btn-sm" type="button" onClick={() => { onClose(); navigate('/after-action?tab=drawbacks'); }}>

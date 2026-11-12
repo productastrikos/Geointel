@@ -7,7 +7,7 @@ import { useKpiInsight, useApplyAdvisory, useKpiAdvisory } from '../../api/queri
 import { fmtOf, fmtDateTimeIST, fmtUnit, fmtTrendPct } from '../../lib/format';
 import { TrendChart } from './TrendChart';
 import { BreakdownChart } from './BreakdownChart';
-import { KpiStatusBadge, ProvenanceChip } from './badges';
+import { KpiStatusBadge } from './badges';
 import { OperationalInsightsTable } from '../tables/OperationalInsightsTable';
 import type { Horizon } from '@shared';
 
@@ -50,10 +50,11 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
     const fmt = fmtOf(data.fmt);
     const provenanceRows = [
       { label: 'Reporting agency', value: data.provenanceBlock.sourceEntity },
-      { label: 'Source document', value: data.provenanceBlock.sourceDocument },
+      { label: 'Source / dataset', value: data.provenanceBlock.sourceDocument },
+      { label: 'Method', value: data.provenanceBlock.provenance === 'derived' ? 'Derived (platform-calculated, simulated)' : 'Simulated' },
       { label: 'Reporting area', value: data.provenanceBlock.reportingArea },
       { label: 'Last updated', value: fmtDateTimeIST(data.provenanceBlock.lastUpdatedAt) },
-      { label: 'Data provenance', value: data.provenanceBlock.provenance === 'derived' ? 'Derived (platform-calculated, simulated)' : 'Simulated' },
+      { label: 'Licence', value: data.provenanceBlock.licence },
       { label: 'Verification status', value: 'Illustrative — not an official live feed' },
     ];
     const sections = [
@@ -67,7 +68,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
         { type: 'chart' as const, title: 'Trend & forecast', data: { kind: 'trend', series: data.series } },
         { type: 'chart' as const, title: data.breakdownDimensionLabel, data: { kind: 'breakdown', rows: data.breakdown } },
       ]),
-      ...(advisory ? [{ type: 'ai' as const, title: 'AI advisory', data: { headline: `${advisory.whatIsHappening} ${advisory.whyItMatters}`, applied: advisory.applied } }] : []),
+      ...(advisory ? [{ type: 'ai' as const, title: 'Advisory', data: { headline: `${advisory.whatIsHappening} ${advisory.whyItMatters}`, applied: advisory.applied } }] : []),
       { type: 'text' as const, title: 'Definition & data provenance', data: { body: `${data.description} ${data.contextualExplanation}` } },
       { type: 'table' as const, title: 'Data provenance', data: { cols: ['Field', 'Value'], rows: provenanceRows.map((r) => [r.label, r.value]) } },
       ...(isTable ? [] : [{ type: 'table' as const, title: `Breakdown ${data.breakdownDimensionLabel}`, data: { cols: ['District', 'Value'], rows: data.breakdown.map((r) => [r.label, r.value]) } }]),
@@ -125,7 +126,6 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                     </div>
                     <div className="kpi-hero-badges">
                       <KpiStatusBadge status={data.status} title={data.statusReason} />
-                      <ProvenanceChip provenance={data.provenanceBlock.provenance} />
                     </div>
                   </div>
                   <div className="callout callout-info" style={{ marginBottom: 14 }}>
@@ -229,9 +229,11 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                     </div>
                     <div className="kv">
                       <dt>Reporting agency</dt><dd>{data.provenanceBlock.sourceEntity}</dd>
-                      <dt>Source document</dt><dd>{data.provenanceBlock.sourceDocument}</dd>
+                      <dt>Source / dataset</dt><dd>{data.provenanceBlock.sourceDocument}</dd>
+                      <dt>Method</dt><dd>{data.provenanceBlock.provenance === 'derived' ? 'Derived — platform-calculated from simulated inputs' : 'Simulated'}</dd>
                       <dt>Reporting area</dt><dd>{data.provenanceBlock.reportingArea}</dd>
                       <dt>Last updated</dt><dd><Clock size={11} style={{ verticalAlign: -1, marginRight: 3 }} />{fmtDateTimeIST(data.provenanceBlock.lastUpdatedAt)}</dd>
+                      <dt>Licence</dt><dd>{data.provenanceBlock.licence}</dd>
                       <dt>Verification status</dt><dd>Illustrative — not an official live feed. Source reference: {data.provenanceBlock.sourceDocument}.</dd>
                       {data.provenanceBlock.derivedFrom && (
                         <><dt>Derived from</dt><dd>{data.provenanceBlock.derivedFrom.join(', ')}</dd></>

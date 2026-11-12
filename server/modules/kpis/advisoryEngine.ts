@@ -1,11 +1,31 @@
 import { prisma } from '../../db.js';
 import { computeKpiStatus, trendDirection, trendPct } from './kpiStatus.js';
 import { deriveKpis } from '@simulation';
+import type { SimulationState } from '@simulation';
 import { getEngine } from '../../simulation/engine.js';
 import type { AdvisoryAction, AdvisoryConfidenceValue, AdvisoryDetail, KpiModule, Severity } from '@shared';
 import type { HazardMode } from '@shared';
 
-const ADVISORY_LABEL = 'Rule-based advisory (simulated)';
+const ADVISORY_LABEL = 'Rule-based advisory';
+
+/**
+ * The real place (district) and, for NDRF, the real tasked unit callsign behind one module's
+ * advisories — pulled from the live engine state so the text names an actual location/unit instead
+ * of speaking only in KPI-label abstractions. Falls back to the KPI's own reporting area when no
+ * live engine is available (e.g. a static/offline render).
+ */
+function realPlaceAndUnit(state: SimulationState | null, module: KpiModule, fallback: string): { place: string; unit?: string } {
+  if (!state) return { place: fallback };
+  if (module === 'ndrf') {
+    const team = state.ndrfTeams.find((t) => t.status === 'Assigned') ?? state.ndrfTeams[0];
+    if (team) return { place: team.task || fallback, unit: team.battalion };
+  }
+  const worst = [...state.districts].sort((a, b) => {
+    const rank: Record<string, number> = { critical: 3, high: 2, medium: 1, low: 0 };
+    return (rank[b.severity] ?? 0) - (rank[a.severity] ?? 0);
+  })[0];
+  return { place: worst?.name ?? fallback };
+}
 
 /**
  * The advisory rule engine, isolated behind this module (brief §6: "Make the
@@ -17,31 +37,31 @@ const ADVISORY_LABEL = 'Rule-based advisory (simulated)';
  * (AdvisoryDetail) would not need to change.
  */
 
-const MODULE_ACTION_TEMPLATES: Record<KpiModule, (kpiLabel: string, sourceEntity: string) => AdvisoryAction[]> = {
-  situational_awareness: (kpiLabel, sourceEntity) => [
-    { text: `Dispatch a field assessment team to the worst-affected zones for ${kpiLabel}`, ownerAgency: 'DDMA', etaHours: 4 },
-    { text: `Cross-check ${kpiLabel.toLowerCase()} against the latest ${sourceEntity} report before briefing the EOC`, ownerAgency: sourceEntity, etaHours: 2 },
-    { text: 'Flag the affected districts on the situational map for commander review', ownerAgency: 'State EOC', etaHours: 1 },
+const MODULE_ACTION_TEMPLATES: Record<KpiModule, (place: string, unit: string | undefined, sourceEntity: string) => AdvisoryAction[]> = {
+  situational_awareness: (place, _unit, sourceEntity) => [
+    { text: `Dispatch field assessment team to ${place}`, ownerAgency: 'DDMA', etaHours: 4 },
+    { text: `Verify figures against latest ${sourceEntity} report before briefing SDMA`, ownerAgency: sourceEntity, etaHours: 2 },
+    { text: `Flag ${place} on the situational map for commander review`, ownerAgency: 'SDMA', etaHours: 1 },
   ],
-  resources: (kpiLabel, sourceEntity) => [
-    { text: `Raise a replenishment request through the Resources module for ${kpiLabel.toLowerCase()}`, ownerAgency: 'District Supply Officer', etaHours: 6 },
-    { text: `Reallocate available stock from lower-severity districts to cover the gap`, ownerAgency: 'SEOC / DEOC', etaHours: 4 },
-    { text: `Confirm current figures with ${sourceEntity} before escalating`, ownerAgency: sourceEntity, etaHours: 2 },
+  resources: (place, _unit, sourceEntity) => [
+    { text: `Raise replenishment request to ${place} via District Supply Officer`, ownerAgency: 'District Supply Officer', etaHours: 6 },
+    { text: `Reallocate stock from lower-severity districts to ${place}`, ownerAgency: 'SDMA / DDMA', etaHours: 4 },
+    { text: `Confirm current figures with ${sourceEntity}`, ownerAgency: sourceEntity, etaHours: 2 },
   ],
-  ndrf: (kpiLabel, _sourceEntity) => [
-    { text: `Task an additional NDRF team to address ${kpiLabel.toLowerCase()}`, ownerAgency: 'NDRF Battalion HQ', etaHours: 3 },
-    { text: 'Review the pending rescue mission queue and re-prioritise by severity', ownerAgency: 'NDRF Operations Control Room', etaHours: 1 },
-    { text: 'Request air support if ground response time continues to breach threshold', ownerAgency: 'IAF Liaison', etaHours: 6 },
+  ndrf: (place, unit) => [
+    { text: unit ? `Re-task ${unit} to ${place}` : `Task additional NDRF team to ${place}`, ownerAgency: 'NDRF Bn HQ', etaHours: 3 },
+    { text: 'Re-prioritise pending rescue mission queue by severity', ownerAgency: 'NDRF Ops Control Room', etaHours: 1 },
+    { text: `Request IAF air support for ${place} if ground response continues past SLA`, ownerAgency: 'IAF', etaHours: 6 },
   ],
-  operations: (kpiLabel, _sourceEntity) => [
-    { text: `Identify an alternate route to restore delivery flow affecting ${kpiLabel.toLowerCase()}`, ownerAgency: 'PWD / BRO', etaHours: 8 },
-    { text: 'Re-sequence the delivery schedule to prioritise the most overdue consignments', ownerAgency: 'Logistics Dispatch', etaHours: 2 },
-    { text: 'Open a dedicated comms channel with the affected district control room', ownerAgency: 'District Control Room', etaHours: 1 },
+  operations: (place) => [
+    { text: `BRO/PWD to clear or identify alternate route into ${place}`, ownerAgency: 'BRO / PWD', etaHours: 8 },
+    { text: 'Re-sequence delivery schedule, most-overdue consignments first', ownerAgency: 'Logistics Dispatch', etaHours: 2 },
+    { text: `Open comms channel with ${place} control room`, ownerAgency: 'District Control Room', etaHours: 1 },
   ],
-  after_action: (kpiLabel, _sourceEntity) => [
-    { text: `Assign an owner and due date to close out the gap behind ${kpiLabel.toLowerCase()}`, ownerAgency: 'After-Action Review Board', etaHours: 24 },
-    { text: 'Schedule a joint tri-service review of the affected procedure', ownerAgency: 'State EOC', etaHours: 48 },
-    { text: 'Update the training calendar to cover the identified gap', ownerAgency: 'Training Cell', etaHours: 72 },
+  after_action: (place) => [
+    { text: `Assign owner and due date to close the gap at ${place}`, ownerAgency: 'AAR Board', etaHours: 24 },
+    { text: 'Schedule joint tri-service review of the affected procedure', ownerAgency: 'SDMA', etaHours: 48 },
+    { text: 'Update training calendar to cover the identified gap', ownerAgency: 'Training Cell', etaHours: 72 },
   ],
 };
 
@@ -82,24 +102,27 @@ export async function generateAdvisoriesForScenario(scenarioId: string, hazard?:
     const direction = trendDirection(value, previousValue);
     const pct = trendPct(value, previousValue);
     const moduleKey = k.module.toLowerCase() as KpiModule;
+    const { place, unit } = realPlaceAndUnit(engine?.state ?? null, moduleKey, k.sourceEntity);
     const actionsFn = MODULE_ACTION_TEMPLATES[moduleKey] ?? MODULE_ACTION_TEMPLATES.situational_awareness;
-    const actions = actionsFn(k.label, k.sourceEntity).slice(0, status === 'critical' ? 4 : 2);
+    const actions = actionsFn(place, unit, k.sourceEntity).slice(0, status === 'critical' ? 4 : 2);
+    const u = k.unit ? ` ${k.unit}` : '';
+    const trendText = direction === 'flat'
+      ? (status === 'critical' ? 'no improvement' : 'holding steady')
+      : `${direction === 'up' ? 'up' : 'down'} ${Math.abs(pct)}%`;
 
     results.push({
       id: `kpi:${k.id}`,
       module: moduleKey,
       kpiId: k.key,
       label: ADVISORY_LABEL,
-      whatIsHappening: `${k.label} is ${value}${k.unit ? ` ${k.unit}` : ''}, ${
-        direction === 'flat'
-          ? status === 'critical' ? 'remaining at a critical level with no improvement' : 'holding steady'
-          : `${direction === 'up' ? 'up' : 'down'} ${Math.abs(pct)}%`
-      } vs the previous period.`,
+      // BLUF first: action-oriented, names the real place/unit — then situation (whyItMatters),
+      // then recommendation (actions), matching staff-report convention rather than prose.
+      whatIsHappening: `${status === 'critical' ? 'CRITICAL' : 'WATCH'}: ${k.label} ${value}${u} at ${place}${unit ? ` — ${unit} tasked` : ''}, ${trendText} vs prior period.`,
       whyItMatters: reason,
       actions,
       expectedEffect: status === 'critical'
-        ? `Bringing ${k.label.toLowerCase()} back toward target (${k.target ?? 'n/a'}${k.unit ? ` ${k.unit}` : ''}) would move this KPI out of the critical band.`
-        : `Addressing this now should prevent ${k.label.toLowerCase()} from reaching the critical threshold.`,
+        ? `Target ${k.target ?? 'n/a'}${u}. Clearing the critical band requires closing this gap.`
+        : `Acting now holds this short of the critical threshold.`,
       confidence: confidenceFor(status, direction, k.goodUp),
       severity: severityFor(status),
       applied: false,
@@ -130,10 +153,10 @@ export async function advisoryForKpi(scenarioId: string, kpiKey: string, hazard?
     module: k.module.toLowerCase() as KpiModule,
     kpiId: k.key,
     label: ADVISORY_LABEL,
-    whatIsHappening: `${k.label} is within its target range.`,
-    whyItMatters: 'No threshold has been breached — this is a status check, not an alert.',
-    actions: [{ text: 'Continue routine monitoring at the current reporting interval', ownerAgency: k.sourceEntity, etaHours: 24 }],
-    expectedEffect: 'Maintains current performance; no corrective action required.',
+    whatIsHappening: `ON TRACK: ${k.label} within target range.`,
+    whyItMatters: 'No threshold breached — status check only, not an alert.',
+    actions: [{ text: 'Continue routine monitoring at current reporting interval', ownerAgency: k.sourceEntity, etaHours: 24 }],
+    expectedEffect: 'No corrective action required.',
     confidence: 'low',
     severity: 'low',
     applied: false,

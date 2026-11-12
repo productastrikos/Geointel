@@ -25,7 +25,7 @@ export function AdvisoryStrip({ pageId, module }: { pageId: string; module: KpiM
   return (
     <div className={`ax-strip axt-${level}`}>
       <div className="ax-strip-head">
-        <span className="ax-strip-brand"><Sparkles size={12} /> AI Advisory</span>
+        <span className="ax-strip-brand"><Sparkles size={12} /> Advisory</span>
         <span className="ax-strip-text">{top ? top.whatIsHappening : 'No unusual activity flagged for this module.'}</span>
         <button className="ax-strip-btn" onClick={toggle} type="button">
           {open ? 'Hide' : `Show ${data.length}`} {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}

@@ -452,6 +452,14 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .geo-crumb { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--app-text-faint); white-space:nowrap; }
 .geo-crumb strong { color:var(--app-text); }
 
+/* The one permanent, slim "this is an exercise" marker (brief: replaces every per-card/table
+ * SIMULATED/DERIVED/AI chip) — a single fixed badge in the header, visible on every page. */
+.exercise-tag {
+  flex-shrink: 0; white-space: nowrap; font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+  padding: 3px 8px; border-radius: 4px; color: var(--app-warning-strong);
+  background: var(--app-warning-bg); border: 1px solid var(--app-warning-border);
+}
+
 .sync-pill {
   display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 10px; border-radius:999px; cursor:pointer;
   border:1px solid var(--app-success-border); background:var(--app-success-bg); color:var(--app-success);

@@ -3,6 +3,7 @@ import { useStore } from '../../store/uiStore';
 import { useSimControls, useSimTick, useSimAt, useSimIncidents } from '../../store/simulationStore';
 import { useSimulationControl, useDemoShowRejectedPath } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
+import { fmtSimTime } from '../../lib/format';
 
 const SPEEDS: (1 | 10 | 60)[] = [1, 10, 60];
 type Phase = 'warning' | 'impact' | 'peak_response' | 'recovery';
@@ -50,13 +51,13 @@ export function SimulationControls() {
     );
   }
 
-  const timeLabel = at ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--';
+  const timeLabel = at ? fmtSimTime(at) : 'D+0 ---- IST';
 
   return (
     <div className="sim-controls hide-mobile">
-      <span className="sim-badge" title="All figures on this screen are simulated for demonstration">
+      <span className="sim-badge" title="Exercise clock — tick count and scenario time, IST">
         {!connected && <span className="sim-reconnecting">Reconnecting…</span>}
-        {connected && <>Simulation · Tick {tick} · {timeLabel}{demoMode && ' · Demo mode'}</>}
+        {connected && <>Tick {tick} · {timeLabel}{demoMode && ' · Demo mode'}</>}
       </span>
 
       {canControl && (

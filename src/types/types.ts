@@ -577,6 +577,10 @@ export interface KpiProvenanceBlock {
   verification: VerificationStatusValue;
   derivedFrom?: string[];
   reportingArea: string;
+  /** Always the same fixed exercise-dataset notice — this platform has no externally-licensed feed,
+   * so there is nothing per-KPI to vary here; shown anyway so the drill-down answers the question
+   * rather than omitting it. */
+  licence: string;
   /** ISO timestamp; the client formats it in IST per the contract. */
   lastUpdatedAt: string;
 }
@@ -648,6 +652,7 @@ export interface SourceEntry {
   name: string;
   provides: string;
   provenance: ProvenanceType;
+  licence: string;
   externalUrl?: string;
   verified: boolean;
   /** From the most recent `npm run check:links` run (`server/seed/linkCheckStatus.json`) — `undefined`

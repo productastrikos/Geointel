@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fmtPct, fmtCount, fmtFull, fmtUnit, fmtTrendPct, fmtOf } from './format';
+import { fmtPct, fmtCount, fmtFull, fmtUnit, fmtTrendPct, fmtOf, fmtSimTime } from './format';
 
 /** A value that already carries its own unit suffix (fmtPct always bakes in "%") must never have that
  * same unit appended again — the "98.0% %" / "Target 77.0% %" bug. */
@@ -36,5 +36,19 @@ describe('fmtTrendPct', () => {
     expect(fmtTrendPct(0.01)).toBe('No change');
     expect(fmtTrendPct(0.1)).toBe('+0.1%');
     expect(fmtTrendPct(-0.1)).toBe('-0.1%');
+  });
+});
+
+describe('fmtSimTime', () => {
+  const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+
+  it('renders "D+0 HHMM IST" for a timestamp on the scenario\'s first day', () => {
+    const iso = new Date(SIM_EPOCH_MS + 5.5 * 3600 * 1000).toISOString(); // 05:30 UTC = 11:00 IST
+    expect(fmtSimTime(iso)).toBe('D+0 1100 IST');
+  });
+
+  it('advances the exercise-day count exactly every 24h, independent of the viewer\'s own timezone', () => {
+    const iso = new Date(SIM_EPOCH_MS + 86_400_000 + 2 * 3600 * 1000).toISOString(); // +1 day, 02:00 UTC = 07:30 IST
+    expect(fmtSimTime(iso)).toBe('D+1 0730 IST');
   });
 });

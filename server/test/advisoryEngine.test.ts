@@ -12,10 +12,10 @@ describe('advisoryEngine (brief §6: rule-based, simulated, isolated module)', (
     expect(advisories.every((a) => a.severity === 'critical' || a.severity === 'high')).toBe(true);
   });
 
-  it('every advisory is labelled as a simulated rule-based advisory, never a real model', async () => {
+  it('every advisory is labelled as a rule-based advisory, never a real model', async () => {
     const scenario = await prisma.scenario.findUnique({ where: { hazard: 'FLOOD' } });
     const advisories = await generateAdvisoriesForScenario(scenario!.id);
-    for (const a of advisories) expect(a.label).toBe('Rule-based advisory (simulated)');
+    for (const a of advisories) expect(a.label).toBe('Rule-based advisory');
   });
 
   it('ranks advisories by severity, most critical first', async () => {

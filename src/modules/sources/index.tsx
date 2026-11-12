@@ -55,13 +55,14 @@ export default function Sources() {
       <Panel title="Reference sources" eyebrow="Links are clickable only once npm run check:links has confirmed them from this network" flush>
         <div className="table-wrap">
           <table className="app-table">
-            <thead><tr><th>Source</th><th>Provides</th><th>Provenance</th><th>Link</th></tr></thead>
+            <thead><tr><th>Source</th><th>Provides</th><th>Method</th><th>Licence</th><th>Link</th></tr></thead>
             <tbody>
               {(data ?? []).map((s) => (
                 <tr key={s.id}>
                   <td style={{ fontWeight: 700 }}>{s.name}</td>
                   <td>{s.provides}</td>
                   <td><ProvenanceChip provenance={s.provenance} /></td>
+                  <td style={{ color: 'var(--app-text-faint)', fontSize: 11, maxWidth: 220 }}>{s.licence}</td>
                   <td>
                     {!s.externalUrl ? (
                       <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file — source to be confirmed</span>

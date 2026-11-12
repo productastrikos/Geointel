@@ -1,6 +1,6 @@
 import { ChevronRight, Info, Table2 } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
-import { ProvenanceChip, KpiStatusBadge, TrendArrow } from './badges';
+import { KpiStatusBadge, TrendArrow } from './badges';
 import { fmtOf, fmtUnit } from '../../lib/format';
 import type { KpiPolarity } from '@shared';
 
@@ -96,7 +96,6 @@ export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode })
       <ThresholdLine p={p} />
       <div className="kpi-foot">
         {p.status && <KpiStatusBadge status={p.status} />}
-        {p.provenance && <ProvenanceChip provenance={p.provenance} />}
         <span className="kpi-more">View details <ChevronRight size={12} /></span>
       </div>
     </button>

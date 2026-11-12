@@ -53,6 +53,8 @@ export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
         </div>
       </a>
 
+      <span className="exercise-tag" title="This is a training exercise scenario — every reading on this platform is simulated for the exercise, not a live feed.">EXERCISE SCENARIO</span>
+
       <span className="geo-crumb hide-mobile">India › <strong>{scenario.region}</strong></span>
 
       <span className="header-spacer" />
@@ -75,7 +77,7 @@ export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
           type="button"
         >
           <Sparkles size={15} />
-          <span>AI Advisory</span>
+          <span>Advisory</span>
           {criticalCount > 0 && <span className="ai-top-count">{criticalCount}</span>}
         </button>
         {advisoryOpen && <AdvisoryPopover onClose={toggleAdvisory} />}
