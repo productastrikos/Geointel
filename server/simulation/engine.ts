@@ -11,6 +11,7 @@ import { env } from '../config.js';
 import { broadcast } from '../plugins/websocket.js';
 import { loadBaselineFromDb } from '../lib/scenarioRepo.js';
 import { persistKpiSnapshots, persistStateSnapshot, persistEvents, clearSimulationHistory } from './persistence.js';
+import { moversToWire } from './mappers.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
 const KPI_PERSIST_EVERY_TICKS = 10;
@@ -103,6 +104,7 @@ export function tickPayload(instance: EngineInstance, events: SimulationEventRec
     kpis: deriveKpis(instance.state),
     positions: Object.fromEntries(instance.state.movers.map((m) => [m.id, m.pos])),
     ndrfPositions: Object.fromEntries(instance.state.ndrfTeams.map((t) => [t.id, t.pos])),
+    movers: moversToWire(instance.state),
     alerts: instance.state.alerts,
     incidents: instance.state.incidents,
     assistanceRequests: instance.state.assistanceRequests,

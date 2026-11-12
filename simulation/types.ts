@@ -202,6 +202,22 @@ export interface LiveRoutineMission {
 export interface LiveMover extends MovingAsset {
   progress: number;
   pos: LatLng;
+  /** Where this mover is currently headed — the client draws a dashed line from `pos` to here, and a
+   * short label. Helicopters cycle base -> worst-need village (landing zone) -> nearest relief camp
+   * -> base; boats (flood/cyclone only) cycle the nearest at-risk village <-> nearest relief camp;
+   * vehicles follow a real road's own geometry and halt in place for as long as that specific road
+   * stays blocked, rather than every vehicle in the scenario freezing for any blockage anywhere. */
+  destination?: LatLng;
+  legLabel?: string;
+  /** Minutes until `destination` at this mover's current speed — omitted while stalled or with no
+   * destination yet. */
+  etaMinutes?: number;
+  /** Which stop in its base/LZ/camp cycle `destination` currently is (helicopters/boats only). */
+  legIndex?: number;
+  /** The specific road a vehicle mover is currently following (vehicles only). */
+  roadId?: string;
+  /** True only while a vehicle is halted at a blocked road — distinct from merely "between legs". */
+  stalled?: boolean;
 }
 
 /** Every meaningful state transition the engine makes — the AAR replay / dedicated-tracking log. */

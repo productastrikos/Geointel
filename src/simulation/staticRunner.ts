@@ -22,6 +22,10 @@ export function startStaticEngine(hazard: HazardMode, baseline: ScenarioBaseline
       tick: state.tick, at: state.at, kpis: deriveKpis(state),
       positions: Object.fromEntries(state.movers.map((m) => [m.id, m.pos])),
       ndrfPositions: Object.fromEntries(state.ndrfTeams.map((t) => [t.id, t.pos])),
+      movers: state.movers.map((m) => ({
+        id: m.id, kind: m.kind, name: m.name, path: m.path, pos: m.pos,
+        destination: m.destination, legLabel: m.legLabel, stalled: m.stalled, etaMinutes: m.etaMinutes,
+      })),
       alerts: state.alerts,
       incidents: state.incidents,
       assistanceRequests: state.assistanceRequests,

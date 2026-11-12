@@ -60,6 +60,15 @@ export interface MovingAsset {
   kind: 'team' | 'vehicle' | 'boat' | 'helicopter';
   name: string;
   path: LatLng[];
+  pos?: LatLng;
+  /** Where it's currently headed — the map draws a dashed line from `pos` to here. */
+  destination?: LatLng;
+  /** Short status label, e.g. "To landing zone" / "En route via NH-13" / "Halted — NH-13 blocked". */
+  legLabel?: string;
+  /** True only while a vehicle is halted at a blocked road. */
+  stalled?: boolean;
+  /** Minutes until `destination` at current speed — omitted while stalled or with no destination. */
+  etaMinutes?: number;
 }
 
 export interface HazardFootprint {

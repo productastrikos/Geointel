@@ -1563,15 +1563,34 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .leaflet-popup-content-wrapper { background:var(--app-bg-elevated) !important; color:var(--app-text) !important; border-radius:10px !important; box-shadow:var(--app-shadow-lg) !important; }
 .leaflet-popup-tip { background:var(--app-bg-elevated) !important; }
 
-.map-controls { position:absolute; top:12px; right:12px; z-index:800; display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;
+/* z-index 1150: comfortably above .app-header's 1100, so a map's floating controls/layer panel are
+ * never hidden behind the sticky header when a scrolled page brings them into the same screen region. */
+.map-controls { position:absolute; top:12px; right:12px; z-index:1150; display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;
   padding:6px; border-radius:12px; background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-md); }
-.map-title { position:absolute; top:12px; left:12px; z-index:800; padding:10px 14px; border-radius:12px; pointer-events:none;
+.map-title { position:absolute; top:12px; left:12px; z-index:1150; padding:10px 14px; border-radius:12px; pointer-events:none;
   background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-md); }
 .map-title-name { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:13px; color:var(--app-text); }
-.map-float { position:absolute; z-index:800; padding:10px 12px 12px; border-radius:12px; min-width:250px; max-width:300px;
+.map-float { position:absolute; z-index:1150; padding:10px 12px 12px; border-radius:12px; min-width:250px; max-width:300px;
   background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-lg); animation:slide-up .18s cubic-bezier(.22,1,.36,1); }
 .map-layers { top:64px; right:12px; }
 .map-legend { bottom:24px; left:12px; width:238px; max-height:calc(100% - 110px); overflow-y:auto; min-width:0; }
+.asset-layer-panel { width:200px; }
+.asset-layer-head { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:12px; color:var(--app-text); margin-bottom:6px; }
+.asset-layer-row { display:flex; align-items:center; justify-content:space-between; width:100%; margin:0; padding:3px 0; font-size:12px; }
+.asset-layer-count { color:var(--app-text-faint); font-weight:700; font-size:11px; }
+.asset-layer-static { color:var(--app-text-muted); }
+.asset-follow-active { margin-top:8px; width:100%; justify-content:center; }
+.mover-cluster-icon div { display:flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:999px;
+  background:var(--app-accent); color:var(--app-on-accent); font-size:11px; font-weight:700; border:2px solid var(--app-bg-elevated);
+  box-shadow:var(--app-shadow-md); }
+
+.map-basemap-switcher-wrap { position:absolute; bottom:24px; right:12px; z-index:1150; }
+.map-basemap-switcher { display:flex; gap:2px; padding:3px; border-radius:10px; background:var(--app-bg-elevated);
+  border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-md); }
+.map-basemap-btn { border:none; background:transparent; color:var(--app-text-muted); font-size:11px; font-weight:600;
+  padding:5px 10px; border-radius:7px; cursor:pointer; }
+.map-basemap-btn:hover { color:var(--app-text); background:var(--app-surface-soft); }
+.map-basemap-btn.is-active { background:var(--app-accent); color:var(--app-on-accent); }
 .map-banner { position:absolute; left:50%; transform:translateX(-50%); bottom:28px; z-index:800; display:flex; align-items:center; gap:7px;
   padding:6px 12px; border-radius:999px; font-size:11px; font-weight:700;
   background:var(--app-bg-elevated); color:var(--app-warning); border:1px solid var(--app-warning-border); box-shadow:var(--app-shadow-md); }
@@ -1592,7 +1611,8 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 
 .mover-icon { background:transparent !important; border:none !important; }
 .mover-icon-badge { position:relative; border-radius:999px; display:flex; align-items:center; justify-content:center;
-  box-shadow:0 0 0 2px rgba(255,255,255,.75), var(--app-shadow-md); transition:box-shadow .15s ease; }
+  box-shadow:0 0 0 2px rgba(255,255,255,.75), var(--app-shadow-md); transition:box-shadow .15s ease, transform .3s linear; }
+.mover-icon-badge.is-stalled { opacity:.6; box-shadow:0 0 0 2px var(--app-danger), var(--app-shadow-md); }
 .mover-icon-glyph { font-size:14px; line-height:1; filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
 .mover-icon-heading { position:absolute; top:-2px; left:50%; width:0; height:0;
   border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:8px solid; transform-origin:center 14px; }

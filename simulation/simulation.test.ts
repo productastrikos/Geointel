@@ -10,6 +10,7 @@ import { setRoadStatus } from './events.js';
 import { deriveKpis } from './kpiDerive.js';
 import { deriveOperationalInsights } from './insightRows.js';
 import { PHASE_TICKS } from './realism.js';
+import { interpolatePath, haversineKm } from './geo.js';
 import type { SimulationState } from './types.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
@@ -317,6 +318,56 @@ describe('assistance-request growth stays bounded (guards against the auto-dispa
           const incidentCount = Math.max(1, state.incidents.length);
           expect(state.assistanceRequests.length).toBeLessThanOrEqual(MAX_REQUESTS_PER_INCIDENT * incidentCount);
         }
+      }
+    });
+  }
+});
+
+describe('moving assets (Stage 2: positions come from the engine, not animated client-side)', () => {
+  for (const hazard of HAZARDS) {
+    it(`${hazard}: every mover's position changes over time, and each stays on its own route`, () => {
+      let state = createInitialState(hazard, fixtures[hazard], `movers-${hazard}`);
+      const seenPositions = new Map<string, Set<string>>();
+
+      for (let tick = 1; tick <= 300; tick++) {
+        state = advanceTick(state).state;
+        for (const m of state.movers) {
+          const key = `${m.pos[0].toFixed(6)},${m.pos[1].toFixed(6)}`;
+          const seen = seenPositions.get(m.id) ?? new Set<string>();
+          seen.add(key);
+          seenPositions.set(m.id, seen);
+
+          // A vehicle currently following a road must sit on that exact road's own geometry at its
+          // own current progress, not drift off it — exactly the invariant `advanceVehicleMover`
+          // (simulation/rules.ts) is supposed to hold every tick it isn't stalled. Skipped while
+          // stalled: a vehicle halted at a blocked road it hasn't reached yet legitimately sits at
+          // its own last real position, not snapped onto that road's line.
+          if (m.kind !== 'helicopter' && m.kind !== 'boat' && m.roadId && !m.stalled) {
+            const road = state.roads.find((r) => r.id === m.roadId);
+            if (road) {
+              const expected = interpolatePath(road.path, m.progress);
+              const driftKm = haversineKm(m.pos, expected);
+              expect(driftKm, `${hazard} mover ${m.id} is not exactly at its own progress on road ${road.id} at tick ${tick}`).toBeLessThan(0.01);
+            }
+          }
+        }
+      }
+
+      // Helicopters and boats always fly/sail their base-LZ-camp loop (no blocking concept applies
+      // to them), so every one of them must show real movement over the window. Ground vehicles can
+      // legitimately spend the whole window stalled at a road that hasn't reopened yet, so they're
+      // only required to move if at least one of them wasn't stalled throughout.
+      for (const m of state.movers) {
+        const moved = (seenPositions.get(m.id)?.size ?? 0) > 1;
+        if (m.kind === 'helicopter' || m.kind === 'boat') {
+          expect(moved, `${hazard}: ${m.kind} mover ${m.id} never moved over 300 ticks`).toBe(true);
+        }
+      }
+      const groundMovers = state.movers.filter((m) => m.kind !== 'helicopter' && m.kind !== 'boat');
+      const anyGroundMoverFree = groundMovers.some((m) => !m.stalled);
+      if (anyGroundMoverFree) {
+        const anyGroundMoverMoved = groundMovers.some((m) => (seenPositions.get(m.id)?.size ?? 0) > 1);
+        expect(anyGroundMoverMoved, `${hazard}: no ground mover moved despite at least one being unstalled`).toBe(true);
       }
     });
   }

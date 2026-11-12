@@ -8,8 +8,7 @@ import { OverviewAdvisoryPanel } from '../../components/advisory/OverviewAdvisor
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { AlertsSummaryCard } from '../../components/alerts/AlertsSummaryCard';
 import { MapPanel, LegendRow, LayerToggle } from '../../components/map/MapPanel';
-import { MovingMarker } from '../../components/map/MovingMarker';
-import { FollowController } from '../../components/map/FollowController';
+import { MoversLayer, AssetLayerPanel } from '../../components/map/MoversLayer';
 import { SelectedAssetCard } from '../../components/map/SelectedAssetCard';
 import { EventFocusCard } from '../../components/map/EventFocusCard';
 import { IndiaOverviewMap, type StateSummary } from '../../components/map/IndiaOverviewMap';
@@ -23,9 +22,9 @@ import { getMapRegion } from '../../lib/mapRegions';
 import { locateEvent } from '../../lib/eventLocation';
 import { buildBriefingSteps } from '../../lib/briefingSteps';
 import { useStore } from '../../store/uiStore';
-import { useSimIncidents, useSimAssistanceRequests } from '../../store/simulationStore';
+import { useSimIncidents, useSimAssistanceRequests, useSimMovers } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
-import type { HazardMode } from '@shared';
+import type { HazardMode, MovingAsset } from '@shared';
 
 const AP_HAZARDS: HazardMode[] = ['flood', 'landslide', 'seismic'];
 const BRIEFING_STEP_MS = 8000;
@@ -84,12 +83,30 @@ export default function SituationalAwareness() {
   // opt-in via the toggles below, not a pre-loaded wall of markers.
   const [layers, setLayers] = useState({
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: false, roads: false, infra: false, moving: false,
+    sensors: false, shelters: false, roads: false, infra: false,
   });
+  // Every asset-type layer visible by default — this is the one map whose whole point is showing
+  // rescue/relief activity, so movers start on rather than behind an extra opt-in click.
+  const [visibleMoverKinds, setVisibleMoverKinds] = useState<Set<MovingAsset['kind']>>(
+    () => new Set<MovingAsset['kind']>(['helicopter', 'boat', 'vehicle', 'team']),
+  );
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [followingId, setFollowingId] = useState<string | null>(null);
   const [mapView, setMapView] = useState<'state' | 'india'>('state');
-  const selectedAsset = scenario.movingAssets.find((m) => m.id === selectedAssetId) ?? null;
+  // The live, engine-computed mover stream (position/destination/leg/ETA recomputed every tick on
+  // the server) — falls back to the REST scenario snapshot only until the first WS message arrives.
+  const liveMovers = useSimMovers(hazardMode);
+  const movers = liveMovers.length > 0 ? liveMovers : scenario.movingAssets;
+  const selectedAsset = movers.find((m) => m.id === selectedAssetId) ?? null;
+  const followedAsset = movers.find((m) => m.id === followingId);
+
+  function toggleMoverKind(kind: MovingAsset['kind'], on: boolean) {
+    setVisibleMoverKinds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(kind); else next.delete(kind);
+      return next;
+    });
+  }
 
   // The incident timeline's selection (brief §9 follow-up: pan/zoom/highlight the map to a chosen
   // event, with a "Return to live" way back). `null` means live — the map stays on its normal
@@ -218,7 +235,6 @@ export default function SituationalAwareness() {
               <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
               <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
               <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} />
-              <LayerToggle checked={layers.moving} onChange={(v) => setLayers((l) => ({ ...l, moving: v }))} label="Rescue & relief activity" />
             </>
           )
         }
@@ -237,6 +253,7 @@ export default function SituationalAwareness() {
           fitTargets={fitTargets}
           height={540}
           titleText={scenario.region}
+          defaultBasemap="satellite"
           overlay={(
             <>
               {selectedAsset && (
@@ -320,13 +337,21 @@ export default function SituationalAwareness() {
             </CircleMarker>
           ))}
 
-          {layers.moving && scenario.movingAssets.map((m) => (
-            <MovingMarker
-              key={m.id} id={m.id} path={m.path} name={m.name} kind={m.kind}
-              color={mt[MOVING_TONE[m.kind] ?? 'accent']} selected={selectedAssetId === m.id} onSelect={setSelectedAssetId}
-            />
-          ))}
-          <FollowController followId={followingId} />
+          <MoversLayer
+            movers={movers}
+            colorFor={(m) => mt[MOVING_TONE[m.kind] ?? 'accent']}
+            visibleKinds={visibleMoverKinds}
+            selectedId={selectedAssetId}
+            onOpen={setSelectedAssetId}
+          />
+          <AssetLayerPanel
+            movers={movers}
+            ndrfCount={scenario.ndrfTeams.length}
+            visibleKinds={visibleMoverKinds}
+            onToggleKind={toggleMoverKind}
+            followed={followedAsset}
+            onStopFollow={() => setFollowingId(null)}
+          />
           {mapTarget && (
             <CircleMarker
               center={mapTarget.pos as any} radius={16}

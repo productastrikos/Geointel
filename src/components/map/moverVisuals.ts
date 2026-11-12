@@ -67,12 +67,22 @@ export function etaLabel(kind: MoverKind, remainingKm: number): string {
   return `ETA ${hrs.toFixed(1)}h`;
 }
 
-export function moverIcon(kind: MoverKind, color: string, headingDeg: number, selected: boolean): L.DivIcon {
+/** A "vehicle" mover whose name says "ambulance" gets the same badge with a small white cross
+ * overlay instead of a second data kind — distinguishes trucks from ambulances visually without a
+ * schema change. */
+export function isAmbulanceName(name: string): boolean {
+  return /ambulance/i.test(name);
+}
+
+export function moverIcon(
+  kind: MoverKind, color: string, headingDeg: number, selected: boolean, opts: { stalled?: boolean; ambulance?: boolean } = {},
+): L.DivIcon {
   const size = selected ? 34 : 28;
+  const badgeColor = opts.ambulance ? '#C0392B' : color;
   const html = `
-    <div class="mover-icon-badge" style="width:${size}px;height:${size}px;background:${color};${selected ? 'box-shadow:0 0 0 3px rgba(255,255,255,0.55),0 0 0 6px ' + color + '66;' : ''}">
-      <span class="mover-icon-glyph">${MOVER_SYMBOL[kind]}</span>
-      <span class="mover-icon-heading" style="transform:translate(-50%,-50%) rotate(${headingDeg}deg);border-bottom-color:${color};"></span>
+    <div class="mover-icon-badge ${opts.stalled ? 'is-stalled' : ''}" style="width:${size}px;height:${size}px;background:${badgeColor};${selected ? 'box-shadow:0 0 0 3px rgba(255,255,255,0.55),0 0 0 6px ' + badgeColor + '66;' : ''}">
+      <span class="mover-icon-glyph">${opts.ambulance ? '\u{1F691}' : MOVER_SYMBOL[kind]}</span>
+      <span class="mover-icon-heading" style="transform:translate(-50%,-50%) rotate(${headingDeg}deg);border-bottom-color:${badgeColor};"></span>
     </div>`;
   return L.divIcon({ html, className: 'mover-icon', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
 }

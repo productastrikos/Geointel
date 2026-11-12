@@ -18,41 +18,80 @@ import { useStore } from '../../store/uiStore';
  */
 const ENV_TILE_URL = import.meta.env.VITE_MAP_TILE_URL as string | undefined;
 const ESRI_STREET = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-const ESRI_LIGHT_GRAY_BASE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
-const ESRI_LIGHT_GRAY_REFERENCE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
-const ESRI_DARK_GRAY_BASE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
-const ESRI_DARK_GRAY_REFERENCE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+const ESRI_IMAGERY = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_IMAGERY_LABELS = 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+const ESRI_TERRAIN = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}';
+const ESRI_TERRAIN_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}';
 const TILE_ATTRIBUTION = '&copy; <a href="https://www.esri.com">Esri</a> &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS';
-/** How many individual tile load failures before giving up on the calm Light Gray basemap for this
- * session and falling back to the busier (but reliable) World Street Map — a handful of edge-tile
- * 404s at a given zoom is normal and not worth abandoning the calmer basemap over. */
-const LIGHT_GRAY_FAILURE_THRESHOLD = 6;
+/** How many individual tile load failures before giving up on the current basemap for this session
+ * and falling back to Terrain — a handful of edge-tile 404s at a given zoom is normal and not worth
+ * abandoning the chosen basemap over. */
+const TILE_FAILURE_THRESHOLD = 6;
 
-function BaseTileLayers({ theme }: { theme: string }) {
-  const [lightGrayFailed, setLightGrayFailed] = useState(false);
+export type MapBasemap = 'satellite' | 'terrain' | 'streets';
+const BASEMAP_LABEL: Record<MapBasemap, string> = { satellite: 'Satellite', terrain: 'Terrain', streets: 'Streets' };
+const BASEMAP_STORAGE_KEY = 'astrikos-map-basemap';
+
+function isMapBasemap(v: string | null): v is MapBasemap {
+  return v === 'satellite' || v === 'terrain' || v === 'streets';
+}
+
+/** Remembers the viewer's basemap choice (brief: "Remember the choice") in localStorage, scoped to
+ * this browser only — same convention `uiStore.ts` uses for the hazard-mode choice. */
+function useMapBasemap(defaultBasemap: MapBasemap): readonly [MapBasemap, (b: MapBasemap) => void] {
+  const [basemap, setBasemapState] = useState<MapBasemap>(() => {
+    try {
+      const saved = localStorage.getItem(BASEMAP_STORAGE_KEY);
+      if (isMapBasemap(saved)) return saved;
+    } catch { /* ignore */ }
+    return defaultBasemap;
+  });
+  function setBasemap(next: MapBasemap) {
+    setBasemapState(next);
+    try { localStorage.setItem(BASEMAP_STORAGE_KEY, next); } catch { /* ignore */ }
+  }
+  return [basemap, setBasemap] as const;
+}
+
+function BaseTileLayers({ basemap, onRepeatedFailure }: { basemap: MapBasemap; onRepeatedFailure: () => void }) {
   const failureCountRef = useRef(0);
-  function handleLightGrayTileError() {
+  function handleTileError() {
     failureCountRef.current += 1;
-    if (failureCountRef.current > LIGHT_GRAY_FAILURE_THRESHOLD) setLightGrayFailed(true);
+    if (failureCountRef.current > TILE_FAILURE_THRESHOLD) onRepeatedFailure();
   }
 
-  if (theme === 'light') {
-    if (ENV_TILE_URL) return <TileLayer url={ENV_TILE_URL} attribution={TILE_ATTRIBUTION} />;
-    // A calm, light-gray basemap (markers/layers read clearly against it) with correct Esri
-    // attribution, falling back to the busier but reliable World Street Map if enough tiles fail.
-    if (lightGrayFailed) return <TileLayer url={ESRI_STREET} attribution={TILE_ATTRIBUTION} />;
+  if (basemap === 'satellite') {
     return (
       <>
-        <TileLayer url={ESRI_LIGHT_GRAY_BASE} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleLightGrayTileError }} />
-        <TileLayer url={ESRI_LIGHT_GRAY_REFERENCE} />
+        <TileLayer url={ESRI_IMAGERY} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleTileError }} />
+        <TileLayer url={ESRI_IMAGERY_LABELS} />
       </>
     );
   }
+  if (basemap === 'terrain') {
+    return (
+      <>
+        <TileLayer url={ESRI_TERRAIN} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleTileError }} />
+        <TileLayer url={ESRI_TERRAIN_LABELS} />
+      </>
+    );
+  }
+  return <TileLayer url={ENV_TILE_URL ?? ESRI_STREET} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleTileError }} />;
+}
+
+/** The on-map Satellite / Terrain / Streets switcher — every map gets one (brief §Stage 2). */
+export function BasemapSwitcher({ basemap, onChange }: { basemap: MapBasemap; onChange: (b: MapBasemap) => void }) {
   return (
-    <>
-      <TileLayer url={ESRI_DARK_GRAY_BASE} attribution={TILE_ATTRIBUTION} />
-      <TileLayer url={ESRI_DARK_GRAY_REFERENCE} />
-    </>
+    <div className="map-basemap-switcher" role="group" aria-label="Basemap">
+      {(['satellite', 'terrain', 'streets'] as const).map((b) => (
+        <button
+          key={b} type="button" className={`map-basemap-btn ${basemap === b ? 'is-active' : ''}`}
+          aria-pressed={basemap === b} onClick={() => onChange(b)}
+        >
+          {BASEMAP_LABEL[b]}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -99,7 +138,7 @@ function FitAllButton({ targets }: { targets: LatLng[] }) {
 }
 
 export function MapPanel({
-  center, zoom, bounds, minZoom, fitTargets, mapKey, height = 540, titleText, legend, controls, overlay, children,
+  center, zoom, bounds, minZoom, fitTargets, mapKey, height = 540, titleText, legend, controls, overlay, children, defaultBasemap = 'streets',
 }: {
   center: LatLng; zoom: number; bounds?: [LatLng, LatLng]; minZoom?: number;
   /** Positions of the markers this map should open framed around (within `bounds`) — see `useFitAll`. */
@@ -109,9 +148,14 @@ export function MapPanel({
    * view) so each gets a clean Leaflet remount instead of reusing the other's container. */
   mapKey?: string;
   height?: number; titleText?: string; legend?: ReactNode; controls?: ReactNode; overlay?: ReactNode; children?: ReactNode;
+  /** This map's own starting basemap before any saved viewer choice is read — Situational Awareness
+   * passes 'satellite' (brief: "Default the Situational Awareness map to Satellite"), every other
+   * map keeps the previous calm default. */
+  defaultBasemap?: MapBasemap;
 }) {
   const hazardMode = useStore((s) => s.hazardMode);
-  const theme = useStore((s) => s.theme);
+  const [basemap, setBasemap] = useMapBasemap(defaultBasemap);
+  const handleRepeatedFailure = () => { if (basemap !== 'terrain') setBasemap('terrain'); };
   return (
     <div className="map-wrap" style={{ height }}>
       <div className="map-shell">
@@ -128,7 +172,7 @@ export function MapPanel({
           zoomControl={false} scrollWheelZoom={true}
           maxBounds={bounds as any} maxBoundsViscosity={bounds ? 1.0 : undefined}
         >
-          <BaseTileLayers theme={theme} />
+          <BaseTileLayers basemap={basemap} onRepeatedFailure={handleRepeatedFailure} />
           <ZoomControl position="bottomright" />
           <MapRecenter center={center} zoom={zoom} />
           {fitTargets && <FitAllButton targets={fitTargets} />}
@@ -139,6 +183,9 @@ export function MapPanel({
             <div className="map-title-name">{titleText}</div>
           </div>
         )}
+        <div className="map-basemap-switcher-wrap">
+          <BasemapSwitcher basemap={basemap} onChange={setBasemap} />
+        </div>
         {controls && <div className="map-controls map-layers">{controls}</div>}
         {overlay}
       </div>

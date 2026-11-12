@@ -40,7 +40,10 @@ export function ndrfTeamsToWire(state: SimulationState): NdrfTeam[] {
  * (an assistance mission's asset gliding to an incident) — wiring this instead of the static baseline
  * list is what lets a mission marker actually appear on the map. */
 export function moversToWire(state: SimulationState): MovingAsset[] {
-  return state.movers.map((m) => ({ id: m.id, kind: m.kind, name: m.name, path: m.path }));
+  return state.movers.map((m) => ({
+    id: m.id, kind: m.kind, name: m.name, path: m.path, pos: m.pos,
+    destination: m.destination, legLabel: m.legLabel, stalled: m.stalled, etaMinutes: m.etaMinutes,
+  }));
 }
 
 export function convoysToWire(state: SimulationState): Convoy[] {

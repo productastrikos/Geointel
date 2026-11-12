@@ -16,7 +16,10 @@ export function SelectedAssetCard({
         <span className="map-selected-asset-glyph">{MOVER_SYMBOL[kind]}</span>
         <div>
           <div className="map-selected-asset-name">{asset.name}</div>
-          <div className="map-selected-asset-kind">{MOVER_LABEL[kind]} · simulated position</div>
+          <div className="map-selected-asset-kind">
+            {MOVER_LABEL[kind]} · {asset.legLabel ?? (asset.stalled ? 'Halted' : 'En route')}
+            {asset.etaMinutes !== undefined && !asset.stalled && ` · ETA ${asset.etaMinutes} min`}
+          </div>
         </div>
         <button type="button" className="icon-btn sm" aria-label="Close" onClick={onClose}><X size={14} /></button>
       </div>

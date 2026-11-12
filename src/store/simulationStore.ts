@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { HazardMode, LatLng, AlertRecord, IncidentRecord, AssistanceRequest } from '@shared';
+import type { HazardMode, LatLng, AlertRecord, IncidentRecord, AssistanceRequest, MovingAsset } from '@shared';
 import type { SimulationState } from '@simulation';
 import type { KpiHistoryEntry } from '../lib/kpiTrend';
 
@@ -22,6 +22,10 @@ export interface HazardSimState {
   kpiHistory: KpiHistoryEntry[];
   positions: Record<string, LatLng>;
   ndrfPositions: Record<string, LatLng>;
+  /** Full live mover state (position, destination, leg label, stalled) — engine-computed every tick,
+   * never animated client-side (brief: "positions must come from the engine... not animated
+   * separately in the browser"). */
+  movers: MovingAsset[];
   paused: boolean;
   frozen: boolean;
   speed: 1 | 10 | 60;
@@ -43,7 +47,7 @@ export type SimTickPayload = Omit<HazardSimState, 'connected' | 'events' | 'aler
 
 function emptyState(): HazardSimState {
   return {
-    tick: 0, at: '', kpis: {}, kpiHistory: [], positions: {}, ndrfPositions: {}, paused: false, frozen: false, speed: 1,
+    tick: 0, at: '', kpis: {}, kpiHistory: [], positions: {}, ndrfPositions: {}, movers: [], paused: false, frozen: false, speed: 1,
     connected: false, events: [], alerts: [], incidents: [], assistanceRequests: [], demoMode: false,
   };
 }
@@ -154,6 +158,10 @@ export function useSimKpiHistory(hazard: HazardMode): KpiHistoryEntry[] {
 }
 export function useSimPositions(hazard: HazardMode): Record<string, LatLng> {
   return useSimulationStore((s) => s.byHazard[hazard]?.positions ?? {});
+}
+const EMPTY_MOVERS: MovingAsset[] = [];
+export function useSimMovers(hazard: HazardMode): MovingAsset[] {
+  return useSimulationStore((s) => s.byHazard[hazard]?.movers ?? EMPTY_MOVERS);
 }
 export function useSimNdrfPositions(hazard: HazardMode): Record<string, LatLng> {
   return useSimulationStore((s) => s.byHazard[hazard]?.ndrfPositions ?? {});

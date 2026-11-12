@@ -1,6 +1,6 @@
 import { createRng, rngInt, type Rng } from './rng.js';
 import { getScriptedEvents, setRoadStatus } from './events.js';
-import { interpolatePath, moveToward, haversineKm } from './geo.js';
+import { interpolatePath, moveToward, haversineKm, pointToPolylineDistanceKm } from './geo.js';
 import { advanceAlerts } from './alerts.js';
 import { reportIncident, recomputeIncidents } from './incidents.js';
 import { advanceAssistanceRequests } from './assistance.js';
@@ -11,7 +11,8 @@ import {
   WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
 } from './realism.js';
 import { roadClearanceHoursRemaining } from './roadClearance.js';
-import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage } from './types.js';
+import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage, LiveMover } from './types.js';
+import type { LatLng } from '@shared';
 
 /** Ground movers' speed while the roads ahead of them are open. */
 const NDRF_SPEED_KM_PER_TICK = 0.15;
@@ -297,18 +298,6 @@ function advanceUtilities(state: SimulationState, rng: Rng) {
   }
 }
 
-/** Animates every moving-asset marker along its fixed path. Road-bound movers (`team`/`vehicle`)
- * halt while any road is blocked; water/air movers (`boat`/`helicopter`) fly their straight-line
- * path regardless — the one rule distinguishing "respects blocked roads" from "doesn't". */
-function advanceMovers(state: SimulationState) {
-  const anyBlocked = state.roads.some((r) => r.status === 'blocked');
-  for (const m of state.movers) {
-    if (anyBlocked && (m.kind === 'team' || m.kind === 'vehicle')) continue;
-    m.progress = (m.progress + MOVER_PROGRESS_PER_TICK) % 1;
-    m.pos = interpolatePath(m.path, m.progress);
-  }
-}
-
 /** Picks the nearest place an NDRF team still has work to do: the nearest cut-off village if any, else
  * the nearest village with people not yet evacuated/rescued, else the team holds its current position. */
 function nextNeedTarget(state: SimulationState, from: LiveVillage['pos']) {
@@ -321,6 +310,104 @@ function nextNeedTarget(state: SimulationState, from: LiveVillage['pos']) {
     if (d < bestD) { best = c; bestD = d; }
   }
   return best.pos;
+}
+
+function nearestCampPos(state: SimulationState, from: LatLng): LatLng | undefined {
+  if (state.reliefCamps.length === 0) return undefined;
+  let best = state.reliefCamps[0];
+  let bestD = haversineKm(from, best.pos);
+  for (const c of state.reliefCamps.slice(1)) {
+    const d = haversineKm(from, c.pos);
+    if (d < bestD) { best = c; bestD = d; }
+  }
+  return best.pos;
+}
+
+const HELI_SPEED_KM_PER_TICK = 0.5;
+const BOAT_SPEED_KM_PER_TICK = 0.1;
+const VEHICLE_SPEED_PROGRESS_PER_TICK = MOVER_PROGRESS_PER_TICK * 3;
+const MOVER_ARRIVAL_EPSILON_KM = 0.3;
+
+/** The real base/landing-zone/relief-camp cycle an air or water mover flies/sails between —
+ * recomputed live each time it arrives at one stop and needs the next, since the worst-need village
+ * shifts tick to tick as the response progresses. */
+function moverCycleStops(state: SimulationState, pos: LatLng): LatLng[] {
+  const base = state.districts[0]?.center;
+  const lz = nextNeedTarget(state, pos);
+  const camp = nearestCampPos(state, pos);
+  return [base, lz, camp].filter((p): p is LatLng => p !== undefined);
+}
+
+/** Helicopters and boats fly/sail a real base -> landing zone -> relief camp -> base loop in genuine
+ * straight lines (brief: "Helicopters fly straight lines between base, landing zone and camp"). */
+function advanceAirOrWaterMover(state: SimulationState, m: LiveMover, speedKmPerTick: number) {
+  const arrivedOrNone = !m.destination || haversineKm(m.pos, m.destination) <= MOVER_ARRIVAL_EPSILON_KM;
+  if (arrivedOrNone) {
+    const stops = moverCycleStops(state, m.pos);
+    if (stops.length === 0) return;
+    const nextIndex = ((m.legIndex ?? -1) + 1) % stops.length;
+    m.legIndex = nextIndex;
+    m.destination = stops[nextIndex];
+    m.legLabel = nextIndex === stops.length - 1 ? 'Returning to base' : m.kind === 'helicopter' ? 'To landing zone' : 'To relief camp';
+  }
+  if (m.destination) {
+    m.pos = moveToward(m.pos, m.destination, speedKmPerTick);
+    m.path = [m.pos, m.destination];
+    m.etaMinutes = etaMinutesFor(haversineKm(m.pos, m.destination), speedKmPerTick);
+  }
+}
+
+/** Minutes until arrival at the current speed, converted through this scenario's own compressed
+ * tick-per-hour scale — the one formula both mover kinds use, so the ETA label is never guessed
+ * client-side from a duplicated speed constant. */
+function etaMinutesFor(remainingKm: number, speedKmPerTick: number): number {
+  if (speedKmPerTick <= 0) return 0;
+  const ticksRemaining = remainingKm / speedKmPerTick;
+  return Math.round((ticksRemaining / TICKS_PER_SIMULATED_HOUR) * 60);
+}
+
+/** Trucks and ambulances follow a real road's own geometry (brief: "follow the road network and stop
+ * at blocked roads") — halting only while the SPECIFIC road it's on is blocked, never for a blockage
+ * elsewhere in the scenario, then picking a fresh nearby road once it reaches the end (ambient
+ * ongoing traffic, not a single scripted trip). */
+function advanceVehicleMover(state: SimulationState, m: LiveMover) {
+  let road = m.roadId ? state.roads.find((r) => r.id === m.roadId) : undefined;
+  if (!road) {
+    road = [...state.roads].sort((a, b) => pointToPolylineDistanceKm(m.pos, a.path) - pointToPolylineDistanceKm(m.pos, b.path))[0];
+    m.roadId = road?.id;
+    m.progress = 0;
+  }
+  if (!road) return;
+  if (road.status === 'blocked') {
+    m.stalled = true;
+    m.legLabel = `Halted — ${road.name} blocked`;
+    return;
+  }
+  m.stalled = false;
+  m.progress = Math.min(1, m.progress + VEHICLE_SPEED_PROGRESS_PER_TICK);
+  m.path = road.path;
+  m.pos = interpolatePath(road.path, m.progress);
+  m.destination = road.path[road.path.length - 1];
+  m.legLabel = `En route via ${road.name}`;
+  const remainingKm = haversineKm(m.pos, m.destination);
+  const speedKmPerTick = VEHICLE_SPEED_PROGRESS_PER_TICK * polylineLengthKm(road.path);
+  m.etaMinutes = etaMinutesFor(remainingKm, speedKmPerTick);
+  if (m.progress >= 1) m.roadId = undefined;
+}
+
+function polylineLengthKm(path: LatLng[]): number {
+  let km = 0;
+  for (let i = 1; i < path.length; i++) km += haversineKm(path[i - 1], path[i]);
+  return km;
+}
+
+function advanceMovers(state: SimulationState) {
+  for (const m of state.movers) {
+    if (m.kind === 'helicopter') advanceAirOrWaterMover(state, m, HELI_SPEED_KM_PER_TICK);
+    else if (m.kind === 'boat') {
+      if (state.hazard === 'flood' || state.hazard === 'cyclone') advanceAirOrWaterMover(state, m, BOAT_SPEED_KM_PER_TICK);
+    } else advanceVehicleMover(state, m);
+  }
 }
 
 /** Moves each NDRF team toward its active task on the ground. A team only moves while `En-route`
