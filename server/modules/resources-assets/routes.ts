@@ -1,14 +1,33 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema, assetRequestCreateSchema, assetRequestDecisionSchema } from '@shared';
+import { deriveHumanitarianNeeds, SPHERE_STANDARDS } from '@simulation';
 import { prisma } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
-import { deployAssetInEngine } from '../../simulation/engine.js';
+import { deployAssetInEngine, getEngine } from '../../simulation/engine.js';
 
 const statusDbToWire: Record<string, 'Pending' | 'Approved' | 'Rejected'> = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected' };
 
 export async function assetRoutes(app: FastifyInstance) {
+  // Humanitarian Needs (Stage 3): live per-sector/per-location requirement, stock, gap, days of
+  // cover and sufficiency status, computed straight off the engine's own state every request — no
+  // separate storage, so it can never drift from what the map/KPIs/tables show for the same tick.
+  app.get('/humanitarian-needs', { preHandler: authenticate }, async (req, reply) => {
+    const query = req.query as Record<string, string>;
+    const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard query param is required.' });
+      return;
+    }
+    const engine = getEngine(hazard.data);
+    if (!engine) {
+      reply.send({ assumptions: SPHERE_STANDARDS, needs: [] });
+      return;
+    }
+    reply.send({ assumptions: SPHERE_STANDARDS, needs: deriveHumanitarianNeeds(engine.state) });
+  });
+
   app.get('/requests', { preHandler: authenticate }, async (req, reply) => {
     const query = req.query as Record<string, string>;
     const hazard = hazardModeSchema.safeParse(query.scenarioHazard);

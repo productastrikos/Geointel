@@ -608,6 +608,21 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .callout-danger   { background:var(--app-modal-danger-bg);   border-color:var(--app-modal-danger-border); }   .callout-danger .callout-icon   { color:var(--app-danger); }
 .callout-success  { background:var(--app-modal-success-bg);  border-color:var(--app-modal-success-border); }  .callout-success .callout-icon  { color:var(--app-success); }
 .callout-advisory { background:var(--app-modal-advisory-bg); border-color:var(--app-modal-advisory-border); } .callout-advisory .callout-icon { color:var(--app-advisory-soft); }
+
+/* Humanitarian Needs sufficiency matrix (Resources & Assets, Stage 3) */
+.suff-matrix td, .suff-matrix th { white-space:nowrap; }
+.suff-loc-kind { font-size:9.5px; color:var(--app-text-faint); text-transform:uppercase; margin-left:5px; font-weight:400; }
+.suff-cell { text-align:center; min-width:72px; border-radius:4px; }
+.suff-cell-pct { font-weight:700; font-size:12px; }
+.suff-cell-gap { font-size:9.5px; opacity:.8; }
+.suff-empty { color:var(--app-text-faint); }
+.suff-sufficient { background:var(--app-success-bg); color:var(--app-success); }
+.suff-marginal { background:var(--app-warning-bg); color:var(--app-warning); }
+.suff-deficit { background:var(--app-warning-bg); color:var(--app-warning-strong); }
+.suff-critical { background:var(--app-danger-bg); color:var(--app-danger); }
+.needs-bar-track { height:7px; border-radius:4px; background:var(--app-border); overflow:hidden; }
+.needs-bar-fill { height:100%; background:var(--app-accent); }
+.needs-bar-formula { font-size:10.5px; color:var(--app-text-faint); margin-top:3px; }
 .callout-teal     { background:var(--app-modal-teal-bg);     border-color:var(--app-modal-teal-border); }
 .astk-panel.tone-danger  { background:var(--app-modal-danger-bg); border-color:var(--app-modal-danger-border); }
 .astk-panel.tone-warning { background:var(--app-modal-warning-bg); border-color:var(--app-modal-warning-border); }

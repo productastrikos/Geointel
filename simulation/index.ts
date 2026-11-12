@@ -28,3 +28,5 @@ export { liveResponseTimeByDistrict, liveSuppliesDeliveredVsPlanned } from './af
 export {
   roadClearanceTotalHours, roadClearanceHoursRemaining, roadClearanceCause, roadClearanceCrew, roadAlternateName,
 } from './roadClearance.js';
+export { deriveHumanitarianNeeds, SPHERE_STANDARDS } from './humanitarianNeeds.js';
+export type { SectorNeed, NeedSector, SufficiencyStatus } from './humanitarianNeeds.js';

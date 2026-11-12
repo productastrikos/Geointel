@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson } from '../../api/client';
 import type { HazardMode } from '@shared';
+import type { SectorNeed, SPHERE_STANDARDS } from '@simulation';
+
+export function useHumanitarianNeeds(hazard: HazardMode) {
+  return useQuery({
+    queryKey: ['humanitarianNeeds', hazard],
+    queryFn: () => apiJson<{ assumptions: typeof SPHERE_STANDARDS; needs: SectorNeed[] }>(`/assets/humanitarian-needs?scenarioHazard=${hazard}`),
+    refetchInterval: 5000,
+  });
+}
 
 export function useCreateAssetRequest() {
   const qc = useQueryClient();

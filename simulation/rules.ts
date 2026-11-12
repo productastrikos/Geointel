@@ -11,6 +11,7 @@ import {
   WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
 } from './realism.js';
 import { roadClearanceHoursRemaining } from './roadClearance.js';
+import { deriveHumanitarianNeeds } from './humanitarianNeeds.js';
 import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage, LiveMover } from './types.js';
 import type { LatLng } from '@shared';
 
@@ -261,8 +262,10 @@ function advanceRequests(state: SimulationState, rng: Rng) {
       fulfilled: false,
     });
   }
+  // Requests with a `need-` id are humanitarian-deficit-driven (see `advanceHumanitarianDeficitRequests`
+  // below) and are only ever resolved by the real gap actually closing, never by this generic roll.
   for (const r of state.requests) {
-    if (!r.fulfilled && rng() < 0.01) {
+    if (!r.fulfilled && !r.id.startsWith('need-') && rng() < 0.01) {
       r.fulfilled = true;
       r.fulfilledAtTick = state.tick;
     }
@@ -273,6 +276,41 @@ function advanceRequests(state: SimulationState, rng: Rng) {
   const total = state.requests.length;
   const instantaneousPct = total > 0 ? (100 * state.requests.filter((r) => r.fulfilled).length) / total : state.interagencyFulfilledEma;
   state.interagencyFulfilledEma += (instantaneousPct - state.interagencyFulfilledEma) * 0.03;
+}
+
+const DEFICIT_REQUEST_SLA_HOURS = 12;
+
+/**
+ * Every sector currently in Deficit or Critical (brief: "Every deficit automatically creates a
+ * request to the responsible agency") gets a real, tracked request in the same `state.requests`
+ * workflow `advanceRequests` already drives — created once per sector+location (deduped by a stable
+ * `need-<sector>-<locationId>` id, never duplicated tick to tick), and marked fulfilled the moment
+ * that specific gap actually closes, not by the generic random-fulfilment roll above.
+ */
+function advanceHumanitarianDeficitRequests(state: SimulationState) {
+  const needs = deriveHumanitarianNeeds(state);
+  const deficits = needs.filter((n) => n.status === 'deficit' || n.status === 'critical');
+  const deficitKeys = new Set(deficits.map((n) => `need-${n.sector}-${n.locationId}`));
+
+  for (const n of deficits) {
+    const id = `need-${n.sector}-${n.locationId}`;
+    if (state.requests.some((r) => r.id === id)) continue;
+    state.requests.push({
+      id, agency: n.responsibleAgency,
+      need: `${n.sector.replace(/_/g, ' ')} at ${n.locationName}: short ${n.gap.toLocaleString('en-IN')} ${n.unit}`,
+      createdAtTick: state.tick, slaHours: DEFICIT_REQUEST_SLA_HOURS,
+      slaTicks: Math.round(DEFICIT_REQUEST_SLA_HOURS * TICKS_PER_SIMULATED_HOUR), fulfilled: false,
+    });
+  }
+
+  // The gap has genuinely closed (no longer in the deficit set) — resolve its request instead of
+  // leaving it open forever once the real shortage is gone.
+  for (const r of state.requests) {
+    if (r.id.startsWith('need-') && !r.fulfilled && !deficitKeys.has(r.id)) {
+      r.fulfilled = true;
+      r.fulfilledAtTick = state.tick;
+    }
+  }
 }
 
 function advanceHospitalBeds(state: SimulationState, rng: Rng) {
@@ -701,6 +739,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceNdrfPositions(state);
   advanceNdrfTeamReturns(state);
   advanceRequests(state, rng);
+  advanceHumanitarianDeficitRequests(state);
   advanceAssistanceRequests(state, rng, recordEvent);
   advanceAutoAssistance(state, recordEvent);
   advanceRoutineMissions(state, recordEvent);

@@ -10,7 +10,8 @@ import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { MapPanel, LegendRow } from '../../components/map/MapPanel';
 import { useScenario, useModuleKpis } from '../../api/queries';
-import { useCreateAssetRequest, useAssetRequests, useDecideAssetRequest } from './queries';
+import { useCreateAssetRequest, useAssetRequests, useDecideAssetRequest, useHumanitarianNeeds } from './queries';
+import { HumanitarianNeedsPanel } from '../../components/resources/HumanitarianNeedsPanel';
 import { useStore } from '../../store/uiStore';
 import { useMapTokens } from '../../components/map/useMapTokens';
 import { useCan } from '../../auth/authStore';
@@ -67,6 +68,18 @@ export default function Resources() {
   const decideRequest = useDecideAssetRequest();
   const { data: requests } = useAssetRequests(hazardMode);
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'resources');
+  const { data: humanitarianNeeds } = useHumanitarianNeeds(hazardMode);
+  const campNeeds = humanitarianNeeds?.needs.filter((n) => n.locationKind === 'camp') ?? [];
+  // Each camp's single worst sector — what the map layer shows (brief: "a map layer showing each
+  // camp's biggest gap"), picked by gap-to-requirement ratio so a small-population camp's severe
+  // shortfall isn't masked by a larger camp's merely-bigger absolute gap number.
+  const campWorstGap = new Map<string, (typeof campNeeds)[number]>();
+  for (const n of campNeeds) {
+    const ratio = n.requirement > 0 ? n.gap / n.requirement : 0;
+    const existing = campWorstGap.get(n.locationId);
+    const existingRatio = existing && existing.requirement > 0 ? existing.gap / existing.requirement : -1;
+    if (!existing || ratio > existingRatio) campWorstGap.set(n.locationId, n);
+  }
 
   function openAssetPreview(a: Asset) {
     openPreview({
@@ -189,6 +202,20 @@ export default function Resources() {
                 color={STATUS_DOT[a.status]} onClick={() => openAssetPreview(a)}
               />
             ))}
+            {[...campWorstGap.values()].filter((n) => n.pos).map((n) => (
+              <CircleMarker
+                key={`camp-gap-${n.locationId}`} center={n.pos as any} radius={10}
+                pathOptions={{
+                  color: n.status === 'sufficient' ? mt.success : n.status === 'marginal' ? mt.warning : mt.danger,
+                  fillColor: n.status === 'sufficient' ? mt.success : n.status === 'marginal' ? mt.warning : mt.danger,
+                  fillOpacity: 0.35, weight: 2,
+                }}
+              >
+                <Tooltip>
+                  <strong>{n.locationName}</strong> — biggest gap: {n.sector.replace(/_/g, ' ')} ({n.status}, -{n.gap.toLocaleString('en-IN')} {n.unit})
+                </Tooltip>
+              </CircleMarker>
+            ))}
           </MapPanel>
         </Panel>
 
@@ -220,6 +247,10 @@ export default function Resources() {
       <Panel title="Operational insights" eyebrow="Resource shortages — sortable, searchable, with map drill-down">
         <OperationalInsightsTable hazard={hazardMode} kind="resource_shortage" title="Resource Shortages" />
       </Panel>
+
+      {humanitarianNeeds && (
+        <HumanitarianNeedsPanel needs={humanitarianNeeds.needs} assumptions={humanitarianNeeds.assumptions} />
+      )}
 
       {requestOpen && (
         <Modal
