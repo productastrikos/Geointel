@@ -6,7 +6,7 @@ import { PHASE_TICKS, STEADY_STATE_BUFFER_TICKS, WAVE_JITTER_TICKS } from './rea
 import type {
   SimulationState, ScenarioBaseline, LiveVillage, LiveSensor, LiveRoad, LiveUtility, LiveAsset,
   LiveStock, LiveNdrfTeam, LiveReliefCamp, LiveConvoy, LiveSortie, LiveTask, LiveMover, LiveLesson,
-  LiveHospital, SimulationEventRecord,
+  LiveHospital, SimulationEventRecord, LivePort, LiveLandslideAlert,
 } from './types.js';
 
 /** A village's own access roads: the nearest road, plus any other road within 25% extra distance
@@ -122,6 +122,34 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
   const inundatedAreaKm2 = hazard === 'flood' ? 0 : undefined;
   const agencyNames = baseline.agencies.map((a) => a.name);
 
+  // Named Saurashtra-Kutch ports and Jamnagar's refinery complex (brief Stage 2) — the fixture's own
+  // ports (Porbandar, Okha) plus the specific sites the brief names, all starting unsecured.
+  const ports: LivePort[] | undefined = hazard === 'cyclone'
+    ? [
+        ...baseline.infraPoints.filter((p) => p.kind === 'port').map((p): LivePort => ({ id: p.id, name: p.name, kind: 'port', pos: p.pos, secured: false })),
+        { id: 'port-kandla', name: 'Deendayal Port (Kandla)', kind: 'port', pos: [23.0, 70.22], secured: false },
+        { id: 'port-mundra', name: 'Mundra Port', kind: 'port', pos: [22.84, 69.7], secured: false },
+        { id: 'port-pipavav', name: 'Pipavav Port', kind: 'port', pos: [20.92, 71.5], secured: false },
+        { id: 'industrial-jamnagar', name: 'Jamnagar Refineries', kind: 'industrial', pos: [22.3, 70.05], secured: false },
+      ]
+    : undefined;
+
+  const fishingFleetSize = rngInt(rng, 180, 260);
+  const fishingBoats = hazard === 'cyclone' ? { atSea: fishingFleetSize, returned: 0, totalRegistered: fishingFleetSize } : undefined;
+
+  const rainfall = hazard === 'landslide' ? { last24hMm: 40, last72hMm: 90, alertLevelMm: 200 } : undefined;
+  const landslideAlerts: LiveLandslideAlert[] | undefined = hazard === 'landslide'
+    ? baseline.districts.slice(0, Math.min(3, baseline.districts.length)).map((d, i) => ({
+        id: `alert-${i}`, level: i === 0 ? 'danger' : i === 1 ? 'warning' : 'watch',
+        district: d.name, center: d.center, radiusKm: 8 + i * 4,
+        actionTaken: i === 0 ? 'Evacuation of fragile homes ordered' : 'Monitoring; evacuation on standby',
+      }))
+    : undefined;
+
+  const mainShock = hazard === 'seismic'
+    ? { magnitude: 6.8, depthKm: 10, epicenter: baseline.footprint?.zones?.[0]?.center ?? baseline.center }
+    : undefined;
+
   const state: SimulationState = {
     hazard, seed, tick: 0, at: istAt(0), onsetTick: 0,
     villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, hospitals, reliefCamps,
@@ -135,6 +163,7 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     districtsTotal: baseline.districts.length,
     kpiThresholds: baseline.kpiThresholds ?? {},
     structuresAssessed, aftershocks: [], riverLevel, inundatedAreaKm2, hospitalBeds, fuelStockHoursLeft,
+    ports, fishingBoats, rainfall, landslideAlerts, mainShock,
     events: [],
   };
 

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema, kpiQuerySchema, kpiModuleSchema } from '@shared';
-import { deriveCoreTiles } from '@simulation';
+import { deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles } from '@simulation';
 import { getKpiInsight } from './kpiInsight.js';
 import { resolveScenarioId, loadModuleKpis } from '../../lib/scenarioRepo.js';
 import { authenticate } from '../../plugins/auth.js';
@@ -23,6 +23,22 @@ export async function kpiRoutes(app: FastifyInstance) {
     }
     const engine = getEngine(hazard.data);
     reply.send(engine ? deriveCoreTiles(engine.state) : []);
+  });
+
+  // Hazard header + the 3-6 hazard-specific tiles (brief Stage 2) — also fully live off the engine.
+  app.get('/hazard-tiles', { preHandler: authenticate }, async (req, reply) => {
+    const query = req.query as Record<string, string>;
+    const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard query param is required.' });
+      return;
+    }
+    const engine = getEngine(hazard.data);
+    if (!engine) {
+      reply.send({ header: null, tiles: [] });
+      return;
+    }
+    reply.send({ header: deriveHazardHeaderTile(engine.state), tiles: deriveHazardTiles(engine.state) });
   });
 
   // Card-row for one module, e.g. GET /kpis?scenarioHazard=flood&module=resources

@@ -4,6 +4,7 @@ import { Globe2, ArrowLeft, Presentation } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/ui/Primitives';
 import { CoreTileRow } from '../../components/kpi/CoreTileRow';
+import { HazardHeaderCard } from '../../components/kpi/HazardHeaderCard';
 import { OverviewAdvisoryPanel } from '../../components/advisory/OverviewAdvisoryPanel';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { AlertsSummaryCard } from '../../components/alerts/AlertsSummaryCard';
@@ -16,7 +17,7 @@ import { NationalSituationSummary } from '../../components/map/NationalSituation
 import { MapIncidentTimeline } from '../../components/map/MapIncidentTimeline';
 import { BriefingBar } from '../../components/briefing/BriefingBar';
 import { BriefingStepCard } from '../../components/briefing/BriefingStepCard';
-import { useScenario, useAllHazardsSummary, useCoreTiles, type ReplayEvent } from '../../api/queries';
+import { useScenario, useAllHazardsSummary, useCoreTiles, useHazardTiles, type ReplayEvent } from '../../api/queries';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { getMapRegion } from '../../lib/mapRegions';
 import { locateEvent } from '../../lib/eventLocation';
@@ -69,6 +70,7 @@ export default function SituationalAwareness() {
   const setHazardMode = useStore((s) => s.setHazardMode);
   const allHazards = useAllHazardsSummary();
   const coreTiles = useCoreTiles(hazardMode);
+  const hazardTiles = useHazardTiles(hazardMode);
 
   // Only the essentials are on by default (brief §6: "do not display every layer simultaneously") —
   // the national/state overview should read clearly in seconds, with everything else a deliberate
@@ -194,7 +196,9 @@ export default function SituationalAwareness() {
       <AttentionBanner />
       <OverviewAdvisoryPanel />
 
+      {hazardTiles?.data?.header && <HazardHeaderCard header={hazardTiles.data.header} />}
       <CoreTileRow tiles={coreTiles?.data ?? []} />
+      {hazardTiles?.data?.tiles && hazardTiles.data.tiles.length > 0 && <CoreTileRow tiles={hazardTiles.data.tiles} />}
 
       <NationalSituationSummary allHazards={allHazards} activeHazard={hazardMode} onSelectHazard={openState} />
 

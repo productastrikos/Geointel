@@ -31,6 +31,14 @@ export function gaussianBump(tick: number, peakTick: number, width: number): num
   return Math.exp(-(((tick - peakTick) / width) ** 2));
 }
 
+/** Cyclone's own wind-speed curve — ambient breeze rising to a peak at landfall then decaying — the
+ * one function every wind-dependent calculation (utility outage depth, port/fleet safety thresholds,
+ * the Storm header tile, category) reads, so none of them can ever disagree about how windy it is
+ * right now. 60 km/h ambient pre-system, up to ~160 km/h sustained at landfall for a severe cyclone. */
+export function cycloneWindSpeedKmh(tick: number, landfallTick: number): number {
+  return 60 + 100 * gaussianBump(tick, landfallTick, 70);
+}
+
 /** Moves `current` a fixed fraction of the way toward `target` — the one "smooth pursuit" primitive
  * behind every lagged curve (river level chasing rainfall, utilities chasing full restoration), so
  * nothing ever jumps instantly even when its target does. */

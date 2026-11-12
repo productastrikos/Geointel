@@ -169,6 +169,23 @@ export interface Aftershock {
   magnitude: number;
 }
 
+export interface LivePort {
+  id: string;
+  name: string;
+  kind: 'port' | 'industrial';
+  pos: LatLng;
+  secured: boolean;
+}
+
+export interface LiveLandslideAlert {
+  id: string;
+  level: 'watch' | 'warning' | 'danger';
+  district: string;
+  center: LatLng;
+  radiusKm: number;
+  actionTaken: string;
+}
+
 export interface LiveLesson {
   id: string;
   closed: boolean;
@@ -320,6 +337,20 @@ export interface SimulationState {
   inundatedAreaKm2?: number;
   hospitalBeds?: { total: number; occupied: number };
   fuelStockHoursLeft?: number;
+  /** Cyclone only: named ports and industrial sites along the coast, secured once sustained wind
+   * crosses a real threshold. */
+  ports?: LivePort[];
+  /** Cyclone only: the registered fishing fleet, recalled to harbour as the warning window runs out. */
+  fishingBoats?: { atSea: number; returned: number; totalRegistered: number };
+  /** Landslide only: cumulative rainfall against the real alert threshold that actually drives slope
+   * saturation and alert-zone severity elsewhere in this file. */
+  rainfall?: { last24hMm: number; last72hMm: number; alertLevelMm: number };
+  /** Landslide only: real, live alert zones (by district) — settlements/infrastructure "at risk" are
+   * computed by real distance from these, never a fabricated count. */
+  landslideAlerts?: LiveLandslideAlert[];
+  /** Seismic only: the main shock's own real parameters — the fixture's epicentre/magnitude were
+   * previously only narrative text; carried on state so a tile can read them like anything else. */
+  mainShock?: { magnitude: number; depthKm: number; epicenter: LatLng };
 
   events: SimulationEventRecord[];
 }

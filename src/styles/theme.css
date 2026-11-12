@@ -624,6 +624,19 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .needs-bar-fill { height:100%; background:var(--app-accent); }
 .needs-bar-formula { font-size:10.5px; color:var(--app-text-faint); margin-top:3px; }
 
+/* Hazard header tile (KPI rebuild Stage 2) */
+.hazard-header-card { border-radius:12px; border:1px solid var(--app-border-strong); background:var(--app-bg-elevated);
+  padding:14px 16px; margin-bottom:14px; border-left:4px solid var(--app-border); }
+.hazard-header-card.core-tile-green { border-left-color:var(--app-success); }
+.hazard-header-card.core-tile-amber { border-left-color:var(--app-warning); }
+.hazard-header-card.core-tile-red { border-left-color:var(--app-danger); }
+.hazard-header-top { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.hazard-header-label { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:15px; color:var(--app-text); }
+.hazard-header-reason { font-size:12px; color:var(--app-text-muted); }
+.hazard-header-fields { display:flex; gap:22px; flex-wrap:wrap; }
+.hazard-header-field-label { font-size:10px; color:var(--app-text-faint); text-transform:uppercase; letter-spacing:.03em; }
+.hazard-header-field-value { font-size:14px; font-weight:700; color:var(--app-text); margin-top:2px; }
+
 /* Core 5 tiles (KPI rebuild Stage 1) */
 .core-tile { border-left:4px solid var(--app-border); }
 .core-tile-green { border-left-color:var(--app-success); }

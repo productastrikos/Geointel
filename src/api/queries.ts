@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { queryOperationalInsights, deriveCoreTiles, type CoreTile } from '@simulation';
+import { queryOperationalInsights, deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles, type CoreTile, type HazardHeaderTile } from '@simulation';
 import { apiJson, apiFetch } from './client';
 import { useStore } from '../store/uiStore';
 import { useSimulationStore } from '../store/simulationStore';
@@ -163,6 +163,24 @@ export function useCoreTiles(hazard: HazardMode) {
     refetchInterval: staticState ? false : 3000,
   });
   const localResult = useMemo(() => (staticState ? deriveCoreTiles(staticState) : null), [staticState]);
+  if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
+  return query;
+}
+
+/** The hazard header tile + 3-6 hazard-specific tiles (KPI rebuild Stage 2) — same static-mode
+ * fallback convention as `useCoreTiles`. */
+export function useHazardTiles(hazard: HazardMode) {
+  const staticState = useSimulationStore((s) => s.staticState[hazard]);
+  const query = useQuery({
+    queryKey: ['hazardTiles', hazard],
+    queryFn: () => apiJson<{ header: HazardHeaderTile; tiles: CoreTile[] }>(`/kpis/hazard-tiles?scenarioHazard=${hazard}`),
+    enabled: !staticState,
+    refetchInterval: staticState ? false : 3000,
+  });
+  const localResult = useMemo(
+    () => (staticState ? { header: deriveHazardHeaderTile(staticState), tiles: deriveHazardTiles(staticState) } : null),
+    [staticState],
+  );
   if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
   return query;
 }

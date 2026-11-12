@@ -8,7 +8,7 @@ import { advanceAutoAssistance } from './autoAssistance.js';
 import { advanceRoutineMissions } from './routineMissions.js';
 import {
   chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter,
-  WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
+  cycloneWindSpeedKmh, WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
 } from './realism.js';
 import { roadClearanceHoursRemaining } from './roadClearance.js';
 import { deriveHumanitarianNeeds } from './humanitarianNeeds.js';
@@ -607,6 +607,42 @@ function advanceCycloneDynamics(state: SimulationState) {
   }
 }
 
+const LANDSLIDE_SLIDE_TRIGGER_TICK = 100;
+
+/** Cyclone Stage-2 header/pre-landfall tiles: ports and the Jamnagar refinery complex secure
+ * themselves once sustained wind crosses a real operational threshold (100 km/h) — continuous, so
+ * any site still unsecured keeps checking every tick, not a one-off scripted flip. The registered
+ * fishing fleet returns to harbour on the same real evacuation curve the villages themselves use. */
+function advancePortsAndFishingFleet(state: SimulationState) {
+  if (state.ports) {
+    const windKmh = cycloneWindSpeedKmh(state.tick, CYCLONE_LANDFALL_TICK);
+    for (const p of state.ports) {
+      if (!p.secured && windKmh > 100) p.secured = true;
+    }
+  }
+  if (state.fishingBoats && state.tick < CYCLONE_LANDFALL_TICK) {
+    const progress = logisticProgress(state.tick, CYCLONE_WARNING_TICK, CYCLONE_LANDFALL_TICK);
+    const targetReturned = Math.round(state.fishingBoats.totalRegistered * Math.min(0.97, progress));
+    if (targetReturned > state.fishingBoats.returned) {
+      state.fishingBoats.returned = targetReturned;
+      state.fishingBoats.atSea = state.fishingBoats.totalRegistered - targetReturned;
+    }
+  }
+}
+
+/** Landslide Stage-2 header: real cumulative rainfall rising toward the alert level through the
+ * warning phase, crossing it right around the scripted slide trigger (tick 100), then easing off as
+ * the rain cell passes — the same shape the warning-phase tiles (soil saturation, alert severity)
+ * read from, so none of them can disagree about how much rain has actually fallen. */
+function advanceLandslideRainfall(state: SimulationState) {
+  if (!state.rainfall) return;
+  const riseProgress = Math.min(1, state.tick / LANDSLIDE_SLIDE_TRIGGER_TICK);
+  const base24h = 40 + 90 * riseProgress;
+  const decay = state.tick > LANDSLIDE_SLIDE_TRIGGER_TICK ? Math.exp(-(state.tick - LANDSLIDE_SLIDE_TRIGGER_TICK) / 300) : 1;
+  state.rainfall.last24hMm = Math.round(40 + (base24h - 40) * decay);
+  state.rainfall.last72hMm = Math.round(90 + 150 * riseProgress * Math.max(decay, 0.6));
+}
+
 /** Landslide: continuous BRO clearance once mobilised (a calibrated per-tick reopen probability,
  * standing in for a real machine clearance rate) instead of two scripted lumps; airlift sorties rise
  * while any road is still blocked, filling the gap until the roads do. */
@@ -772,8 +808,8 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceUtilities(state, rng);
   advanceCasualtyTrickle(state, rng);
   if (state.hazard === 'flood') advanceFloodHydrology(state);
-  if (state.hazard === 'cyclone') advanceCycloneDynamics(state);
-  if (state.hazard === 'landslide') advanceLandslideDynamics(state, rng);
+  if (state.hazard === 'cyclone') { advanceCycloneDynamics(state); advancePortsAndFishingFleet(state); }
+  if (state.hazard === 'landslide') { advanceLandslideDynamics(state, rng); advanceLandslideRainfall(state); }
   if (state.hazard === 'seismic') advanceSeismicDynamics(state, rng, recordEvent);
   advanceFreshWave(state, rng, recordEvent);
   assignEvacueesToCamps(state);

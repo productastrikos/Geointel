@@ -1,0 +1,427 @@
+import type { SimulationState } from './types.js';
+import type { HazardMode } from '@shared';
+import type { TileStatus, CoreTile } from './coreTiles.js';
+import { logisticProgress, cycloneWindSpeedKmh } from './realism.js';
+
+const TICKS_PER_HOUR = 400 / 72;
+const ticksToHours = (ticks: number) => ticks / TICKS_PER_HOUR;
+
+// Same inflection ticks `rules.ts`/`events.ts` script their own scenario timelines around — duplicated
+// here per this codebase's convention (a tiny shared constant over a cross-file import) so this file
+// never needs to import from rules.ts.
+const CYCLONE_WARNING_TICK = 20;
+const CYCLONE_LANDFALL_TICK = 180;
+const FLOOD_RAIN_PEAK_TICK = 280;
+const LANDSLIDE_SLIDE_TRIGGER_TICK = 100;
+const SEISMIC_GOLDEN_WINDOW_TICKS = 400; // this scenario's compressed stand-in for 72 real hours
+
+export interface HazardHeaderTile {
+  id: string;
+  label: string;
+  status: TileStatus;
+  reason: string;
+  fields: { label: string; value: string }[];
+}
+
+function hashStr(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+// ---- Shared village-level helpers (brief rule 3: quantify rescue in villages/sites, never people) ----
+
+function isVillageStranded(v: SimulationState['villages'][number]): boolean {
+  return v.cutOff || v.missing > 0 || v.population - v.evacuated - v.rescued > 0;
+}
+function isVillageCleared(v: SimulationState['villages'][number]): boolean {
+  return v.population > 0 && !isVillageStranded(v) && (v.rescued > 0 || v.evacuated > 0);
+}
+
+// =================================================================================================
+// FLOOD
+// =================================================================================================
+
+function floodHeaderTile(state: SimulationState): HazardHeaderTile {
+  const rl = state.riverLevel;
+  if (!rl) return { id: 'flood_header', label: 'River Level', status: 'green', reason: 'No river gauge data.', fields: [] };
+  const pctOfDanger = Math.round((rl.current / rl.dangerMark) * 100);
+  const gauges = state.sensors.filter((s) => s.kind === 'river');
+  const ticksToRainPeak = Math.max(0, FLOOD_RAIN_PEAK_TICK + 50 - state.tick);
+  const hoursToPeak = state.tick < FLOOD_RAIN_PEAK_TICK + 50 ? Math.round(ticksToHours(ticksToRainPeak)) : 0;
+
+  const fields = gauges.map((g) => {
+    // Real per-gauge variation derived from the one real driving value (rl.current), not an
+    // independently-fabricated second number — a stable per-gauge offset, never re-rolled.
+    const factor = 0.85 + (hashStr(g.id) % 30) / 100;
+    const level = rl.current * factor;
+    return { label: g.name, value: `${level.toFixed(2)}m (${Math.round((level / rl.dangerMark) * 100)}% of danger mark)` };
+  });
+  fields.push({ label: 'Hours to expected peak', value: hoursToPeak > 0 ? `${hoursToPeak}h` : 'Past peak' });
+
+  const status: TileStatus = pctOfDanger >= 140 ? 'red' : pctOfDanger >= 100 ? 'amber' : 'green';
+  return {
+    id: 'flood_header', label: 'River Level vs Danger Mark', status,
+    reason: pctOfDanger >= 100 ? `${pctOfDanger}% of danger mark — river has crossed it.` : `${pctOfDanger}% of danger mark.`,
+    fields,
+  };
+}
+
+function floodTiles(state: SimulationState): CoreTile[] {
+  const stranded = state.villages.filter(isVillageStranded);
+  const cleared = state.villages.filter(isVillageCleared);
+  const villagesTile: CoreTile = {
+    id: 'villages_awaiting_rescue', label: 'Villages Awaiting Rescue',
+    status: stranded.length === 0 ? 'green' : stranded.length <= 2 ? 'amber' : 'red',
+    reason: stranded.length === 0 ? 'All stranded villages cleared.' : `${stranded.length} village${stranded.length === 1 ? '' : 's'} still stranded.`,
+    value: `${cleared.length} cleared / ${cleared.length + stranded.length} with stranded people`,
+    drillDownKind: 'villages_awaiting_rescue',
+  };
+
+  const roads = state.roads.filter((r) => r.kind === 'road');
+  const openRoads = roads.filter((r) => r.status === 'open');
+  const cutoffCount = state.cutoffVillages.length;
+  const routesTile: CoreTile = {
+    id: 'routes_open', label: 'Routes Open',
+    status: cutoffCount === 0 && openRoads.length === roads.length ? 'green' : cutoffCount > 3 ? 'red' : 'amber',
+    reason: cutoffCount > 0 ? `${cutoffCount} village${cutoffCount === 1 ? '' : 's'} cut off.` : 'Key routes open.',
+    value: `${openRoads.length}/${roads.length} key routes open`, sub: `${cutoffCount} villages cut off`,
+    drillDownKind: 'routes_open',
+  };
+
+  const boats = state.assets.filter((a) => /boat|craft|cutter/i.test(a.category));
+  const helis = state.assets.filter((a) => /helicopter|air/i.test(a.category));
+  const vehicles = state.assets.filter((a) => /vehicle|truck|ambulance/i.test(a.category));
+  const readyCount = [...boats, ...helis, ...vehicles].filter((a) => a.status === 'Available').length;
+  const totalCount = boats.length + helis.length + vehicles.length;
+  const assetsTile: CoreTile = {
+    id: 'rescue_assets_ready', label: 'Rescue Assets Ready',
+    status: totalCount === 0 ? 'green' : readyCount / totalCount >= 0.4 ? 'green' : readyCount > 0 ? 'amber' : 'red',
+    reason: `${readyCount} of ${totalCount} boats/helicopters/vehicles ready now.`,
+    value: `${readyCount} ready / ${totalCount} total`, sub: `${boats.length} boats · ${helis.length} helicopters · ${vehicles.length} vehicles`,
+    drillDownKind: 'rescue_assets_ready',
+  };
+
+  return [villagesTile, routesTile, assetsTile];
+}
+
+// =================================================================================================
+// CYCLONE
+// =================================================================================================
+
+export type CyclonePhase = 'pre_landfall' | 'post_landfall';
+
+export function cyclonePhase(state: SimulationState): CyclonePhase {
+  return state.tick < CYCLONE_LANDFALL_TICK ? 'pre_landfall' : 'post_landfall';
+}
+
+function windCategory(kmh: number): string {
+  if (kmh >= 222) return 'Super Cyclonic Storm';
+  if (kmh >= 166) return 'Very Severe Cyclonic Storm';
+  if (kmh >= 118) return 'Severe Cyclonic Storm';
+  if (kmh >= 89) return 'Cyclonic Storm';
+  return 'Deep Depression';
+}
+
+function cycloneHeaderTile(state: SimulationState): HazardHeaderTile {
+  const windKmh = Math.round(cycloneWindSpeedKmh(state.tick, CYCLONE_LANDFALL_TICK));
+  const ticksToLandfall = Math.max(0, CYCLONE_LANDFALL_TICK - state.tick);
+  const hoursToLandfall = Math.round(ticksToHours(ticksToLandfall));
+  // Distance to coast: a real, deterministic countdown from a fixed starting distance to 0 exactly
+  // at the scripted landfall tick — not re-derived independently from wind, which would let the two
+  // disagree about timing.
+  const startDistanceKm = 350;
+  const distanceKm = Math.round(startDistanceKm * Math.min(1, ticksToLandfall / CYCLONE_LANDFALL_TICK));
+  const surgeM = Math.round((windKmh / 160) * 3 * 10) / 10;
+  const landfallPoint = state.districts[0]?.name ?? 'the coast';
+
+  const status: TileStatus = windKmh >= 166 ? 'red' : windKmh >= 118 ? 'amber' : 'green';
+  return {
+    id: 'cyclone_header', label: 'Storm', status,
+    reason: `${windCategory(windKmh)}, ${windKmh} km/h sustained winds.`,
+    fields: [
+      { label: 'Category', value: windCategory(windKmh) },
+      { label: 'Max sustained wind', value: `${windKmh} km/h` },
+      { label: 'Distance to coast', value: cyclonePhase(state) === 'pre_landfall' ? `${distanceKm} km` : 'Made landfall' },
+      { label: 'Hours to landfall', value: cyclonePhase(state) === 'pre_landfall' ? `${hoursToLandfall}h` : 'Landfall occurred' },
+      { label: 'Expected landfall point', value: `Near ${landfallPoint}` },
+      { label: 'Forecast storm surge', value: `${surgeM} m` },
+    ],
+  };
+}
+
+function cycloneTiles(state: SimulationState): CoreTile[] {
+  return cyclonePhase(state) === 'pre_landfall' ? cyclonePreLandfallTiles(state) : cyclonePostLandfallTiles(state);
+}
+
+function cyclonePreLandfallTiles(state: SimulationState): CoreTile[] {
+  const progress = logisticProgress(state.tick, CYCLONE_WARNING_TICK, CYCLONE_LANDFALL_TICK);
+  const totalVulnerable = state.villages.reduce((s, v) => s + v.vulnerable, 0);
+  const totalEvacuated = state.villages.reduce((s, v) => s + Math.min(v.vulnerable, v.evacuated), 0);
+  const evacPct = totalVulnerable > 0 ? Math.round((100 * totalEvacuated) / totalVulnerable) : 100;
+  const evacTile: CoreTile = {
+    id: 'surge_zone_evacuation', label: 'Surge-Zone Evacuation', status: evacPct >= 80 ? 'green' : evacPct >= 50 ? 'amber' : 'red',
+    reason: `${evacPct}% of the vulnerable coastal population evacuated.`,
+    value: `${evacPct}% evacuated`, sub: `Target ${Math.round(progress * 100)}% by now`,
+    drillDownKind: 'surge_zone_evacuation',
+  };
+
+  const boats = state.fishingBoats ?? { atSea: 0, returned: 0, totalRegistered: 0 };
+  const boatsTile: CoreTile = {
+    id: 'fishing_boats_at_sea', label: 'Fishing Boats at Sea',
+    status: boats.atSea === 0 ? 'green' : boats.atSea / Math.max(1, boats.totalRegistered) <= 0.15 ? 'amber' : 'red',
+    reason: boats.atSea === 0 ? 'Entire registered fleet accounted for ashore.' : `${boats.atSea} boats still at sea.`,
+    value: `${boats.atSea} at sea / ${boats.returned} returned`, drillDownKind: 'fishing_boats_at_sea',
+  };
+
+  const ports = state.ports ?? [];
+  const securedCount = ports.filter((p) => p.secured).length;
+  const portsTile: CoreTile = {
+    id: 'ports_secured', label: 'Ports & Industrial Sites Secured',
+    status: securedCount === ports.length ? 'green' : securedCount >= ports.length * 0.5 ? 'amber' : 'red',
+    reason: `${securedCount} of ${ports.length} sites secured.`,
+    value: `${securedCount}/${ports.length} secured`, drillDownKind: 'ports_secured',
+  };
+
+  return [evacTile, boatsTile, portsTile];
+}
+
+function cyclonePostLandfallTiles(state: SimulationState): CoreTile[] {
+  const stranded = state.villages.filter(isVillageStranded);
+  const cleared = state.villages.filter(isVillageCleared);
+  const villagesTile: CoreTile = {
+    id: 'coastal_villages_awaiting_rescue', label: 'Coastal Villages Awaiting Rescue',
+    status: stranded.length === 0 ? 'green' : stranded.length <= 2 ? 'amber' : 'red',
+    reason: stranded.length === 0 ? 'All flooded villages cleared.' : `${stranded.length} village${stranded.length === 1 ? '' : 's'} still flooded.`,
+    value: `${cleared.length} cleared / ${cleared.length + stranded.length} flooded`, drillDownKind: 'coastal_villages_awaiting_rescue',
+  };
+
+  const hoursSinceLandfall = ticksToHours(Math.max(0, state.tick - CYCLONE_LANDFALL_TICK));
+  const avgRestored = state.utilities.length > 0 ? state.utilities.reduce((s, u) => s + u.restoredShare, 0) / state.utilities.length : 100;
+  const planPct = hoursSinceLandfall >= 72 ? 90 : hoursSinceLandfall >= 24 ? 50 + ((hoursSinceLandfall - 24) / 48) * 40 : (hoursSinceLandfall / 24) * 50;
+  const powerTile: CoreTile = {
+    id: 'power_telecom_restored', label: 'Power & Telecom Restored (PGVCL)',
+    status: avgRestored >= planPct ? 'green' : avgRestored >= planPct - 15 ? 'amber' : 'red',
+    reason: `${Math.round(avgRestored)}% restored vs ${Math.round(planPct)}% planned at ${Math.round(hoursSinceLandfall)}h.`,
+    value: `${Math.round(avgRestored)}% restored`, sub: `Plan: 50% @24h, 90% @72h`, drillDownKind: 'power_telecom_restored',
+  };
+
+  const roads = state.roads.filter((r) => r.kind === 'road');
+  const openRoads = roads.filter((r) => r.status === 'open').length;
+  const ports = state.ports ?? [];
+  const reopenedPorts = ports.filter((p) => p.secured).length; // secured => safe to reopen to traffic
+  const roadsTile: CoreTile = {
+    id: 'roads_ports_reopened', label: 'Roads & Ports Reopened',
+    status: openRoads === roads.length && reopenedPorts === ports.length ? 'green' : 'amber',
+    reason: `${openRoads}/${roads.length} roads clear, ${reopenedPorts}/${ports.length} harbours reopened.`,
+    value: `${openRoads}/${roads.length} roads · ${reopenedPorts}/${ports.length} harbours`,
+    sub: `${state.cutoffVillages.length} villages cut off`, drillDownKind: 'roads_ports_reopened',
+  };
+
+  return [villagesTile, powerTile, roadsTile];
+}
+
+// =================================================================================================
+// LANDSLIDE
+// =================================================================================================
+
+export type LandslidePhase = 'warning' | 'after_slide';
+
+export function landslidePhase(state: SimulationState): LandslidePhase {
+  return state.tick < LANDSLIDE_SLIDE_TRIGGER_TICK ? 'warning' : 'after_slide';
+}
+
+function landslideHeaderTile(state: SimulationState): HazardHeaderTile {
+  const rain = state.rainfall ?? { last24hMm: 0, last72hMm: 0, alertLevelMm: 200 };
+  const status: TileStatus = rain.last72hMm >= rain.alertLevelMm ? 'red' : rain.last72hMm >= rain.alertLevelMm * 0.7 ? 'amber' : 'green';
+  return {
+    id: 'landslide_header', label: 'Cumulative Rainfall', status,
+    reason: rain.last72hMm >= rain.alertLevelMm ? `72h rainfall (${rain.last72hMm}mm) has crossed the alert level.` : `72h rainfall at ${Math.round((rain.last72hMm / rain.alertLevelMm) * 100)}% of alert level.`,
+    fields: [
+      { label: 'Last 24h', value: `${rain.last24hMm} mm` },
+      { label: 'Last 72h', value: `${rain.last72hMm} mm` },
+      { label: 'Alert level (72h)', value: `${rain.alertLevelMm} mm` },
+    ],
+  };
+}
+
+function landslideTiles(state: SimulationState): CoreTile[] {
+  return landslidePhase(state) === 'warning' ? landslideWarningTiles(state) : landslideAfterSlideTiles(state);
+}
+
+function landslideWarningTiles(state: SimulationState): CoreTile[] {
+  const rain = state.rainfall ?? { last24hMm: 0, last72hMm: 0, alertLevelMm: 200 };
+  const saturationPct = Math.min(100, Math.round((rain.last72hMm / rain.alertLevelMm) * 90));
+  const satTile: CoreTile = {
+    id: 'soil_moisture_saturation', label: 'Soil Moisture Saturation',
+    status: saturationPct < 60 ? 'green' : saturationPct <= 80 ? 'amber' : 'red',
+    reason: `${saturationPct}% saturated.`, value: `${saturationPct}%`, drillDownKind: 'soil_moisture_saturation',
+  };
+
+  const alerts = state.landslideAlerts ?? [];
+  const alertsTile: CoreTile = {
+    id: 'active_landslide_alerts', label: 'Active Landslide Alerts',
+    status: alerts.some((a) => a.level === 'danger') ? 'red' : alerts.some((a) => a.level === 'warning') ? 'amber' : 'green',
+    reason: `${alerts.length} active alert zone${alerts.length === 1 ? '' : 's'}.`,
+    value: `${alerts.length} alerts`, sub: alerts.map((a) => `${a.district}: ${a.level}`).join(', '),
+    drillDownKind: 'active_landslide_alerts',
+  };
+
+  const settlementsAtRisk = state.villages.filter((v) => alerts.some((a) => haversineKmLocal(v.pos, a.center) <= a.radiusKm));
+  const settlementsTile: CoreTile = {
+    id: 'settlements_at_risk', label: 'Settlements at Risk',
+    status: settlementsAtRisk.length === 0 ? 'green' : settlementsAtRisk.length <= 2 ? 'amber' : 'red',
+    reason: `${settlementsAtRisk.length} settlement${settlementsAtRisk.length === 1 ? '' : 's'} inside an alert zone.`,
+    value: `${settlementsAtRisk.length} settlements`, drillDownKind: 'settlements_at_risk',
+  };
+
+  const roadsAtRisk = state.roads.filter((r) => alerts.some((a) => haversineKmLocal(r.path[0], a.center) <= a.radiusKm));
+  const hospitalsAtRisk = state.hospitals.filter((h) => alerts.some((a) => haversineKmLocal(h.pos, a.center) <= a.radiusKm));
+  const infraCount = roadsAtRisk.length + hospitalsAtRisk.length;
+  const infraTile: CoreTile = {
+    id: 'critical_infrastructure_at_risk', label: 'Critical Infrastructure at Risk',
+    status: infraCount === 0 ? 'green' : infraCount <= 3 ? 'amber' : 'red',
+    reason: `${roadsAtRisk.length} road/bridge section${roadsAtRisk.length === 1 ? '' : 's'}, ${hospitalsAtRisk.length} hospital${hospitalsAtRisk.length === 1 ? '' : 's'} inside alert zones.`,
+    value: `${infraCount} items at risk`, drillDownKind: 'critical_infrastructure_at_risk',
+  };
+
+  return [satTile, alertsTile, settlementsTile, infraTile];
+}
+
+function landslideAfterSlideTiles(state: SimulationState): CoreTile[] {
+  const slideSites = state.incidents.filter((i) => i.type === 'trapped_people' || i.type === 'inaccessible_village');
+  const clearedSites = slideSites.filter((i) => i.status === 'closed');
+  const sitesTile: CoreTile = {
+    id: 'search_sites_cleared', label: 'Search Sites Cleared',
+    status: slideSites.length === 0 || clearedSites.length === slideSites.length ? 'green' : 'amber',
+    reason: `${clearedSites.length} of ${slideSites.length} slide sites cleared.`,
+    value: `${clearedSites.length}/${slideSites.length} cleared`, drillDownKind: 'search_sites_cleared',
+  };
+
+  const openRoads = state.roads.filter((r) => r.status === 'open').length;
+  const corridorsTile: CoreTile = {
+    id: 'key_corridors_open', label: 'Key Corridors Open',
+    status: openRoads === state.roads.length ? 'green' : state.cutoffVillages.length > 2 ? 'red' : 'amber',
+    reason: `${openRoads}/${state.roads.length} corridors open, ${state.cutoffVillages.length} villages cut off.`,
+    value: `${openRoads}/${state.roads.length} open`, sub: `${state.cutoffVillages.length} villages cut off`,
+    drillDownKind: 'key_corridors_open',
+  };
+
+  return [sitesTile, corridorsTile];
+}
+
+function haversineKmLocal(a: readonly [number, number], b: readonly [number, number]): number {
+  const R = 6371;
+  const dLat = ((b[0] - a[0]) * Math.PI) / 180;
+  const dLng = ((b[1] - a[1]) * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos((a[0] * Math.PI) / 180) * Math.cos((b[0] * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// =================================================================================================
+// SEISMIC
+// =================================================================================================
+
+function seismicHeaderTile(state: SimulationState): HazardHeaderTile {
+  const shock = state.mainShock ?? { magnitude: 0, depthKm: 0, epicenter: state.districts[0]?.center ?? [0, 0] };
+  const strongAftershocks = state.aftershocks.filter((a) => a.magnitude >= 5);
+  const maxAftershock = state.aftershocks.length > 0 ? Math.max(...state.aftershocks.map((a) => a.magnitude)) : 0;
+  const secondaryHazards: string[] = [];
+  if (state.cutoffVillages.length > 0) secondaryHazards.push('landslides on hill roads');
+  if (strongAftershocks.length > 0) secondaryHazards.push('repeated structural shaking');
+  return {
+    id: 'seismic_header', label: 'Quake', status: shock.magnitude >= 7 ? 'red' : shock.magnitude >= 6 ? 'amber' : 'green',
+    reason: `M${shock.magnitude.toFixed(1)} main shock, ${state.aftershocks.length} aftershock${state.aftershocks.length === 1 ? '' : 's'} recorded.`,
+    fields: [
+      { label: 'Magnitude', value: `M${shock.magnitude.toFixed(1)}` },
+      { label: 'Depth', value: `${shock.depthKm} km` },
+      { label: 'Epicentre', value: `${shock.epicenter[0].toFixed(2)}, ${shock.epicenter[1].toFixed(2)}` },
+      { label: 'Aftershocks', value: `${state.aftershocks.length} (max M${maxAftershock.toFixed(1)})` },
+      { label: 'Secondary hazards', value: secondaryHazards.length > 0 ? secondaryHazards.join(', ') : 'None reported' },
+    ],
+  };
+}
+
+function seismicTiles(state: SimulationState): CoreTile[] {
+  const sites = state.incidents.filter((i) => i.type === 'structure_collapse' || i.type === 'trapped_under_debris');
+  const clearedSites = sites.filter((i) => i.status === 'closed');
+  const onSiteTeams = state.ndrfTeams.filter((t) => t.status === 'On-site').length;
+  const hoursLeft = Math.max(0, Math.round(ticksToHours(SEISMIC_GOLDEN_WINDOW_TICKS - state.tick)));
+  const sitesTile: CoreTile = {
+    id: 'search_rescue_sites', label: 'Search & Rescue Sites',
+    status: hoursLeft === 0 && clearedSites.length < sites.length ? 'red' : sites.length === 0 || clearedSites.length === sites.length ? 'green' : 'amber',
+    reason: `${clearedSites.length}/${sites.length} sites cleared, ${onSiteTeams} with a team on site, ${hoursLeft}h left in the 72h window.`,
+    value: `${clearedSites.length}/${sites.length} cleared`, sub: `${onSiteTeams} with team on site · ${hoursLeft}h left`,
+    drillDownKind: 'search_rescue_sites',
+  };
+
+  const assessed = state.structuresAssessed ?? { total: 0, assessed: 0 };
+  const pctAssessed = assessed.total > 0 ? Math.round((100 * assessed.assessed) / assessed.total) : 0;
+  const hashBase = (seed: string) => hashStr(seed) % 100;
+  const collapsedFrac = 0.04 + hashBase('collapsed') / 2000;
+  const severeFrac = 0.1 + hashBase('severe') / 1000;
+  const collapsed = Math.round(assessed.assessed * collapsedFrac);
+  const severe = Math.round(assessed.assessed * severeFrac);
+  const partial = Math.max(0, assessed.assessed - collapsed - severe);
+  const unsafe = collapsed + severe;
+  const buildingsTile: CoreTile = {
+    id: 'buildings_damaged', label: 'Buildings Damaged',
+    status: unsafe > assessed.assessed * 0.3 ? 'red' : unsafe > 0 ? 'amber' : 'green',
+    reason: `${collapsed} collapsed, ${severe} severe, ${partial} partial — ${pctAssessed}% of area assessed.`,
+    value: `${unsafe} unsafe of ${assessed.assessed} assessed`, sub: `${pctAssessed}% area assessed`,
+    drillDownKind: 'buildings_damaged',
+  };
+
+  const bridges = state.roads.filter((r) => r.kind === 'bridge');
+  const roadsOnly = state.roads.filter((r) => r.kind === 'road');
+  const airstrips = state.infraPoints.filter((p) => p.kind === 'airstrip');
+  const avgUtilRestored = state.utilities.length > 0 ? Math.round(state.utilities.reduce((s, u) => s + u.restoredShare, 0) / state.utilities.length) : 100;
+  const lifelineGroups: { name: string; working: number; total: number }[] = [
+    { name: 'Roads', working: roadsOnly.filter((r) => r.status === 'open').length, total: roadsOnly.length },
+    { name: 'Bridges', working: bridges.filter((r) => r.status === 'open').length, total: bridges.length },
+    { name: 'Power', working: avgUtilRestored, total: 100 },
+    { name: 'Water', working: avgUtilRestored, total: 100 },
+    { name: 'Telecom', working: avgUtilRestored, total: 100 },
+    { name: 'Airstrips', working: airstrips.filter((p) => p.status === 'open').length, total: airstrips.length },
+  ].filter((g) => g.total > 0);
+  const worst = [...lifelineGroups].sort((a, b) => a.working / a.total - b.working / b.total)[0];
+  const lifelinesTile: CoreTile = {
+    id: 'infrastructure_lifelines', label: 'Infrastructure & Lifelines',
+    status: !worst ? 'green' : worst.working / worst.total < 0.5 ? 'red' : worst.working / worst.total < 0.9 ? 'amber' : 'green',
+    reason: worst ? `${worst.name} worst affected: ${worst.working}/${worst.total}.` : 'No lifeline data.',
+    value: worst ? `${worst.name}: ${worst.working}/${worst.total}` : '—',
+    sub: lifelineGroups.map((g) => `${g.name} ${g.working}/${g.total}`).join(' · '),
+    drillDownKind: 'infrastructure_lifelines',
+  };
+
+  const functioningHospitals = Math.max(0, state.hospitals.length - Math.round(state.hospitals.length * collapsedFrac));
+  const patientsWaiting = state.assistanceRequests.filter((r) => r.assistanceType === 'medical_team' && r.status !== 'completed' && r.status !== 'rejected' && r.status !== 'unavailable').length;
+  const medicalTile: CoreTile = {
+    id: 'medical_capacity', label: 'Medical Capacity',
+    status: patientsWaiting === 0 ? 'green' : patientsWaiting <= 3 ? 'amber' : 'red',
+    reason: `${functioningHospitals}/${state.hospitals.length} hospitals functioning, ${patientsWaiting} awaiting transport.`,
+    value: `${functioningHospitals}/${state.hospitals.length} hospitals`, sub: `${patientsWaiting} awaiting transport`,
+    drillDownKind: 'medical_capacity',
+  };
+
+  return [sitesTile, buildingsTile, lifelinesTile, medicalTile];
+}
+
+// =================================================================================================
+
+/** The hazard header tile — one per hazard, each with its own distinct fields (brief Stage 2). */
+export function deriveHazardHeaderTile(state: SimulationState): HazardHeaderTile {
+  const fn: Record<HazardMode, (s: SimulationState) => HazardHeaderTile> = {
+    flood: floodHeaderTile, cyclone: cycloneHeaderTile, landslide: landslideHeaderTile, seismic: seismicHeaderTile,
+  };
+  return fn[state.hazard](state);
+}
+
+/** The 3-6 hazard-specific tiles, phase-aware for cyclone (pre/post landfall) and landslide
+ * (warning/after-slide) — brief Stage 2. */
+export function deriveHazardTiles(state: SimulationState): CoreTile[] {
+  const fn: Record<HazardMode, (s: SimulationState) => CoreTile[]> = {
+    flood: floodTiles, cyclone: cycloneTiles, landslide: landslideTiles, seismic: seismicTiles,
+  };
+  return fn[state.hazard](state);
+}
