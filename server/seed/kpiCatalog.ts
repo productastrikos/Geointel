@@ -28,62 +28,14 @@ export interface KpiMeta {
 // build is a PoC with no live feed — see seed/run.ts.
 export const KPI_CATALOG: KpiMeta[] = [
   // ---- Module 1: Situational Awareness ----
-  {
-    key: 'total_affected_population', module: 'situational_awareness', label: 'Total Affected Population',
-    description: 'People living in areas affected by the hazard.', unit: 'people', fmt: 'count', polarity: 'lower_better',
-    sourceEntity: 'District Collector / DDMA', sourceDocument: 'SITREPs', provenance: 'periodic', displayType: 'chart',
-    contextualExplanation: 'Tracks the scale of the population inside the hazard footprint. A rising count means the affected area is still growing or newly assessed.',
-    drillDownTarget: '/situational-awareness',
-  },
-  {
-    key: 'confirmed_casualties', module: 'situational_awareness', label: 'Confirmed Casualties',
-    description: 'Deaths confirmed by district or state authorities.', unit: 'people', fmt: 'count', polarity: 'lower_better',
-    sourceEntity: 'DDMA / SEOC', sourceDocument: 'Casualty confirmation reports', provenance: 'periodic', displayType: 'chart',
-    contextualExplanation: 'Only officially confirmed deaths, not estimates — a lagging indicator that updates as field reports are verified.',
-    drillDownTarget: '/situational-awareness',
-  },
-  {
-    key: 'displaced_population', module: 'situational_awareness', label: 'Displaced Population',
-    description: 'People who have left their homes and are registered at a relief camp or host location.', unit: 'people', fmt: 'count', polarity: 'lower_better',
-    sourceEntity: 'District Administration', sourceDocument: 'Relief Camp Registration', provenance: 'manual', displayType: 'chart',
-    contextualExplanation: 'Registered displacement, not total affected — this only counts people who have actually been moved and logged.',
-    drillDownTarget: '/situational-awareness',
-  },
-  {
-    key: 'critical_zones', module: 'situational_awareness', label: 'Critical Zones',
-    description: 'Named zones assessed as critical severity right now.', unit: 'zones', fmt: 'count', polarity: 'lower_better',
-    sourceEntity: 'NRSC–ISRO Bhuvan / NDEM', sourceDocument: 'Satellite damage assessment', provenance: 'periodic', displayType: 'table', insightKind: 'critical_zone',
-    contextualExplanation: 'Zones where population at risk and hazard severity both cross the critical threshold — the first places response should prioritise.',
-    drillDownTarget: '/situational-awareness',
-  },
-  {
-    key: 'infrastructure_damage', module: 'situational_awareness', label: 'Infrastructure Damage',
-    description: 'Share of assessed infrastructure (roads, bridges, buildings) found damaged.', unit: '%', fmt: 'pct', polarity: 'lower_better',
-    sourceEntity: 'NRSC–ISRO satellite assessment / DDMA', sourceDocument: 'Field damage reports', provenance: 'periodic', displayType: 'chart',
-    contextualExplanation: 'Of everything surveyed so far, the percentage found damaged — rises as satellite passes and field teams cover more ground.',
-    drillDownTarget: '/situational-awareness',
-  },
-  {
-    key: 'unassessed_locations', module: 'situational_awareness', label: 'Unassessed Locations',
-    description: 'Known settlements not yet reached by a damage or needs assessment.', unit: 'locations', fmt: 'count', polarity: 'lower_better',
-    sourceEntity: 'DDMA / DEOC', sourceDocument: 'Assessment coverage log', provenance: 'manual', displayType: 'table', insightKind: 'unassessed_location',
-    contextualExplanation: 'A blind spot list — these places have no confirmed status yet, so they could be fine or could be the most urgent gap.',
-    drillDownTarget: '/situational-awareness',
-  },
-  {
-    key: 'humanitarian_needs', module: 'situational_awareness', label: 'Humanitarian Needs',
-    description: 'Families identified as needing food, water, shelter or medical support.', unit: 'families', fmt: 'count', polarity: 'lower_better',
-    sourceEntity: 'District Needs Assessment', sourceDocument: 'Relief Commissioner reports', provenance: 'manual', displayType: 'chart',
-    contextualExplanation: 'Families with an identified unmet need, independent of whether relief has reached them yet.',
-    drillDownTarget: '/operations',
-  },
-  {
-    key: 'missing_persons', module: 'situational_awareness', label: 'Missing Persons',
-    description: 'Open missing-person cases linked to this hazard.', unit: 'people', fmt: 'count', polarity: 'lower_better',
-    sourceEntity: 'Police Department / District EOC', sourceDocument: 'Missing persons register', provenance: 'manual', displayType: 'table', insightKind: 'missing_person',
-    contextualExplanation: 'Cases stay open until a person is located or confirmed deceased — this count should trend down as search operations progress.',
-    drillDownTarget: '/situational-awareness',
-  },
+  // The old generic headline tiles (Total Affected Population, Confirmed Casualties, Displaced
+  // Population, Critical Zones, Infrastructure Damage, Unassessed Locations, Humanitarian Needs,
+  // Missing Persons, Vulnerable People at Risk, Early-Warning Reach) were REMOVED here per the KPI
+  // rebuild brief Stage 1: replaced on-screen by the 5 Core tiles (simulation/coreTiles.ts) plus a
+  // hazard header and 3-6 hazard-specific tiles (Stage 2) — never population-count casualty/missing
+  // tiles (brief rule 2: hide, don't delete, the underlying data model — `village.casualties` and
+  // `village.missing` still exist and still accumulate in `simulation/rules.ts`/`kpiDerive.ts`, just
+  // nothing in the active catalog surfaces them as a tile, drill-down or advisory line any more).
 
   // ---- Module 2: Resources & Assets ----
   {
@@ -370,7 +322,7 @@ export const KPI_CATALOG: KpiMeta[] = [
     key: 'hospital_bed_availability', module: 'resources', label: 'Hospital Bed Availability',
     description: 'Unoccupied hospital beds currently available across the response area.', unit: 'beds', fmt: 'count', polarity: 'higher_better',
     sourceEntity: 'State Health Department', sourceDocument: 'Hospital bed occupancy reports', provenance: 'simulated', displayType: 'chart',
-    contextualExplanation: 'Falls as casualties are admitted — a leading indicator of medical surge capacity left.',
+    contextualExplanation: 'Falls as patients are admitted — a leading indicator of medical surge capacity left.',
     drillDownTarget: '/resources',
   },
   {

@@ -35,8 +35,11 @@ export function NationalSituationSummary({
         const data = entry?.data;
         const Icon = HAZARD_ICON[hazard];
         const incidents = data?.liveIncidents?.filter((i) => i.status === 'open').length ?? 0;
-        const affected = data?.kpis.find((k) => k.id === 'total_affected_population')?.value ?? 0;
-        const evacuated = data?.kpis.find((k) => k.id === 'displaced_population')?.value ?? 0;
+        // Total Affected Population / Displaced Population were removed from the active KPI catalog
+        // (KPI rebuild Stage 1 — replaced on-screen by the Core 5 tiles); this card's own population
+        // figures now read straight off real district/NDRF state instead of a since-removed KPI.
+        const affected = data?.districts.reduce((s, d) => s + d.populationAffected, 0) ?? 0;
+        const evacuated = data?.kpis.find((k) => k.id === 'people_evacuated')?.value ?? 0;
         const teamsActive = data?.ndrfTeams.filter((t) => t.status === 'En-route' || t.status === 'On-site').length ?? 0;
         return (
           <button

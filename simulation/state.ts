@@ -125,7 +125,7 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
   const state: SimulationState = {
     hazard, seed, tick: 0, at: istAt(0), onsetTick: 0,
     villages, sensors, roads, infraPoints, utilities, assets, stock, ndrfTeams, hospitals, reliefCamps,
-    convoys, sorties, requests: [], messages: [], tasks, cutoffVillages: baseline.cutoffVillages.map((c) => ({ ...c })),
+    convoys, sorties, requests: [], messages: [], emergencyCalls: [], tasks, cutoffVillages: baseline.cutoffVillages.map((c) => ({ ...c })),
     lessons, training, movers, alerts: [], alertSeq: 0, pendingAlertStreaks: {}, incidents: [], incidentSeq: 0,
     assistanceRequests: [], assistanceRequestSeq: 0, routineMissions: [], routineMissionSeq: 0, demoMode: false,
     nextWaveAtTick: PHASE_TICKS[hazard].recovery + STEADY_STATE_BUFFER_TICKS + rngInt(rng, 0, WAVE_JITTER_TICKS),

@@ -1,0 +1,48 @@
+import { describe, it, expect } from 'vitest';
+import type { HazardMode } from '@shared';
+import { fixtures } from '../server/seed/fixtures/index.js';
+import { createInitialState } from './state.js';
+import { advanceTick } from './rules.js';
+import { deriveCoreTiles, CORE_TILE_THRESHOLDS } from './coreTiles.js';
+
+const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
+const CORE_TILE_IDS = ['emergency_calls', 'avg_response_time', 'shelter_occupancy', 'relief_supplies_cover', 'interagency_requests'];
+
+describe('Core 5 tiles (KPI rebuild Stage 1): identical set, order and shape across every hazard', () => {
+  for (const hazard of HAZARDS) {
+    it(`${hazard}: returns exactly the 5 core tiles, in the same order, each with a valid Green/Amber/Red status`, () => {
+      let state = createInitialState(hazard, fixtures[hazard], `core-tiles-${hazard}`);
+      for (let i = 0; i < 100; i++) state = advanceTick(state).state;
+      const tiles = deriveCoreTiles(state);
+      expect(tiles.map((t) => t.id)).toEqual(CORE_TILE_IDS);
+      for (const t of tiles) {
+        expect(['green', 'amber', 'red']).toContain(t.status);
+        expect(t.reason.length).toBeGreaterThan(0);
+        expect(t.value.length).toBeGreaterThan(0);
+        expect(t.label).not.toMatch(/\d+\s*%?\s*$/); // label itself never bakes in a raw 0-100 score
+      }
+    });
+
+    it(`${hazard}: the "Relief Supplies Cover" tile names the specific item running out first`, () => {
+      let state = createInitialState(hazard, fixtures[hazard], `core-tiles-cover-${hazard}`);
+      for (let i = 0; i < 50; i++) state = advanceTick(state).state;
+      const tile = deriveCoreTiles(state).find((t) => t.id === 'relief_supplies_cover')!;
+      const worst = [...state.stock].sort((a, b) => a.hoursLeft - b.hoursLeft)[0];
+      expect(tile.label).toBe('Relief Supplies Cover');
+      if (worst) expect(tile.value).toContain(worst.name);
+    });
+  }
+
+  it('emergency calls arrive continuously and most are answered — the feed is never empty nor permanently stuck', () => {
+    let state = createInitialState('flood', fixtures.flood, 'core-tiles-calls');
+    for (let i = 0; i < 300; i++) state = advanceTick(state).state;
+    expect(state.emergencyCalls.length).toBeGreaterThan(0);
+    const answeredCount = state.emergencyCalls.filter((c) => c.answered).length;
+    expect(answeredCount).toBeGreaterThan(0);
+  });
+
+  it('landslide uses its own looser response-time thresholds (3h/6h, not the default 2h/4h)', () => {
+    expect(CORE_TILE_THRESHOLDS.avgResponseTimeOverride.landslide).toEqual({ greenHr: 3, amberHr: 6 });
+    expect(CORE_TILE_THRESHOLDS.avgResponseTimeOverride.flood).toBeUndefined();
+  });
+});

@@ -149,6 +149,21 @@ export interface LiveTask {
   withinTarget?: boolean;
 }
 
+export type EmergencyCallType = 'rescue' | 'medical' | 'food_water' | 'shelter';
+
+/** The simulated emergency-call/SOS feed behind the "Emergency calls" core tile — a real, continuous
+ * stream of incoming calls tied to real villages, answered over time at a rate the phase/severity of
+ * the scenario drives, never a static or client-animated number. */
+export interface LiveEmergencyCall {
+  id: string;
+  area: string;
+  type: EmergencyCallType;
+  pos: LatLng;
+  receivedAtTick: number;
+  answered: boolean;
+  answeredAtTick?: number;
+}
+
 export interface Aftershock {
   tick: number;
   magnitude: number;
@@ -253,6 +268,7 @@ export interface SimulationState {
   sorties: LiveSortie[];
   requests: LiveRequest[];
   messages: LiveMessage[];
+  emergencyCalls: LiveEmergencyCall[];
   tasks: LiveTask[];
   cutoffVillages: LiveCutoffVillage[];
   lessons: LiveLesson[];

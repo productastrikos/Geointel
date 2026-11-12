@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { queryOperationalInsights } from '@simulation';
+import { queryOperationalInsights, deriveCoreTiles, type CoreTile } from '@simulation';
 import { apiJson, apiFetch } from './client';
 import { useStore } from '../store/uiStore';
 import { useSimulationStore } from '../store/simulationStore';
@@ -149,6 +149,22 @@ export function useModuleKpis(hazard: HazardMode, module: KpiModule) {
     queryKey: ['moduleKpis', hazard, module],
     queryFn: () => apiJson<KpiTileDef[]>(`/kpis?scenarioHazard=${hazard}&module=${module}`),
   });
+}
+
+/** The 5 Core tiles (KPI rebuild Stage 1) — identical across every hazard. Same static-mode fallback
+ * convention as `useOperationalInsights`: computed locally off the static engine's own state via the
+ * exact same `deriveCoreTiles` the server route uses, whenever there's no live backend connection. */
+export function useCoreTiles(hazard: HazardMode) {
+  const staticState = useSimulationStore((s) => s.staticState[hazard]);
+  const query = useQuery({
+    queryKey: ['coreTiles', hazard],
+    queryFn: () => apiJson<CoreTile[]>(`/kpis/core-tiles?scenarioHazard=${hazard}`),
+    enabled: !staticState,
+    refetchInterval: staticState ? false : 3000,
+  });
+  const localResult = useMemo(() => (staticState ? deriveCoreTiles(staticState) : null), [staticState]);
+  if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
+  return query;
 }
 
 /** Sortable/searchable/filterable rows for a table KPI (brief §3/§7). */

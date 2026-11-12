@@ -30,3 +30,5 @@ export {
 } from './roadClearance.js';
 export { deriveHumanitarianNeeds, SPHERE_STANDARDS } from './humanitarianNeeds.js';
 export type { SectorNeed, NeedSector, SufficiencyStatus } from './humanitarianNeeds.js';
+export { deriveCoreTiles, CORE_TILE_THRESHOLDS } from './coreTiles.js';
+export type { CoreTile, TileStatus } from './coreTiles.js';

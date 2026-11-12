@@ -278,6 +278,48 @@ function advanceRequests(state: SimulationState, rng: Rng) {
   state.interagencyFulfilledEma += (instantaneousPct - state.interagencyFulfilledEma) * 0.03;
 }
 
+const EMERGENCY_CALL_TYPES: SimulationState['emergencyCalls'][number]['type'][] = ['rescue', 'medical', 'food_water', 'shelter'];
+const EMERGENCY_CALL_MAX_OPEN = 20;
+const EMERGENCY_CALL_RETENTION_TICKS = 50;
+
+/**
+ * The simulated emergency-call/SOS feed behind the "Emergency Calls" core tile — new calls arrive
+ * continuously, tied to a real village, at a rate that scales with how much real unmet need is still
+ * out there (busiest during peak response, trailing off through recovery); open calls are answered
+ * at a rate that slows as the backlog grows (fewer responders free per call), which is what lets the
+ * tile's own Green/Amber/Red thresholds (`coreTiles.ts`) mean something instead of always reading green.
+ */
+function advanceEmergencyCalls(state: SimulationState) {
+  // Its own independently-seeded rng stream, not the tick's shared one — this entirely separate
+  // feature must never shift which random draw any other, unrelated per-tick rule happens to get
+  // (the exact bug class `advanceRoutineConvoys` hit earlier: inserting a new rng-consuming call
+  // into the shared stream silently changed an unrelated hazard-dynamics outcome at the same tick).
+  const rng = createRng(`${state.seed}:${state.tick}:emergency-calls`);
+  const openCount = state.emergencyCalls.filter((c) => !c.answered).length;
+  const totalNeed = state.villages.reduce((s, v) => s + Math.max(0, v.population - v.evacuated - v.rescued), 0);
+  const needScale = Math.min(1, totalNeed / Math.max(1, state.districtsTotal * 2000));
+  const spawnChance = 0.15 + 0.35 * needScale;
+  if (openCount < EMERGENCY_CALL_MAX_OPEN && state.villages.length > 0 && rng() < spawnChance) {
+    const village = state.villages[Math.floor(rng() * state.villages.length)];
+    state.emergencyCalls.push({
+      id: `call-${state.tick}-${Math.floor(rng() * 1e6)}`,
+      area: village.name, type: EMERGENCY_CALL_TYPES[Math.floor(rng() * EMERGENCY_CALL_TYPES.length)],
+      pos: village.pos, receivedAtTick: state.tick, answered: false,
+    });
+  }
+  for (const c of state.emergencyCalls) {
+    if (c.answered) continue;
+    const resolveChance = Math.max(0.1, 0.6 - openCount * 0.03);
+    if (rng() < resolveChance) {
+      c.answered = true;
+      c.answeredAtTick = state.tick;
+    }
+  }
+  if (state.emergencyCalls.length > 200) {
+    state.emergencyCalls = state.emergencyCalls.filter((c) => !c.answered || state.tick - (c.answeredAtTick ?? 0) < EMERGENCY_CALL_RETENTION_TICKS);
+  }
+}
+
 const DEFICIT_REQUEST_SLA_HOURS = 12;
 
 /**
@@ -739,6 +781,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceNdrfPositions(state);
   advanceNdrfTeamReturns(state);
   advanceRequests(state, rng);
+  advanceEmergencyCalls(state);
   advanceHumanitarianDeficitRequests(state);
   advanceAssistanceRequests(state, rng, recordEvent);
   advanceAutoAssistance(state, recordEvent);

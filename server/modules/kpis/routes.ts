@@ -1,8 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema, kpiQuerySchema, kpiModuleSchema } from '@shared';
+import { deriveCoreTiles } from '@simulation';
 import { getKpiInsight } from './kpiInsight.js';
 import { resolveScenarioId, loadModuleKpis } from '../../lib/scenarioRepo.js';
 import { authenticate } from '../../plugins/auth.js';
+import { getEngine } from '../../simulation/engine.js';
 
 const moduleToDb = {
   situational_awareness: 'SITUATIONAL_AWARENESS', resources: 'RESOURCES', ndrf: 'NDRF',
@@ -10,6 +12,19 @@ const moduleToDb = {
 } as const;
 
 export async function kpiRoutes(app: FastifyInstance) {
+  // The 5 Core tiles (brief Stage 1) — identical in label/order across every hazard, computed live
+  // off the engine's own state every request, never persisted or derived from the old KPI catalog.
+  app.get('/core-tiles', { preHandler: authenticate }, async (req, reply) => {
+    const query = req.query as Record<string, string>;
+    const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard query param is required.' });
+      return;
+    }
+    const engine = getEngine(hazard.data);
+    reply.send(engine ? deriveCoreTiles(engine.state) : []);
+  });
+
   // Card-row for one module, e.g. GET /kpis?scenarioHazard=flood&module=resources
   app.get('/', { preHandler: authenticate }, async (req, reply) => {
     const query = req.query as Record<string, string>;

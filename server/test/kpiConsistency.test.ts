@@ -77,22 +77,30 @@ describe('KPI value consistency: card and drawer/API agree with the live engine,
     });
   }
 
-  it('reproduces the originally-reported bug case directly: vulnerable_people_at_risk agrees between loadModuleKpis and getKpiInsight after evacuation has progressed', async () => {
+  it('reproduces the originally-reported bug case directly: people_evacuated agrees between loadModuleKpis and getKpiInsight after evacuation has progressed', async () => {
     const engine = await ensureEngine('flood');
     expect(engine).toBeTruthy();
     if (!engine) return;
     for (let i = 0; i < 400; i++) engine.state = advanceTick(engine.state).state;
 
-    const live = deriveKpis(engine.state).vulnerable_people_at_risk;
-    const cards = await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS', 'flood');
-    const card = cards.find((c) => c.id === 'vulnerable_people_at_risk')!;
-    const insight = await getKpiInsight('flood', 'vulnerable_people_at_risk', '24H', undefined, false, false);
+    const live = deriveKpis(engine.state).people_evacuated;
+    const cards = await loadModuleKpis(engine.scenarioId, 'NDRF', 'flood');
+    const card = cards.find((c) => c.id === 'people_evacuated')!;
+    const insight = await getKpiInsight('flood', 'people_evacuated', '24H', undefined, false, false);
 
     expect(card.value).toBeCloseTo(live, 5);
     expect(insight!.value).toBeCloseTo(live, 5);
   });
 
+  // villages_cut_off is still in the active catalog; the other three (vulnerable_people_at_risk,
+  // missing_persons, humanitarian_needs) were removed from it in the KPI rebuild (Stage 1) but are
+  // checked here via `deriveKpis` directly, which still computes every key regardless of catalog
+  // membership (brief rule 2: hide the casualty/population counts from the UI, never delete the data).
   const HEADLINE_RISK_KEYS = ['vulnerable_people_at_risk', 'missing_persons', 'humanitarian_needs', 'villages_cut_off'];
+  // Of those 4, only villages_cut_off is still in the active catalog after the KPI rebuild — the
+  // card/drawer consistency check below needs keys `loadModuleKpis`/`getKpiInsight` can actually find,
+  // so it uses this catalogued-only pair instead.
+  const CATALOGUED_HEADLINE_KEYS = ['villages_cut_off', 'blocked_routes'];
 
   // resetEngine, not ensureEngine: by this point in the file, every hazard already has a cached
   // engine instance several hundred ticks past Peak response (advanced by the describe blocks above).
@@ -108,7 +116,7 @@ describe('KPI value consistency: card and drawer/API agree with the live engine,
     }
   });
 
-  it.each(HAZARDS)('%s: those same 4 headline KPIs stay equal across card (loadModuleKpis), drawer/API (getKpiInsight) and the live engine, at 5 checkpoints over 200 ticks from Peak response boot', async (hazard) => {
+  it.each(HAZARDS)('%s: catalogued headline KPIs stay equal across card (loadModuleKpis), drawer/API (getKpiInsight) and the live engine, at 5 checkpoints over 200 ticks from Peak response boot', async (hazard) => {
     const engine = await resetEngine(hazard);
     expect(engine).toBeTruthy();
     if (!engine) return;
@@ -121,7 +129,7 @@ describe('KPI value consistency: card and drawer/API agree with the live engine,
       const live = deriveKpis(engine.state);
       const cards = await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS', hazard);
       const opsCards = await loadModuleKpis(engine.scenarioId, 'OPERATIONS', hazard);
-      for (const key of HEADLINE_RISK_KEYS) {
+      for (const key of CATALOGUED_HEADLINE_KEYS) {
         const card = cards.find((c) => c.id === key) ?? opsCards.find((c) => c.id === key);
         expect(card, `${key} missing from any module's card list @ tick ${targetTick}`).toBeTruthy();
         const insight = await getKpiInsight(hazard, key, '24H', undefined, false, false);

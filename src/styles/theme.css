@@ -623,6 +623,20 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .needs-bar-track { height:7px; border-radius:4px; background:var(--app-border); overflow:hidden; }
 .needs-bar-fill { height:100%; background:var(--app-accent); }
 .needs-bar-formula { font-size:10.5px; color:var(--app-text-faint); margin-top:3px; }
+
+/* Core 5 tiles (KPI rebuild Stage 1) */
+.core-tile { border-left:4px solid var(--app-border); }
+.core-tile-green { border-left-color:var(--app-success); }
+.core-tile-amber { border-left-color:var(--app-warning); }
+.core-tile-red { border-left-color:var(--app-danger); }
+.core-tile-value { font-size:20px; font-weight:700; }
+.core-tile-sub { font-size:11px; color:var(--app-text-faint); margin-top:2px; }
+.core-tile-foot { display:flex; flex-direction:column; gap:4px; margin-top:8px; align-items:flex-start; }
+.core-tile-reason { font-size:11px; color:var(--app-text-muted); line-height:1.35; }
+.core-tile-trend { font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:5px; white-space:nowrap; }
+.core-tile-trend.is-flat { color:var(--app-text-faint); background:var(--app-surface-soft); }
+.core-tile-trend.is-up { color:var(--app-success); background:var(--app-success-bg); }
+.core-tile-trend.is-down { color:var(--app-danger); background:var(--app-danger-bg); }
 .callout-teal     { background:var(--app-modal-teal-bg);     border-color:var(--app-modal-teal-border); }
 .astk-panel.tone-danger  { background:var(--app-modal-danger-bg); border-color:var(--app-modal-danger-border); }
 .astk-panel.tone-warning { background:var(--app-modal-warning-bg); border-color:var(--app-modal-warning-border); }

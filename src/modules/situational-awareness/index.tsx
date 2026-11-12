@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Polyline, Polygon, Circle, CircleMarker, Tooltip } from 'react-leaflet';
-import { Users, UserCheck, Skull, MapPinned, Building2, MapPin, HeartHandshake, Search, ShieldAlert, BellRing, Waves, Anchor, Droplets, HardHat, Activity, Zap, Globe2, ArrowLeft, Presentation } from 'lucide-react';
+import { Globe2, ArrowLeft, Presentation } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/ui/Primitives';
-import { KpiRow } from '../../components/kpi/KpiRow';
+import { CoreTileRow } from '../../components/kpi/CoreTileRow';
 import { OverviewAdvisoryPanel } from '../../components/advisory/OverviewAdvisoryPanel';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { AlertsSummaryCard } from '../../components/alerts/AlertsSummaryCard';
@@ -16,7 +16,7 @@ import { NationalSituationSummary } from '../../components/map/NationalSituation
 import { MapIncidentTimeline } from '../../components/map/MapIncidentTimeline';
 import { BriefingBar } from '../../components/briefing/BriefingBar';
 import { BriefingStepCard } from '../../components/briefing/BriefingStepCard';
-import { useScenario, useAllHazardsSummary, type ReplayEvent } from '../../api/queries';
+import { useScenario, useAllHazardsSummary, useCoreTiles, type ReplayEvent } from '../../api/queries';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { getMapRegion } from '../../lib/mapRegions';
 import { locateEvent } from '../../lib/eventLocation';
@@ -54,15 +54,6 @@ const INFRA_LABEL: Record<HazardMode, string> = {
   landslide: 'Critical infrastructure', seismic: 'Critical infrastructure',
 };
 
-const KPI_ICON: Record<string, any> = {
-  total_affected_population: Users, confirmed_casualties: Skull, displaced_population: UserCheck,
-  critical_zones: MapPinned, infrastructure_damage: Building2, unassessed_locations: MapPin,
-  humanitarian_needs: HeartHandshake, missing_persons: Search,
-  vulnerable_people_at_risk: ShieldAlert, early_warning_reach: BellRing,
-  evacuated_before_landfall: Waves, fishermen_accounted_for: Anchor,
-  river_level_vs_danger_mark: Droplets, inundated_area: Droplets,
-  structures_assessed: HardHat, aftershock_count: Activity, aftershock_max_magnitude: Zap,
-};
 
 export default function SituationalAwareness() {
   const scenario = useScenario();
@@ -77,6 +68,7 @@ export default function SituationalAwareness() {
   const region = getMapRegion(hazardMode);
   const setHazardMode = useStore((s) => s.setHazardMode);
   const allHazards = useAllHazardsSummary();
+  const coreTiles = useCoreTiles(hazardMode);
 
   // Only the essentials are on by default (brief §6: "do not display every layer simultaneously") —
   // the national/state overview should read clearly in seconds, with everything else a deliberate
@@ -133,15 +125,17 @@ export default function SituationalAwareness() {
   const apHazard = AP_HAZARDS.includes(hazardMode) ? hazardMode : 'flood';
   const apData = allHazards.find((s) => s.hazard === apHazard)?.data;
   const gjData = allHazards.find((s) => s.hazard === 'cyclone')?.data;
+  // Total Affected Population was removed from the active KPI catalog (KPI rebuild Stage 1) — this
+  // figure now sums real district population-affected state directly instead of a since-removed KPI.
   const arunachalSummary: StateSummary = {
     name: 'Arunachal Pradesh', centroid: [27.85, 94.5], defaultHazard: apHazard,
     incidentCount: apData?.liveIncidents?.filter((i) => i.status === 'open').length ?? 0,
-    peopleAffected: apData?.kpis.find((k) => k.id === 'total_affected_population')?.value ?? 0,
+    peopleAffected: apData?.districts.reduce((s, d) => s + d.populationAffected, 0) ?? 0,
   };
   const gujaratSummary: StateSummary = {
     name: 'Gujarat', centroid: [22.6, 71.4], defaultHazard: 'cyclone',
     incidentCount: gjData?.liveIncidents?.filter((i) => i.status === 'open').length ?? 0,
-    peopleAffected: gjData?.kpis.find((k) => k.id === 'total_affected_population')?.value ?? 0,
+    peopleAffected: gjData?.districts.reduce((s, d) => s + d.populationAffected, 0) ?? 0,
   };
 
   // National Situation Briefing (brief §11): a controlled walk-through for senior delegates, driven by
@@ -200,7 +194,7 @@ export default function SituationalAwareness() {
       <AttentionBanner />
       <OverviewAdvisoryPanel />
 
-      <KpiRow kpis={scenario.kpis} icons={KPI_ICON} defaultIcon={Users} />
+      <CoreTileRow tiles={coreTiles?.data ?? []} />
 
       <NationalSituationSummary allHazards={allHazards} activeHazard={hazardMode} onSelectHazard={openState} />
 
