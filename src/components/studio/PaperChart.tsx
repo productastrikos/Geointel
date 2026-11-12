@@ -1,8 +1,8 @@
 /** Fixed BISG paper palette — theme-independent, per spec §9.3. Preview-only; the server renders its own paper charts for the actual export. */
 const INK = '#2F2E33';
-const ACCENT = '#5B4BC4';
-const FORECAST = '#7466D2';
-const BAND = 'rgba(91,75,196,0.14)';
+const ACCENT = '#1F4E96';
+const FORECAST = '#2F5FB8';
+const BAND = 'rgba(31,78,150,0.14)';
 const REF = '#7D7A91';
 const GRID = 'rgba(53,50,72,0.1)';
 

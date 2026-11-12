@@ -84,7 +84,7 @@ export async function buildPdf(spec: DocSpec): Promise<Buffer> {
     for (const section of spec.sections) {
       if (section.include === false) continue;
       doc.moveDown(0.5);
-      doc.font('Helvetica-Bold').fontSize(13).fillColor('#5B4BC4').text(section.title);
+      doc.font('Helvetica-Bold').fontSize(13).fillColor('#1F4E96').text(section.title);
       doc.moveDown(0.25);
       const sheet = sheetFor(section);
       if (!sheet || sheet.rows.length === 0) {
@@ -160,7 +160,7 @@ export async function buildPng(spec: DocSpec): Promise<Buffer> {
   let y = 92;
   const lines: string[] = [];
   for (const section of sections) {
-    lines.push(`<text x="40" y="${y}" font-family="monospace" font-size="15" fill="#5B4BC4" font-weight="600">${escXml(section.title)}</text>`);
+    lines.push(`<text x="40" y="${y}" font-family="monospace" font-size="15" fill="#1F4E96" font-weight="600">${escXml(section.title)}</text>`);
     y += 22;
     const sheet = sheetFor(section);
     if (sheet && sheet.cols.length > 0) {

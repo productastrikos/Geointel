@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { Maximize } from 'lucide-react';
@@ -18,12 +18,36 @@ import { useStore } from '../../store/uiStore';
  */
 const ENV_TILE_URL = import.meta.env.VITE_MAP_TILE_URL as string | undefined;
 const ESRI_STREET = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+const ESRI_LIGHT_GRAY_BASE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const ESRI_LIGHT_GRAY_REFERENCE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
 const ESRI_DARK_GRAY_BASE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
 const ESRI_DARK_GRAY_REFERENCE = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
 const TILE_ATTRIBUTION = '&copy; <a href="https://www.esri.com">Esri</a> &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS';
+/** How many individual tile load failures before giving up on the calm Light Gray basemap for this
+ * session and falling back to the busier (but reliable) World Street Map — a handful of edge-tile
+ * 404s at a given zoom is normal and not worth abandoning the calmer basemap over. */
+const LIGHT_GRAY_FAILURE_THRESHOLD = 6;
 
 function BaseTileLayers({ theme }: { theme: string }) {
-  if (theme === 'light') return <TileLayer url={ENV_TILE_URL ?? ESRI_STREET} attribution={TILE_ATTRIBUTION} />;
+  const [lightGrayFailed, setLightGrayFailed] = useState(false);
+  const failureCountRef = useRef(0);
+  function handleLightGrayTileError() {
+    failureCountRef.current += 1;
+    if (failureCountRef.current > LIGHT_GRAY_FAILURE_THRESHOLD) setLightGrayFailed(true);
+  }
+
+  if (theme === 'light') {
+    if (ENV_TILE_URL) return <TileLayer url={ENV_TILE_URL} attribution={TILE_ATTRIBUTION} />;
+    // A calm, light-gray basemap (markers/layers read clearly against it) with correct Esri
+    // attribution, falling back to the busier but reliable World Street Map if enough tiles fail.
+    if (lightGrayFailed) return <TileLayer url={ESRI_STREET} attribution={TILE_ATTRIBUTION} />;
+    return (
+      <>
+        <TileLayer url={ESRI_LIGHT_GRAY_BASE} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleLightGrayTileError }} />
+        <TileLayer url={ESRI_LIGHT_GRAY_REFERENCE} />
+      </>
+    );
+  }
   return (
     <>
       <TileLayer url={ESRI_DARK_GRAY_BASE} attribution={TILE_ATTRIBUTION} />
