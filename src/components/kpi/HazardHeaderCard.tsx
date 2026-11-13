@@ -1,7 +1,7 @@
 import type { HazardHeaderTile } from '@simulation';
 
 const STATUS_CLASS: Record<HazardHeaderTile['status'], string> = {
-  green: 'core-tile-green', amber: 'core-tile-amber', red: 'core-tile-red',
+  green: 'core-tile-green', amber: 'core-tile-amber', red: 'core-tile-red', neutral: 'core-tile-neutral',
 };
 
 /**

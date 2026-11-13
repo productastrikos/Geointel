@@ -300,17 +300,26 @@ export async function loadBaselineFromDb(hazard: HazardMode): Promise<{ scenario
  * KPI cards (card value always live off the engine via `loadModuleKpis`, history/trend DB-backed).
  * Falls back to a fresh DB read if no engine instance exists yet for this hazard (e.g. engines disabled).
  */
+/** `people_evacuated` is catalogued under the NDRF module, not Situational Awareness — the hazard
+ * summary cards (follow-up fix §3) need it alongside the SITUATIONAL_AWARENESS set, so it's spliced
+ * in here rather than requiring every caller to know to fetch a second module. */
+async function withPeopleEvacuated(scenarioId: string, hazard: HazardMode, kpis: KpiTileDef[]): Promise<KpiTileDef[]> {
+  const ndrfKpis = await loadModuleKpis(scenarioId, 'NDRF', hazard);
+  const peopleEvacuated = ndrfKpis.find((k) => k.id === 'people_evacuated');
+  return peopleEvacuated ? [...kpis, peopleEvacuated] : kpis;
+}
+
 export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData | null> {
   const engine = getEngine(hazard);
   if (!engine) {
     const loaded = await loadBaselineFromDb(hazard);
     if (!loaded) return null;
-    const kpis = await loadModuleKpis(loaded.scenarioId, 'SITUATIONAL_AWARENESS', hazard);
+    const kpis = await withPeopleEvacuated(loaded.scenarioId, hazard, await loadModuleKpis(loaded.scenarioId, 'SITUATIONAL_AWARENESS', hazard));
     return { ...loaded.baseline, kpis };
   }
 
   const { baseline, state } = engine;
-  const kpis = await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS', hazard);
+  const kpis = await withPeopleEvacuated(engine.scenarioId, hazard, await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS', hazard));
   const hospitalSettlements = baseline.settlements.filter((s) => s.kind === 'hospital');
   const commsMessages = await liveCommsMessages(engine.scenarioId, hazard, state);
 

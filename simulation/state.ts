@@ -172,6 +172,7 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     nextWaveAtTick: PHASE_TICKS[hazard].recovery + STEADY_STATE_BUFFER_TICKS + rngInt(rng, 0, WAVE_JITTER_TICKS),
     agencyNames,
     interagencyFulfilledEma: 70,
+    coreTileHistory: [],
     districts: baseline.districts.map((d) => ({ ...d })),
     districtsTotal: baseline.districts.length,
     kpiThresholds: baseline.kpiThresholds ?? {},

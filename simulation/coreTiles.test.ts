@@ -16,7 +16,7 @@ describe('Core 5 tiles (KPI rebuild Stage 1): identical set, order and shape acr
       const tiles = deriveCoreTiles(state);
       expect(tiles.map((t) => t.id)).toEqual(CORE_TILE_IDS);
       for (const t of tiles) {
-        expect(['green', 'amber', 'red']).toContain(t.status);
+        expect(['green', 'amber', 'red', 'neutral']).toContain(t.status);
         expect(t.reason.length).toBeGreaterThan(0);
         expect(t.value.length).toBeGreaterThan(0);
         expect(t.label).not.toMatch(/\d+\s*%?\s*$/); // label itself never bakes in a raw 0-100 score

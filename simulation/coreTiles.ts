@@ -8,7 +8,9 @@ const TICKS_PER_HOUR = 400 / 72;
 const hoursToTicks = (hrs: number) => hrs * TICKS_PER_HOUR;
 const ticksToHours = (ticks: number) => ticks / TICKS_PER_HOUR;
 
-export type TileStatus = 'green' | 'amber' | 'red';
+/** 'neutral' is for "no data yet" states only (follow-up fix §2) — never a real reading, so it must
+ * never render as Green (which would misleadingly imply "on target"). */
+export type TileStatus = 'green' | 'amber' | 'red' | 'neutral';
 
 export interface CoreTile {
   id: string;
@@ -41,6 +43,73 @@ function responseTimeThresholds(hazard: HazardMode) {
   return CORE_TILE_THRESHOLDS.avgResponseTimeOverride[hazard] ?? CORE_TILE_THRESHOLDS.avgResponseTime;
 }
 
+/** No history entry exists yet / nothing to compare — `trendFor` must never fabricate an Up/Down/
+ * Steady out of this, so it's a distinct sentinel from any real value these metrics can take. */
+const NO_TREND_DATA = -1;
+
+/** One real, comparable number per Core tile, sampled every tick into `state.coreTileHistory` (in
+ * `rules.ts`) so a trend badge can compare "now" against "1 hour of sim time ago" (follow-up fix
+ * §4) — Core tiles are otherwise computed fresh from live state with no memory of their own. */
+export function coreTileMetricSnapshot(state: SimulationState): Record<string, number> {
+  const totalCap = state.reliefCamps.reduce((s, c) => s + c.capacity, 0);
+  const totalOcc = state.reliefCamps.reduce((s, c) => s + c.occupancy, 0);
+
+  const consumables = state.stock.filter((s) => CONSUMABLE_STOCK_PATTERN.test(s.name));
+  const worstDays = consumables.length > 0 ? Math.min(...consumables.map((s) => s.hoursLeft / 24)) : NO_TREND_DATA;
+
+  const allDeployed = state.assistanceRequests.filter((r) => r.deployedAtTick !== undefined);
+  const medianHr = allDeployed.length > 0
+    ? median(allDeployed.map((r) => ticksToHours(r.deployedAtTick! - r.requestedAtTick)))
+    : NO_TREND_DATA;
+
+  const generic = state.requests.filter((r) => !isSupplyGapRequest(r));
+  const onTimePct = generic.length > 0
+    ? Math.round((100 * generic.filter((r) => {
+      const elapsed = r.fulfilled ? r.fulfilledAtTick! - r.createdAtTick : state.tick - r.createdAtTick;
+      return elapsed <= r.slaTicks;
+    }).length) / generic.length)
+    : NO_TREND_DATA;
+
+  const hourTicks = hoursToTicks(1);
+  const callsLastHour = state.emergencyCalls.filter((c) => state.tick - c.receivedAtTick < hourTicks).length;
+
+  return {
+    emergency_calls: callsLastHour,
+    avg_response_time: medianHr,
+    shelter_occupancy: totalCap > 0 ? Math.round((100 * totalOcc) / totalCap) : NO_TREND_DATA,
+    relief_supplies_cover: worstDays,
+    interagency_requests: onTimePct,
+  };
+}
+
+/** Compares `current` against the history entry closest to 1 sim-hour ago. Returns `undefined`
+ * (never a fabricated trend) before the run has reached 1 hour old, before any history exists, or
+ * when either side is the "no data" sentinel. */
+function trendFor(state: SimulationState, key: string, current: number): CoreTile['trend'] | undefined {
+  if (current === NO_TREND_DATA || state.tick < hoursToTicks(1) || state.coreTileHistory.length === 0) return undefined;
+  const targetTick = state.tick - hoursToTicks(1);
+  let closest = state.coreTileHistory[0];
+  for (const h of state.coreTileHistory) {
+    if (Math.abs(h.tick - targetTick) < Math.abs(closest.tick - targetTick)) closest = h;
+  }
+  const prev = closest.values[key];
+  if (prev === undefined || prev === NO_TREND_DATA) return undefined;
+  const delta = current - prev;
+  const pct = prev !== 0 ? Math.round((Math.abs(delta) / Math.abs(prev)) * 100) : delta !== 0 ? 100 : 0;
+  if (pct < 1) return { direction: 'flat', pct: 0 };
+  return { direction: delta > 0 ? 'up' : 'down', pct };
+}
+
+/** Sampled once per tick (see `advanceTick` in rules.ts) — a fixed-length ring buffer (never grows
+ * unbounded over a long run) comfortably covering more than an hour even at the fastest 60x
+ * playback speed, since `advanceTick` still runs once per simulated tick regardless of speed. */
+const CORE_TILE_HISTORY_MAX_ENTRIES = 20;
+
+export function recordCoreTileHistory(state: SimulationState): void {
+  state.coreTileHistory.push({ tick: state.tick, values: coreTileMetricSnapshot(state) });
+  if (state.coreTileHistory.length > CORE_TILE_HISTORY_MAX_ENTRIES) state.coreTileHistory.shift();
+}
+
 function emergencyCallsTile(state: SimulationState): CoreTile {
   const { answerTargetMin, redOldestMin } = CORE_TILE_THRESHOLDS.emergencyCalls;
   const hourTicks = hoursToTicks(1);
@@ -63,38 +132,60 @@ function emergencyCallsTile(state: SimulationState): CoreTile {
     reason = 'Some calls answered past the 15-minute target.';
   }
 
-  const trendPct = prevHour.length > 0 ? Math.round(((thisHour.length - prevHour.length) / prevHour.length) * 100) : thisHour.length > 0 ? 100 : 0;
   return {
     id: 'emergency_calls', label: 'Emergency Calls', status, reason,
     value: `${thisHour.length} in last hour`, sub: `${unanswered.length} unanswered`,
-    trend: { direction: thisHour.length === prevHour.length ? 'flat' : thisHour.length > prevHour.length ? 'up' : 'down', pct: Math.abs(trendPct) },
+    trend: trendFor(state, 'emergency_calls', thisHour.length),
     drillDownKind: 'emergency_calls',
   };
+}
+
+function median(nums: number[]): number {
+  if (nums.length === 0) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function avgResponseTimeTile(state: SimulationState): CoreTile {
   const { greenHr, amberHr } = responseTimeThresholds(state.hazard);
   const windowTicks = hoursToTicks(CORE_TILE_THRESHOLDS.avgResponseTime.windowHr);
-  const deployed = state.assistanceRequests.filter((r) => r.deployedAtTick !== undefined && state.tick - r.deployedAtTick < windowTicks);
-  const times = deployed.map((r) => ticksToHours(r.deployedAtTick! - r.requestedAtTick));
-  const avgHr = times.length > 0 ? times.reduce((s, t) => s + t, 0) / times.length : 0;
+  const allDeployed = state.assistanceRequests.filter((r) => r.deployedAtTick !== undefined);
+  // Prefer deployments inside the last 6h; once that window is empty but real deployments have
+  // happened earlier in the run, fall back to the most recent ones on record instead of claiming
+  // there's no data at all (follow-up fix §2) — "No data yet" is reserved for before the FIRST
+  // response, never for "nothing happened to be in this exact window".
+  const recentDeployed = allDeployed.filter((r) => state.tick - r.deployedAtTick! < windowTicks);
+  const sample = recentDeployed.length > 0 ? recentDeployed : allDeployed;
+  const medianHr = median(sample.map((r) => ticksToHours(r.deployedAtTick! - r.requestedAtTick)));
+
   const openWaits = state.assistanceRequests
     .filter((r) => r.deployedAtTick === undefined && r.status !== 'rejected' && r.status !== 'unavailable' && r.status !== 'completed')
     .map((r) => ticksToHours(state.tick - r.requestedAtTick));
   const longestWaitHr = openWaits.length > 0 ? Math.max(...openWaits) : 0;
 
-  let status: TileStatus = 'green';
-  if (avgHr > amberHr || longestWaitHr > amberHr) status = 'red';
-  else if (avgHr > greenHr || longestWaitHr > greenHr) status = 'amber';
+  if (allDeployed.length === 0) {
+    // Genuinely never deployed anything yet — 'neutral', never Green, since Green would read as
+    // "on target" when there's nothing to judge.
+    return {
+      id: 'avg_response_time', label: 'Average Response Time', status: 'neutral',
+      reason: 'No responses deployed yet.', value: 'No data yet',
+      sub: longestWaitHr > 0 ? `Longest wait ${longestWaitHr.toFixed(1)}h` : undefined,
+      drillDownKind: 'avg_response_time',
+    };
+  }
 
-  // No deployments have landed inside the window yet — "0.0h avg" would read as a (false) perfect
-  // response time, so this says plainly that there's no data rather than implying one.
-  const hasData = times.length > 0;
+  let status: TileStatus = 'green';
+  if (medianHr > amberHr || longestWaitHr > amberHr) status = 'red';
+  else if (medianHr > greenHr || longestWaitHr > greenHr) status = 'amber';
+
+  const windowLabel = recentDeployed.length > 0 ? 'last 6h' : 'most recent on record';
   return {
     id: 'avg_response_time', label: 'Average Response Time', status,
-    reason: !hasData ? 'No responses deployed in this window yet.' : status === 'green' ? 'Teams reaching sites on target.' : `Longest current wait ${longestWaitHr.toFixed(1)}h.`,
-    value: hasData ? `${avgHr.toFixed(1)}h avg` : 'No data yet',
+    reason: status === 'green' ? 'Teams reaching sites on target.' : `Longest current wait ${longestWaitHr.toFixed(1)}h.`,
+    value: `${medianHr.toFixed(1)}h median (${windowLabel})`,
     sub: `Longest wait ${longestWaitHr.toFixed(1)}h`,
+    trend: trendFor(state, 'avg_response_time', medianHr),
     drillDownKind: 'avg_response_time',
   };
 }
@@ -114,6 +205,7 @@ function shelterOccupancyTile(state: SimulationState): CoreTile {
     id: 'shelter_occupancy', label: 'Shelter Occupancy', status,
     reason: anyFull ? 'At least one shelter is completely full.' : status === 'green' ? 'Headroom available across camps.' : 'Camps filling up.',
     value: `${pct}% occupied`, sub: `${Math.max(0, totalCap - totalOcc).toLocaleString('en-IN')} headroom`,
+    trend: trendFor(state, 'shelter_occupancy', totalCap > 0 ? pct : NO_TREND_DATA),
     drillDownKind: 'shelter_occupancy',
   };
 }
@@ -136,7 +228,9 @@ function reliefSuppliesCoverTile(state: SimulationState): CoreTile {
   return {
     id: 'relief_supplies_cover', label: 'Relief Supplies Cover', status,
     reason: status === 'green' ? `${worst.name} has ${days} days of cover.` : `${worst.name} is the first item to run out, at ${days} days.`,
-    value: `${worst.name}: ${days} days`, drillDownKind: 'relief_supplies_cover',
+    value: `${worst.name}: ${days} days`,
+    trend: trendFor(state, 'relief_supplies_cover', days),
+    drillDownKind: 'relief_supplies_cover',
   };
 }
 
@@ -150,21 +244,29 @@ function isSupplyGapRequest(r: SimulationState['requests'][number]): boolean {
   return r.id.startsWith('need-');
 }
 
+/** Informational supply-request text for the tile's `sub` line — never contradicts the generic
+ * overdue statement ("None overdue" next to "(N overdue)" was the follow-up fix §1 bug), since it
+ * always names what it's counting (supply requests) rather than reusing the bare word "overdue". */
+function supplySubText(openSupply: SimulationState['requests'], overdueSupply: SimulationState['requests']): string {
+  if (openSupply.length === 0) return '';
+  const label = `${openSupply.length} supply request${openSupply.length === 1 ? '' : 's'} open`;
+  return overdueSupply.length === 0 ? ` · ${label}` : ` · ${label}, ${overdueSupply.length} past target`;
+}
+
 function interagencyRequestsTile(state: SimulationState): CoreTile {
   const { greenPct, amberPct, overdueHr } = CORE_TILE_THRESHOLDS.interagencyRequests;
   const generic = state.requests.filter((r) => !isSupplyGapRequest(r));
   const openSupply = state.requests.filter((r) => isSupplyGapRequest(r) && !r.fulfilled);
   const overdueSupply = openSupply.filter((r) => state.tick - r.createdAtTick > r.slaTicks);
-  const supplySub = openSupply.length > 0
-    ? ` · ${openSupply.length} supply request${openSupply.length === 1 ? '' : 's'} open${overdueSupply.length > 0 ? ` (${overdueSupply.length} overdue)` : ''}`
-    : '';
+  // Supply-gap requests are a different kind of thing (an ongoing stock shortage, not an
+  // inter-agency coordination ask) and never change THIS tile's colour, only its informational sub
+  // line (follow-up fix §1) — colour follows the generic %/overdue thresholds alone.
 
   if (generic.length === 0) {
     return {
-      id: 'interagency_requests', label: 'Inter-agency Requests',
-      status: overdueSupply.length > 0 ? 'amber' : 'green',
+      id: 'interagency_requests', label: 'Inter-agency Requests', status: 'green',
       reason: 'No inter-agency coordination requests yet.',
-      value: '—', sub: openSupply.length > 0 ? `${openSupply.length} supply request${openSupply.length === 1 ? '' : 's'} open${overdueSupply.length > 0 ? ` (${overdueSupply.length} overdue)` : ''}` : undefined,
+      value: '—', sub: openSupply.length > 0 ? supplySubText(openSupply, overdueSupply).replace(/^ · /, '') : undefined,
       drillDownKind: 'interagency_requests',
     };
   }
@@ -180,12 +282,18 @@ function interagencyRequestsTile(state: SimulationState): CoreTile {
   const pct = Math.round((100 * onTime) / generic.length);
   let status: TileStatus = 'green';
   if (pct < amberPct || oldestOverdueHr > overdueHr) status = 'red';
-  else if (pct < greenPct || overdueSupply.length > 0) status = 'amber';
+  else if (pct < greenPct) status = 'amber';
 
   return {
     id: 'interagency_requests', label: 'Inter-agency Requests', status,
-    reason: oldestOverdueHr > overdueHr ? `Oldest request overdue by ${oldestOverdueHr.toFixed(1)}h.` : `${pct}% answered on time.`,
-    value: `${pct}% on time`, sub: (oldestOverdueHr > 0 ? `Oldest overdue ${oldestOverdueHr.toFixed(1)}h` : 'None overdue') + supplySub,
+    reason: oldestOverdueHr > overdueHr
+      ? `Oldest request overdue by ${oldestOverdueHr.toFixed(1)}h.`
+      : status === 'amber'
+        ? `${pct}% answered on time — below the ${greenPct}% target.`
+        : `${pct}% answered on time.`,
+    value: `${pct}% on time`,
+    sub: (oldestOverdueHr > 0 ? `Oldest overdue ${oldestOverdueHr.toFixed(1)}h` : 'No inter-agency requests overdue') + supplySubText(openSupply, overdueSupply),
+    trend: trendFor(state, 'interagency_requests', pct),
     drillDownKind: 'interagency_requests',
   };
 }

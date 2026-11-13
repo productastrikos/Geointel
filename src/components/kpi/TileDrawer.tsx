@@ -5,7 +5,7 @@ import { useTileDrillDown } from '../../api/queries';
 import type { TileStatus, DrillDownSection } from '@simulation';
 
 const STATUS_ROW_CLASS: Record<TileStatus, string> = {
-  green: 'row-ok', amber: 'row-warn', red: 'row-urgent',
+  green: 'row-ok', amber: 'row-warn', red: 'row-urgent', neutral: '',
 };
 
 function DrillDownTable({ section }: { section: DrillDownSection }) {

@@ -34,7 +34,7 @@ export function TrendBadge({ pct, good }: { pct: number; good: boolean }) {
   );
 }
 
-export function RagLabel({ rag, text }: { rag: 'normal' | 'warning' | 'critical'; text?: string }) {
+export function RagLabel({ rag, text }: { rag: 'normal' | 'warning' | 'critical' | 'neutral'; text?: string }) {
   return <span className={`rag-label rag-${rag}`}>{text ?? rag.toUpperCase()}</span>;
 }
 

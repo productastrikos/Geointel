@@ -328,6 +328,11 @@ export interface SimulationState {
    * in `advanceRequests` — smooths `interagency_requests_fulfilled` so a single request flipping
    * fulfilled while few requests are open can't swing the KPI card between 0% and 100% tick to tick. */
   interagencyFulfilledEma: number;
+  /** A rolling buffer of each Core tile's own raw numeric metric, sampled once per tick and trimmed
+   * to just over an hour's worth of ticks — the only way to compare "now" against "1 hour of sim
+   * time ago" (follow-up fix §4), since Core tiles are otherwise computed fresh from live state with
+   * no memory of their own. See `coreTileMetricSnapshot`/`deriveCoreTiles` in `coreTiles.ts`. */
+  coreTileHistory: { tick: number; values: Record<string, number> }[];
 
   /** Real per-district baseline rows (name/severity/center/population) — static, but kept on
    * live state (not re-fetched from the baseline elsewhere) so district-aware derivations stay

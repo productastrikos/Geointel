@@ -12,6 +12,7 @@ import {
 } from './realism.js';
 import { roadClearanceHoursRemaining } from './roadClearance.js';
 import { deriveHumanitarianNeeds } from './humanitarianNeeds.js';
+import { recordCoreTileHistory } from './coreTiles.js';
 import type { SimulationState, SimulationEventRecord, AdvanceResult, LiveVillage, LiveMover } from './types.js';
 import type { LatLng } from '@shared';
 
@@ -937,6 +938,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   recomputeCutoffVillages(state);
   recomputeIncidents(state);
   advanceAlerts(state);
+  recordCoreTileHistory(state);
 
   state.events.push(...tickEvents);
   return { state, events: tickEvents };

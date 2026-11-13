@@ -30,7 +30,7 @@ export {
 } from './roadClearance.js';
 export { deriveHumanitarianNeeds, SPHERE_STANDARDS } from './humanitarianNeeds.js';
 export type { SectorNeed, NeedSector, SufficiencyStatus } from './humanitarianNeeds.js';
-export { deriveCoreTiles, CORE_TILE_THRESHOLDS } from './coreTiles.js';
+export { deriveCoreTiles, CORE_TILE_THRESHOLDS, recordCoreTileHistory } from './coreTiles.js';
 export type { CoreTile, TileStatus } from './coreTiles.js';
 export { deriveHazardHeaderTile, deriveHazardTiles, cyclonePhase, landslidePhase } from './hazardTiles.js';
 export type { HazardHeaderTile, CyclonePhase, LandslidePhase } from './hazardTiles.js';

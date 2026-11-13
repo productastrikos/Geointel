@@ -2,16 +2,21 @@ import type { CoreTile, TileStatus } from '@simulation';
 import { RagLabel } from '../ui/Primitives';
 import { useStore } from '../../store/uiStore';
 
-const STATUS_RAG: Record<TileStatus, 'normal' | 'warning' | 'critical'> = {
-  green: 'normal', amber: 'warning', red: 'critical',
+const STATUS_RAG: Record<TileStatus, 'normal' | 'warning' | 'critical' | 'neutral'> = {
+  green: 'normal', amber: 'warning', red: 'critical', neutral: 'neutral',
 };
-const STATUS_LABEL: Record<TileStatus, string> = { green: 'Green', amber: 'Amber', red: 'Red' };
+const STATUS_LABEL: Record<TileStatus, string> = { green: 'Green', amber: 'Amber', red: 'Red', neutral: 'No data' };
 
+/** Compares against the value exactly 1 hour of sim time ago (follow-up fix §4) — `trend` is
+ * `undefined` whenever that comparison isn't possible yet (run under an hour old, or this tile has
+ * no data to compare), shown as a plain dash rather than the misleading "No change" a real Steady
+ * reading gets. */
 function TrendMark({ trend }: { trend?: CoreTile['trend'] }) {
-  if (!trend || trend.direction === 'flat' || trend.pct < 1) return <span className="core-tile-trend is-flat">No change</span>;
+  if (!trend) return <span className="core-tile-trend is-flat">—</span>;
+  if (trend.direction === 'flat') return <span className="core-tile-trend is-flat">Steady</span>;
   return (
-    <span className={`core-tile-trend ${trend.direction === 'up' ? 'is-up' : 'is-down'}`}>
-      {trend.direction === 'up' ? '▲' : '▼'} {trend.pct}%
+    <span className={`core-tile-trend ${trend.direction === 'up' ? 'is-up' : 'is-down'}`} title="vs. 1 hour of sim time ago">
+      {trend.direction === 'up' ? '▲ Up' : '▼ Down'} {trend.pct}%
     </span>
   );
 }

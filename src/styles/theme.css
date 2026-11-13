@@ -648,6 +648,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .core-tile-green { border-left-color:var(--app-success); }
 .core-tile-amber { border-left-color:var(--app-warning); }
 .core-tile-red { border-left-color:var(--app-danger); }
+.core-tile-neutral { border-left-color:var(--app-text-faint); }
 .core-tile-value { font-size:20px; font-weight:700; }
 .core-tile-sub { font-size:11px; color:var(--app-text-faint); margin-top:2px; }
 .core-tile-foot { display:flex; flex-direction:column; gap:4px; margin-top:8px; align-items:flex-start; }
@@ -929,6 +930,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .rag-normal   { color:var(--app-success); }
 .rag-warning  { color:var(--app-warning); }
 .rag-critical { color:var(--app-danger); }
+.rag-neutral  { color:var(--app-text-faint); }
 
 /* 7.13 Progress */
 .progress-track { height:5px; border-radius:999px; background:var(--app-surface-raised); overflow:hidden; }
