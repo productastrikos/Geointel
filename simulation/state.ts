@@ -60,12 +60,25 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     .filter((s) => s.kind === 'hospital')
     .map((s) => ({ id: s.id, name: s.name, pos: s.pos }));
 
-  const reliefCamps: LiveReliefCamp[] = baseline.settlements
-    .filter((s) => s.kind === 'shelter' || s.kind === 'school-shelter')
-    .map((s) => {
-      const capacity = rngInt(rng, 150, 400);
-      return { id: s.id, name: s.name, pos: s.pos, capacity, assignedFrom: {}, occupancy: 0, washCompliant: false };
-    });
+  // Sized relative to this scenario's own real vulnerable population, not a flat 150-400 regardless
+  // of scale — the named shelters stand in for the full cluster of real camps a district actually
+  // runs (the same "one named entity, scenario-scale number" convention `humanitarianNeeds.ts` uses
+  // for stock), so total capacity and real evacuation volume stay in the same order of magnitude.
+  // The previous flat range left every scenario's shelters structurally guaranteed to hit 100%
+  // occupied almost immediately — a "Shelter Occupancy" tile that's always Red purely from how
+  // capacity was seeded, not from anything that happened in the response (follow-up fix §12).
+  const totalVulnerable = villages.reduce((s, v) => s + v.vulnerable, 0);
+  const totalVillagePopulation = villages.reduce((s, v) => s + v.population, 0);
+  const shelterSettlements = baseline.settlements.filter((s) => s.kind === 'shelter' || s.kind === 'school-shelter');
+  // Takes whichever estimate is larger: 1.4x the vulnerable population (cyclone/flood evacuate only
+  // up to a capped share of `vulnerable`) or 35% of total population (seismic/landslide displacement
+  // trends toward the full population instead) — covers both evacuation patterns with real headroom.
+  const estimatedMaxEvacuees = Math.max(totalVulnerable * 1.4, totalVillagePopulation * 0.35);
+  const capacityPerCamp = shelterSettlements.length > 0 ? Math.max(200, Math.round(estimatedMaxEvacuees / shelterSettlements.length)) : 300;
+  const reliefCamps: LiveReliefCamp[] = shelterSettlements.map((s) => {
+    const capacity = Math.round(capacityPerCamp * (0.85 + rngInt(rng, 0, 30) / 100));
+    return { id: s.id, name: s.name, pos: s.pos, capacity, assignedFrom: {}, occupancy: 0, washCompliant: false };
+  });
 
   const hospitalCount = baseline.settlements.filter((s) => s.kind === 'hospital').length;
   const hospitalBeds = hospitalCount > 0 ? { total: hospitalCount * rngInt(rng, 40, 90), occupied: 0 } : undefined;

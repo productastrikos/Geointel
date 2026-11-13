@@ -34,7 +34,6 @@ export function BriefingStepCard({
           <div className="briefing-step-advisory">{incidentAdvisory(incident).recommendedAction}</div>
         </>
       )}
-      <span className="status-chip status-chip-neutral" style={{ marginTop: 6 }}>SIMULATED</span>
     </div>
   );
 }

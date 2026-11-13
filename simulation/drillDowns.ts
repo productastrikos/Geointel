@@ -3,6 +3,7 @@ import type { TileStatus } from './coreTiles.js';
 import { ASSISTANCE_TYPES } from './assistance.js';
 import { roadClearanceHoursRemaining, roadClearanceCause, roadClearanceCrew, roadAlternateName } from './roadClearance.js';
 import { deriveHumanitarianNeeds, SPHERE_STANDARDS } from './humanitarianNeeds.js';
+import { rescueAssetKind } from './hazardTiles.js';
 
 const TICKS_PER_HOUR = 400 / 72;
 const ticksToHours = (ticks: number) => ticks / TICKS_PER_HOUR;
@@ -102,16 +103,31 @@ function shelterOccupancyDrillDown(state: SimulationState): DrillDownContent {
   };
 }
 
+function needRowStatus(status: string): TileStatus {
+  return status === 'critical' ? 'red' : status === 'deficit' || status === 'marginal' ? 'amber' : 'green';
+}
+
 function reliefSuppliesCoverDrillDown(state: SimulationState): DrillDownContent {
-  const needs = deriveHumanitarianNeeds(state).filter((n) => n.sector === 'food' || n.sector === 'water' || n.sector === 'shelter' || n.sector === 'sanitation');
-  const rows: DrillDownRow[] = needs.map((n) => ({
+  const needs = deriveHumanitarianNeeds(state);
+  // Consumables (brief Stage 3 follow-up §10) — water/food/medical, measured in days of cover.
+  const consumableNeeds = needs.filter((n) => n.sector === 'food' || n.sector === 'water' || n.sector === 'health');
+  const consumableRows: DrillDownRow[] = consumableNeeds.map((n) => ({
     cells: [n.locationName, n.sector, `${n.requirement.toLocaleString('en-IN')} ${n.unit}`, `${n.stockOnHand.toLocaleString('en-IN')} ${n.unit}`, `${n.daysOfCover}d`, n.status],
-    status: n.status === 'critical' ? 'red' : n.status === 'deficit' || n.status === 'marginal' ? 'amber' : 'green',
+    status: needRowStatus(n.status),
+  }));
+  // Shelter/NFI (tarpaulins, toilets, etc.) — one-off issued items, shown as counts, never "days".
+  const itemNeeds = needs.filter((n) => n.sector === 'shelter' || n.sector === 'sanitation' || n.sector === 'nfi');
+  const itemRows: DrillDownRow[] = itemNeeds.map((n) => ({
+    cells: [n.locationName, n.sector, `${n.requirement.toLocaleString('en-IN')} ${n.unit}`, `${n.stockOnHand.toLocaleString('en-IN')} ${n.unit}`, `${n.gap.toLocaleString('en-IN')} ${n.unit}`, n.status],
+    status: needRowStatus(n.status),
   }));
   return {
     kind: 'relief_supplies_cover', title: 'Relief Supplies Cover',
-    summary: `Sphere Handbook minimums: ${SPHERE_STANDARDS.foodKcalPerPersonPerDay} kcal/person/day, ${SPHERE_STANDARDS.waterLitresPerPersonPerDay} L/person/day, ${SPHERE_STANDARDS.shelterM2PerPerson} m²/person.`,
-    sections: [section('Sphere standard cover, per area', ['Area', 'Sector', 'Requirement', 'On hand', 'Days of cover', 'Status'], rows, 'No populated village or camp sites currently tracked.')],
+    summary: `Sphere Handbook minimums: ${SPHERE_STANDARDS.foodKcalPerPersonPerDay} kcal/person/day, ${SPHERE_STANDARDS.waterLitresPerPersonPerDay} L/person/day. Water/food/medical supplies are tracked in days of cover; tarpaulins, toilets and other shelter items are one-off issued items, tracked as counts, never days.`,
+    sections: [
+      section('Consumables cover (days), per area', ['Area', 'Sector', 'Requirement', 'On hand', 'Days of cover', 'Status'], consumableRows, 'No populated village or camp sites currently tracked.'),
+      section('Shelter & NFI items (counts), per area', ['Area', 'Sector', 'Requirement', 'On hand', 'Gap', 'Status'], itemRows, 'No shelter or NFI needs currently tracked.'),
+    ],
   };
 }
 
@@ -181,14 +197,15 @@ function routesDrillDown(state: SimulationState, kind: string, title: string): D
 }
 
 function rescueAssetsDrillDown(state: SimulationState): DrillDownContent {
-  const relevant = state.assets.filter((a) => /boat|craft|cutter|helicopter|air|vehicle|truck|ambulance/i.test(a.category));
+  const relevant = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
   const rows: DrillDownRow[] = relevant.map((a) => ({
     cells: [a.name, a.category, a.status, a.owner],
     status: a.status === 'Available' ? 'green' : a.status === 'Under repair' ? 'red' : 'amber',
   }));
   return {
-    kind: 'rescue_assets_ready', title: 'Rescue Assets Ready', summary: `${relevant.length} boats/helicopters/vehicles tracked.`,
-    sections: [section('Every asset', ['Asset', 'Category', 'Status', 'Owner'], rows, 'No rescue assets tracked for this scenario.')],
+    kind: 'rescue_assets_ready', title: 'Rescue Assets Ready',
+    summary: `${relevant.length} boats/helicopters/vehicles tracked — of ${state.assets.length} total tracked assets (the rest are engineering, medical and specialist categories, shown in full on the Resources & Assets "All assets" panel). NDRF teams are counted separately, by battalion, on the NDRF module.`,
+    sections: [section('Every rescue asset', ['Asset', 'Category', 'Status', 'Owner'], rows, 'No rescue assets tracked for this scenario.')],
   };
 }
 

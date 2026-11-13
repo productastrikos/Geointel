@@ -99,10 +99,10 @@ export const landslide: Omit<ScenarioData, 'kpis'> = {
     { id: 'as8', name: 'Mule & porter relay teams', category: 'Logistics', status: 'Deployed', pos: [27.45, 92.0], owner: 'District Administration', custodian: 'Sela Pass Block Office', requestableBy: 'District Administration', qty: 6 },
   ],
   stock: [
-    { id: 'st1', name: 'Food packets', pct: 70, hoursLeft: 32, tone: 'success' },
-    { id: 'st2', name: 'Drinking water', pct: 76, hoursLeft: 42, tone: 'success' },
+    { id: 'st1', name: 'Food packets', pct: 70, hoursLeft: 80, tone: 'success' },
+    { id: 'st2', name: 'Drinking water', pct: 76, hoursLeft: 84, tone: 'success' },
     { id: 'st3', name: 'Rescue kits', pct: 60, hoursLeft: 20, tone: 'warning' },
-    { id: 'st4', name: 'Medicines', pct: 52, hoursLeft: 13, tone: 'warning' },
+    { id: 'st4', name: 'Medicines', pct: 52, hoursLeft: 80, tone: 'success' },
   ],
   ndrfTeams: [
     { id: 'nd1', battalion: '1st Battalion NDRF (airlifted via Tezpur) · Tawang det.', pos: [27.59, 91.86], responseHrs: 8.0, strength: 32, specialisation: 'Collapsed-structure & debris search & rescue', equipment: ['Cutting tools', 'Search cameras', 'Rope rescue kit'], task: 'Sela Pass debris clearance support', status: 'En-route', rescues: 14 },

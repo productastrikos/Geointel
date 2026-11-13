@@ -140,7 +140,10 @@ export function kpiValuesFor(hazard: HazardMode): Record<string, KpiValueSet> {
     if (!fn) throw new Error(`No value generator for KPI "${meta.key}" — add one to seed/kpiValues.ts`);
     const value = fn(a, hazard);
     const better = meta.polarity === 'higher_better' ? 1.22 : meta.polarity === 'lower_better' ? 0.68 : 1;
-    const target = meta.polarity === 'target_band' ? Math.round(value * 0.9) : Math.max(0, Math.round(value * better));
+    const rawTarget = meta.polarity === 'target_band' ? Math.round(value * 0.9) : Math.max(0, Math.round(value * better));
+    // A percentage target can never ask for more than 100% (brief follow-up §11 — "Target 104.0%"
+    // was this multiplier pushing an already-near-100% value's aspirational target past the ceiling).
+    const target = meta.unit === '%' ? Math.min(100, rawTarget) : rawTarget;
     const previousValue = Math.max(0, Math.round(value * jitter(hazard, meta.key + ':prev', 0.12)));
     const th = thresholdsFor(meta.polarity, value, target || value);
     out[meta.key] = { value, target, previousValue, thresholdWarning: th.warning, thresholdCritical: th.critical };

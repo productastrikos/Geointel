@@ -1,9 +1,10 @@
-import { Pause, Play, RotateCcw, Snowflake, Theater, XCircle } from 'lucide-react';
+import { Pause, Play, RotateCcw, Snowflake, Theater, XCircle, LogOut } from 'lucide-react';
 import { useStore } from '../../store/uiStore';
 import { useSimControls, useSimTick, useSimAt, useSimIncidents } from '../../store/simulationStore';
 import { useSimulationControl, useDemoShowRejectedPath } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
 import { fmtSimTime } from '../../lib/format';
+import { phaseForTick, PHASE_LABEL } from '../../lib/phase';
 
 const SPEEDS: (1 | 10 | 60)[] = [1, 10, 60];
 type Phase = 'warning' | 'impact' | 'peak_response' | 'recovery';
@@ -13,8 +14,12 @@ const PHASES: { value: Phase; label: string }[] = [
 ];
 const SEVERITY_RANK: Record<string, number> = { critical: 3, high: 2, medium: 1, low: 0 };
 
-/** Header controls: pause/resume, speed, freeze-for-presentation, reset, Demo Mode — plus the
- * "Simulation · Tick N · time" badge. */
+/**
+ * The header's scenario clock + phase label are always visible (brief §8). Pause/resume, speed,
+ * freeze, Restart at Peak response, Jump to phase and Demo Mode are presenter-only — a live audience
+ * never sees playback controls or the raw tick counter, only an operator in presenter mode
+ * (`?presenter=1`, Ctrl+Shift+P, remembered per-browser) does.
+ */
 export function SimulationControls() {
   const hazardMode = useStore((s) => s.hazardMode);
   const { paused, frozen, speed, connected, demoMode } = useSimControls(hazardMode);
@@ -26,6 +31,8 @@ export function SimulationControls() {
   const openIncident = useStore((s) => s.openIncident);
   const pushToast = useStore((s) => s.pushToast);
   const demoRejectedPath = useDemoShowRejectedPath();
+  const presenterMode = useStore((s) => s.presenterMode);
+  const setPresenterMode = useStore((s) => s.setPresenterMode);
 
   function send(action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset', speedArg?: 1 | 10 | 60) {
     control.mutate({ scenarioHazard: hazardMode, action, speed: speedArg });
@@ -52,15 +59,26 @@ export function SimulationControls() {
   }
 
   const timeLabel = at ? fmtSimTime(at) : 'D+0 ---- IST';
+  const phase = PHASE_LABEL[phaseForTick(hazardMode, tick)];
 
   return (
     <div className="sim-controls hide-mobile">
-      <span className="sim-badge" title="Exercise clock — tick count and scenario time, IST">
+      <span className="sim-phase-badge" title="Current exercise phase">PHASE: {phase}</span>
+      <span className="sim-badge" title="Exercise clock — scenario time, IST">
         {!connected && <span className="sim-reconnecting">Reconnecting…</span>}
-        {connected && <>Tick {tick} · {timeLabel}{demoMode && ' · Demo mode'}</>}
+        {connected && <>{presenterMode && <>Tick {tick} · </>}{timeLabel}{demoMode && ' · Demo mode'}</>}
       </span>
 
-      {canControl && (
+      {presenterMode && (
+        <button
+          className="icon-btn" type="button" aria-label="Exit presenter mode" title="Exit presenter mode"
+          onClick={() => setPresenterMode(false)}
+        >
+          <LogOut size={14} />
+        </button>
+      )}
+
+      {canControl && presenterMode && (
         <>
           <button
             className="icon-btn" type="button"

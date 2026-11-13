@@ -6,6 +6,7 @@ import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
 import { broadcast } from '../../plugins/websocket.js';
 import { suggestPlan } from './planBuilder.js';
+import { getEngine } from '../../simulation/engine.js';
 
 export async function operationsRoutes(app: FastifyInstance) {
   app.get('/messages', { preHandler: authenticate }, async (req, reply) => {
@@ -33,9 +34,14 @@ export async function operationsRoutes(app: FastifyInstance) {
     }
     const user = await prisma.user.findUnique({ where: { id: req.authUser!.id }, include: { agency: true } });
     const fromLabel = user?.agency?.name ?? user?.name ?? 'Operator';
-    const message = await prisma.message.create({ data: { channelId: channel.id, fromLabel, fromUserId: req.authUser!.id, text: body.data.text } });
-
     const hazardWire = channel.scenario.hazard.toLowerCase() as 'cyclone' | 'flood' | 'landslide' | 'seismic';
+    // The sim clock's own current time, not real wall-clock `now()` (brief follow-up §1) — otherwise
+    // a message sent while the engine is still early in its compressed timeline would read as sent
+    // "later" than the scenario's own current moment.
+    const engine = getEngine(hazardWire);
+    const message = await prisma.message.create({
+      data: { channelId: channel.id, fromLabel, fromUserId: req.authUser!.id, text: body.data.text, sentAt: engine ? new Date(engine.state.at) : undefined },
+    });
     const payload = { id: message.id, channelId: message.channelId, time: message.sentAt.toISOString(), from: message.fromLabel, text: message.text, ack: message.ack };
     broadcast(hazardWire, 'message.new', payload);
 

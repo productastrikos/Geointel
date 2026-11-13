@@ -7,7 +7,7 @@ import {
   sensorsToWire, roadsToWire, infraPointsToWire, assetsToWire, stockToWire, ndrfTeamsToWire,
   convoysToWire, cutoffVillagesToWire, settlementsToWire, moversToWire,
 } from '../simulation/mappers.js';
-import { deriveReliefProgress, deriveKpis } from '@simulation';
+import { deriveReliefProgress, deriveKpis, PHASE_TICKS, DEFAULT_BOOT_PHASE } from '@simulation';
 import type {
   ScenarioData, HazardMode, District, Sensor, SettlementPoint, InfraLink, InfraPoint,
   UtilityStatus, MovingAsset, HazardFootprint, AlertItem, TimelineEvent, IncidentReport,
@@ -15,7 +15,7 @@ import type {
   StagingArea, Convoy, CutoffVillage, ReliefDistrictProgress, TempoItem, GapItem, TrainingItem,
   ReadinessCell, OutcomeKpi, KpiPolarity, KpiModule, KpiThresholdInfo,
 } from '@shared';
-import type { ScenarioBaseline } from '@simulation';
+import type { ScenarioBaseline, SimulationState } from '@simulation';
 import type { KpiModuleKey } from '@prisma/client';
 
 const hazardToDb: Record<HazardMode, string> = { cyclone: 'CYCLONE', flood: 'FLOOD', landslide: 'LANDSLIDE', seismic: 'SEISMIC' };
@@ -35,6 +35,40 @@ const commsPriorityFromDb: Record<string, CommsChannel['priority']> = { ROUTINE:
 const cutoffAccessFromDb: Record<string, CutoffVillage['access']> = { ROAD: 'road', BOAT: 'boat', AIR: 'air' };
 const tempoPhaseFromDb: Record<string, TempoItem['phase']> = { SEARCH_RESCUE: 'Search & Rescue', RELIEF: 'Relief', RESTORATION: 'Restoration', RECOVERY: 'Recovery' };
 const ragFromDb: Record<string, ReadinessCell['rag']> = { NORMAL: 'normal', WARNING: 'warning', CRITICAL: 'critical' };
+
+// Same fixed epoch + 1 tick = 1 simulated second as `simulation/rules.ts`'s own `istAt` — duplicated
+// locally (this codebase's convention for a tiny shared constant over a cross-package import).
+const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+function istAtLocal(tick: number): string {
+  return new Date(SIM_EPOCH_MS + tick * 1000 + 5.5 * 3600 * 1000).toISOString().replace('Z', '+05:30');
+}
+const TICKS_PER_SIMULATED_HOUR = 400 / 72;
+
+/**
+ * Comms messages, reanchored to the LIVE engine's current tick every time this is called (brief
+ * follow-up §1/§2: "none may be later than the current sim time"). Seed-time messages were written
+ * with `sentAt` computed from `DEFAULT_BOOT_PHASE`'s own reference tick (see `server/seed/run.ts`), so
+ * `peakAt − m.sentAt` recovers each one's original "hours before Peak response" offset — reapplying
+ * that same offset against *this* request's live tick means a seed message is never later than now
+ * regardless of which phase the engine is currently at (jumped earlier, later, or restarted).
+ * User-sent messages (`fromUserId` set) already carry a real, tick-accurate `sentAt` from the moment
+ * they were posted (see `operationsRoutes`'s `/messages` POST) — only clamped here in case a restart
+ * since then moved the live tick to something earlier than when it was sent.
+ */
+async function liveCommsMessages(scenarioId: string, hazard: HazardMode, state: SimulationState): Promise<CommsMessage[]> {
+  const rows = await prisma.message.findMany({ where: { channel: { scenarioId } }, orderBy: { sentAt: 'asc' } });
+  const peakAtMs = new Date(istAtLocal(PHASE_TICKS[hazard][DEFAULT_BOOT_PHASE])).getTime();
+  const nowAtMs = new Date(state.at).getTime();
+  return rows.map((m) => {
+    if (m.fromUserId) {
+      const sentAtMs = Math.min(m.sentAt.getTime(), nowAtMs);
+      return { id: m.id, channelId: m.channelId, time: new Date(sentAtMs).toISOString(), from: m.fromLabel, text: m.text, ack: m.ack };
+    }
+    const hoursBeforePeak = (peakAtMs - m.sentAt.getTime()) / 3_600_000;
+    const tick = Math.max(0, state.tick - hoursBeforePeak * TICKS_PER_SIMULATED_HOUR);
+    return { id: m.id, channelId: m.channelId, time: istAtLocal(tick), from: m.fromLabel, text: m.text, ack: m.ack };
+  });
+}
 
 export async function resolveScenarioId(hazard: HazardMode): Promise<string | null> {
   const row = await prisma.scenario.findUnique({ where: { hazard: hazardToDb[hazard] as never }, select: { id: true } });
@@ -276,6 +310,7 @@ export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData 
   const { baseline, state } = engine;
   const kpis = await loadModuleKpis(engine.scenarioId, 'SITUATIONAL_AWARENESS', hazard);
   const hospitalSettlements = baseline.settlements.filter((s) => s.kind === 'hospital');
+  const commsMessages = await liveCommsMessages(engine.scenarioId, hazard, state);
 
   return {
     hazard, title: baseline.title, region: baseline.region, narrative: baseline.narrative, lessonsLearned: baseline.lessonsLearned,
@@ -285,7 +320,7 @@ export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData 
     movingAssets: moversToWire(state), alerts: baseline.alerts, liveAlerts: state.alerts, kpiThresholds: state.kpiThresholds,
     timeline: baseline.timeline, incidents: baseline.incidents, liveIncidents: state.incidents, assistanceRequests: state.assistanceRequests,
     kpis, assets: assetsToWire(state), stock: stockToWire(state), ndrfTeams: ndrfTeamsToWire(state), agencies: baseline.agencies,
-    commsChannels: baseline.commsChannels, commsMessages: baseline.commsMessages, supplyRoutes: baseline.supplyRoutes,
+    commsChannels: baseline.commsChannels, commsMessages, supplyRoutes: baseline.supplyRoutes,
     stagingAreas: baseline.stagingAreas, convoys: convoysToWire(state), cutoffVillages: cutoffVillagesToWire(state),
     reliefProgress: deriveReliefProgress(state), tempo: baseline.tempo, outcomeKpis: baseline.outcomeKpis, execCharts: baseline.execCharts,
     gaps: baseline.gaps, training: baseline.training, readiness: baseline.readiness, trainingCalendar: baseline.trainingCalendar,

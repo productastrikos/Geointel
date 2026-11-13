@@ -92,6 +92,12 @@ export async function jumpToPhase(hazard: HazardMode, phase: ScenarioPhase): Pro
   engines.set(hazard, instance);
   await clearSimulationHistory(loaded.scenarioId).catch((err) => console.error('[engine] clearSimulationHistory', hazard, err));
   await fastForwardTo(instance, PHASE_TICKS[hazard][phase]);
+  // A distinct event, separate from the ordinary per-tick push — tells every connected client that
+  // every REST-fetched history (incident timeline, alerts, advisories, KPI drawers) for this hazard
+  // is now stale and must be refetched, not just that the live tick/positions moved (brief follow-up
+  // §2: a restart/jump left the timeline showing a previous run's higher tick while the header,
+  // driven only by the ordinary tick message, had already moved to the new lower one).
+  broadcast(hazard, 'scenario.reset', { tick: instance.state.tick });
   broadcastState(instance);
   return instance;
 }

@@ -32,6 +32,7 @@ export function useLiveUpdates(hazard: HazardMode) {
   const applyAlertUpdate = useSimulationStore((s) => s.applyAlertUpdate);
   const applyAssistanceUpdate = useSimulationStore((s) => s.applyAssistanceUpdate);
   const seedFromScenario = useSimulationStore((s) => s.seedFromScenario);
+  const resetHazardState = useSimulationStore((s) => s.resetHazardState);
   const [connected, setLocalConnected] = useState(false);
   const retryRef = useRef(0);
 
@@ -83,7 +84,7 @@ export function useLiveUpdates(hazard: HazardMode) {
       socket.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data) as WsEvent;
-          handleEvent(qc, hazard, msg, applyPayload, applyAlertUpdate, applyAssistanceUpdate);
+          handleEvent(qc, hazard, msg, applyPayload, applyAlertUpdate, applyAssistanceUpdate, resetHazardState);
         } catch {
           /* ignore malformed frame */
         }
@@ -97,7 +98,7 @@ export function useLiveUpdates(hazard: HazardMode) {
       if (stopStaticEngine) stopStaticEngine();
       socket?.close();
     };
-  }, [hazard, user, qc, applyPayload, setConnected, applyAlertUpdate, applyAssistanceUpdate]);
+  }, [hazard, user, qc, applyPayload, setConnected, applyAlertUpdate, applyAssistanceUpdate, resetHazardState]);
 
   return connected;
 }
@@ -109,11 +110,21 @@ function handleEvent(
   applyPayload: (hazard: HazardMode, payload: SimTickPayload) => void,
   applyAlertUpdate: (hazard: HazardMode, alert: AlertRecord) => void,
   applyAssistanceUpdate: (hazard: HazardMode, request: AssistanceRequest) => void,
+  resetHazardState: (hazard: HazardMode) => void,
 ) {
   switch (msg.type) {
     case 'snapshot':
     case 'tick':
       applyPayload(hazard, msg.payload as SimTickPayload);
+      break;
+    case 'scenario.reset':
+      // Restart at Peak response / Jump to phase (brief follow-up §2) — the engine just rebuilt at a
+      // lower tick than this client last saw. Wipe the client-held tick history (so the next 'tick'
+      // message starts clean, not appended after a higher stale tick) and every REST-fetched view of
+      // this hazard (incident timeline, alerts overview, advisories, KPI drawers, tile drill-downs),
+      // so nothing on screen keeps showing the previous run's data at the previous run's tick.
+      resetHazardState(hazard);
+      qc.invalidateQueries({ predicate: (q) => Array.isArray(q.queryKey) && q.queryKey.includes(hazard) });
       break;
     case 'alert.updated':
       applyAlertUpdate(hazard, msg.payload as AlertRecord);

@@ -16,6 +16,18 @@ export const PHASE_TICKS: Record<HazardMode, Record<ScenarioPhase, number>> = {
 };
 export const DEFAULT_BOOT_PHASE: ScenarioPhase = 'peak_response';
 
+/** The scenario's own current phase, purely a function of `state.tick` against that hazard's own
+ * `PHASE_TICKS` — one source for "what phase are we in" so task/mission wording (brief: no "rescue"
+ * language before Impact) and the header's phase label never disagree with each other or with
+ * "Jump to phase". */
+export function scenarioPhase(state: SimulationState): ScenarioPhase {
+  const t = PHASE_TICKS[state.hazard];
+  if (state.tick < t.impact) return 'warning';
+  if (state.tick < t.peak_response) return 'impact';
+  if (state.tick < t.recovery) return 'peak_response';
+  return 'recovery';
+}
+
 /** The scripted timeline ends at Recovery; from there the scenario holds a believable "steady state"
  * for this long before its first fresh wave of activity (a second rain band, a new aftershock, a
  * fresh slide) — long enough an operator clearly sees the resolved state, short enough an unattended

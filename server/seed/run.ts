@@ -7,10 +7,25 @@ import { kpiHistory } from './lib/rng.js';
 import * as M from './lib/mappers.js';
 import { KPI_CATALOG } from './kpiCatalog.js';
 import { kpiValuesFor } from './kpiValues.js';
+import { PHASE_TICKS, DEFAULT_BOOT_PHASE } from '@simulation';
 import { buildOperationalInsights } from './operationalInsights.js';
 import { GLOBAL_SOURCES, HAZARD_SOURCES } from './sources.js';
 import { validateKpiContract } from '../modules/kpis/validateKpiContract.js';
 import type { HazardMode, ScenarioData } from '@shared';
+
+// Same fixed epoch + 1 tick = 1 simulated second as `simulation/rules.ts`'s own `istAt` (this
+// codebase's convention — a tiny shared constant duplicated locally rather than imported).
+const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+function istAt(tick: number): string {
+  return new Date(SIM_EPOCH_MS + tick * 1000 + 5.5 * 3600 * 1000).toISOString().replace('Z', '+05:30');
+}
+/** Comms messages are spaced this many ticks apart, ending this many ticks before the Peak response
+ * reference tick — real, sim-clock-anchored timestamps instead of the fixture's placeholder
+ * real-world dates (brief follow-up §1: a message must never read later than the current sim time;
+ * `scenarioRepo.ts`'s `liveCommsMessages` reanchors these same offsets to whatever tick the engine is
+ * actually at, including after a restart or a jump to an earlier phase). */
+const COMMS_MESSAGE_SPACING_TICKS = 20;
+const COMMS_MESSAGE_LAST_BUFFER_TICKS = 10;
 
 async function wipe() {
   await prisma.export.deleteMany();
@@ -197,10 +212,18 @@ async function seedScenario(hazard: HazardMode, data: Omit<ScenarioData, 'kpis'>
     const row = await prisma.channel.create({ data: { scenarioId, name: c.name, fallback: M.commsFallbackToDb[c.fallback] as never, priority: M.commsPriorityToDb[c.priority] as never } });
     channelIds[c.id] = row.id;
   }
-  for (const m of data.commsMessages) {
+  // Sim-clock-anchored, not the fixture's own placeholder real-world date (see constants above) —
+  // spaced backward from Peak response so they land in the same chronological order the fixture
+  // authored them in, ending a short buffer before "now" rather than landing on it exactly.
+  const peakTick = PHASE_TICKS[hazard][DEFAULT_BOOT_PHASE];
+  const n = data.commsMessages.length;
+  for (let i = 0; i < n; i++) {
+    const m = data.commsMessages[i];
     const channelId = channelIds[m.channelId];
     if (!channelId) continue;
-    await prisma.message.create({ data: { channelId, fromLabel: m.from, text: m.text, sentAt: new Date(m.time), ack: m.ack } });
+    const ticksBeforePeak = COMMS_MESSAGE_LAST_BUFFER_TICKS + (n - 1 - i) * COMMS_MESSAGE_SPACING_TICKS;
+    const sentAt = new Date(istAt(Math.max(0, peakTick - ticksBeforePeak)));
+    await prisma.message.create({ data: { channelId, fromLabel: m.from, text: m.text, sentAt, ack: m.ack } });
   }
 
   for (const r of data.supplyRoutes) {

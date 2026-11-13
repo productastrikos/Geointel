@@ -5,9 +5,9 @@ import { hazardLabels } from '../../lib/hazardLabels';
 const HAZARD_ICON: Record<HazardMode, typeof Waves> = { flood: Waves, cyclone: Wind, landslide: Mountain, seismic: Activity };
 const ORDER: HazardMode[] = ['flood', 'cyclone', 'landslide', 'seismic'];
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, title }: { label: string; value: number; title?: string }) {
   return (
-    <div className="nat-sit-stat">
+    <div className="nat-sit-stat" title={title}>
       <div className="nat-sit-stat-value astk-numeric">{value.toLocaleString('en-IN')}</div>
       <div className="nat-sit-stat-label">{label}</div>
     </div>
@@ -58,7 +58,10 @@ export function NationalSituationSummary({
               <Stat label="Incidents" value={incidents} />
               <Stat label="Affected" value={affected} />
               <Stat label="Evacuated" value={evacuated} />
-              <Stat label="Teams active" value={teamsActive} />
+              <Stat
+                label="Teams active" value={teamsActive}
+                title="NDRF teams currently En-route or On-site, by battalion — not the same count as the Rescue Assets Ready tile (boats/helicopters/vehicles) or the Resources & Assets module's All assets panel (every tracked asset, including engineering/medical/specialist categories)."
+              />
             </div>
           </button>
         );

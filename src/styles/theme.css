@@ -551,6 +551,12 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   font-family:'Lato',sans-serif; font-size:9.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap;
 }
 
+.sim-phase-badge {
+  display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px;
+  border:1px solid var(--app-border); background:var(--app-surface-raised); color:var(--app-text-muted);
+  font-family:'Lato',sans-serif; font-size:9.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap;
+}
+
 /* 7.5 Search */
 .global-search { position:relative; flex:1; max-width:420px; }
 .global-search .app-input { width:100%; padding-left:30px; height:36px; }

@@ -105,9 +105,9 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     { id: 'as8', name: 'Satellite phones', category: 'Comms', status: 'Deployed', pos: [27.102, 93.652], owner: 'State EOC', custodian: 'NDRF forward base', requestableBy: 'EOC Duty Officer', qty: 14 },
   ],
   stock: [
-    { id: 'st1', name: 'Food packets', pct: 66, hoursLeft: 26, tone: 'warning' },
-    { id: 'st2', name: 'Drinking water', pct: 72, hoursLeft: 30, tone: 'success' },
-    { id: 'st3', name: 'Medicines', pct: 44, hoursLeft: 9, tone: 'danger' },
+    { id: 'st1', name: 'Food packets', pct: 66, hoursLeft: 80, tone: 'success' },
+    { id: 'st2', name: 'Drinking water', pct: 72, hoursLeft: 82, tone: 'success' },
+    { id: 'st3', name: 'Medicines', pct: 44, hoursLeft: 80, tone: 'success' },
     { id: 'st4', name: 'Tarpaulins & tents', pct: 50, hoursLeft: 16, tone: 'warning' },
   ],
   ndrfTeams: [

@@ -1,5 +1,5 @@
 import { haversineKm, interpolatePath } from './geo.js';
-import { PHASE_TICKS } from './realism.js';
+import { PHASE_TICKS, scenarioPhase, type ScenarioPhase } from './realism.js';
 import type { SimulationState, LiveRoutineMission, LiveMover, LiveAsset } from './types.js';
 import type { MovingAsset } from '@shared';
 
@@ -57,10 +57,13 @@ function routineSpeedKmH(kind: MovingAsset['kind']): number {
   return 32;
 }
 
-function missionLabel(kind: MovingAsset['kind'], targetKind: 'village' | 'camp'): string {
-  if (kind === 'helicopter') return 'Helicopter airlift';
-  if (kind === 'boat') return 'Boat rescue run';
-  if (kind === 'team') return 'Porter / medical relay';
+/** Task wording must fit the phase (brief: no "rescue" language before Impact — in Warning this is
+ * pre-positioning/evacuation support/recce, not a rescue, since nothing has happened yet). */
+function missionLabel(kind: MovingAsset['kind'], targetKind: 'village' | 'camp', phase: ScenarioPhase): string {
+  const isWarning = phase === 'warning';
+  if (kind === 'helicopter') return isWarning ? 'Helicopter recce' : 'Helicopter airlift';
+  if (kind === 'boat') return isWarning ? 'Boat pre-positioning run' : 'Boat rescue run';
+  if (kind === 'team') return isWarning ? 'Evacuation support relay' : 'Porter / medical relay';
   return targetKind === 'camp' ? 'Relief delivery' : 'Supply run';
 }
 
@@ -203,7 +206,7 @@ export function advanceRoutineMissions(state: SimulationState, recordEvent: Reco
     const stockId = kind === 'vehicle' || kind === 'team' ? state.stock.find((s) => /food|water/i.test(s.name))?.id : undefined;
 
     const mission: LiveRoutineMission = {
-      id, label: missionLabel(kind, target.kind), visualKind: kind, assetId: asset.id, assetName: asset.name, moverId,
+      id, label: missionLabel(kind, target.kind, scenarioPhase(state)), visualKind: kind, assetId: asset.id, assetName: asset.name, moverId,
       originPos: asset.pos, targetId: target.id, targetName: target.name, targetKind: target.kind, stockId,
       status: 'en_route', startedAtTick: state.tick, legStartedAtTick: state.tick, legTicks,
     };

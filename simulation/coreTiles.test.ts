@@ -23,13 +23,16 @@ describe('Core 5 tiles (KPI rebuild Stage 1): identical set, order and shape acr
       }
     });
 
-    it(`${hazard}: the "Relief Supplies Cover" tile names the specific item running out first`, () => {
+    it(`${hazard}: the "Relief Supplies Cover" tile names the specific consumable running out first (water/food/medical only — follow-up fix §10)`, () => {
       let state = createInitialState(hazard, fixtures[hazard], `core-tiles-cover-${hazard}`);
       for (let i = 0; i < 50; i++) state = advanceTick(state).state;
       const tile = deriveCoreTiles(state).find((t) => t.id === 'relief_supplies_cover')!;
-      const worst = [...state.stock].sort((a, b) => a.hoursLeft - b.hoursLeft)[0];
+      const consumables = state.stock.filter((s) => /food|water|medic/i.test(s.name));
+      const worst = [...consumables].sort((a, b) => a.hoursLeft - b.hoursLeft)[0];
       expect(tile.label).toBe('Relief Supplies Cover');
       if (worst) expect(tile.value).toContain(worst.name);
+      // Non-consumables (tarpaulins etc.) never drive this tile, however low their own hoursLeft is.
+      expect(tile.value).not.toMatch(/tarpaulin/i);
     });
   }
 

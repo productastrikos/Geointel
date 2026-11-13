@@ -29,6 +29,20 @@ function hashStr(s: string): number {
   return h;
 }
 
+// ---- Rescue-asset classification (one source, shared with drillDowns.ts's own breakdown — never a
+// second, independently-drifting copy of this regex) ----
+
+/** A boat/helicopter/vehicle tracked as a "rescue asset" for the Rescue Assets Ready tile — a
+ * deliberate SUBSET of `state.assets` (excludes engineering/medical/specialist categories, which the
+ * Resources & Assets module's "All assets" panel counts in full) and entirely separate from NDRF
+ * teams (counted by battalion, not by vehicle, in the NDRF module and "Teams active" stat). */
+export function rescueAssetKind(category: string): 'boat' | 'helicopter' | 'vehicle' | undefined {
+  if (/boat|craft|cutter/i.test(category)) return 'boat';
+  if (/helicopter|air/i.test(category)) return 'helicopter';
+  if (/vehicle|truck|ambulance/i.test(category)) return 'vehicle';
+  return undefined;
+}
+
 // ---- Shared village-level helpers (brief rule 3: quantify rescue in villages/sites, never people) ----
 
 function isVillageStranded(v: SimulationState['villages'][number]): boolean {
@@ -89,11 +103,12 @@ function floodTiles(state: SimulationState): CoreTile[] {
     drillDownKind: 'routes_open',
   };
 
-  const boats = state.assets.filter((a) => /boat|craft|cutter/i.test(a.category));
-  const helis = state.assets.filter((a) => /helicopter|air/i.test(a.category));
-  const vehicles = state.assets.filter((a) => /vehicle|truck|ambulance/i.test(a.category));
-  const readyCount = [...boats, ...helis, ...vehicles].filter((a) => a.status === 'Available').length;
-  const totalCount = boats.length + helis.length + vehicles.length;
+  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
+  const boats = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'boat');
+  const helis = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'helicopter');
+  const vehicles = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'vehicle');
+  const readyCount = rescueAssets.filter((a) => a.status === 'Available').length;
+  const totalCount = rescueAssets.length;
   const assetsTile: CoreTile = {
     id: 'rescue_assets_ready', label: 'Rescue Assets Ready',
     status: totalCount === 0 ? 'green' : readyCount / totalCount >= 0.4 ? 'green' : readyCount > 0 ? 'amber' : 'red',

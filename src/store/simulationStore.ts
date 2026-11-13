@@ -55,6 +55,11 @@ function emptyState(): HazardSimState {
 interface SimulationStoreShape {
   byHazard: Partial<Record<HazardMode, HazardSimState>>;
   applyPayload: (hazard: HazardMode, payload: SimTickPayload) => void;
+  /** Restart at Peak response / Jump to phase (brief follow-up §2) rebuilds the engine at a lower
+   * tick than whatever this client had last seen — wipes this hazard's accumulated kpiHistory/events
+   * so the next 'tick' message starts a clean, monotonic history instead of appending a lower tick
+   * after a higher one (which broke the live trend lookback) or showing a stale event list. */
+  resetHazardState: (hazard: HazardMode) => void;
   setConnected: (hazard: HazardMode, connected: boolean) => void;
   applyAlertUpdate: (hazard: HazardMode, alert: AlertRecord) => void;
   applyAssistanceUpdate: (hazard: HazardMode, request: AssistanceRequest) => void;
@@ -98,6 +103,8 @@ export const useSimulationStore = create<SimulationStoreShape>((set) => ({
     }),
   setConnected: (hazard, connected) =>
     set((s) => ({ byHazard: { ...s.byHazard, [hazard]: { ...(s.byHazard[hazard] ?? emptyState()), connected } } })),
+  resetHazardState: (hazard) =>
+    set((s) => ({ byHazard: { ...s.byHazard, [hazard]: { ...emptyState(), connected: s.byHazard[hazard]?.connected ?? false } } })),
   // A discrete 'alert.updated' message (acknowledge/assign/escalate/resolve/snooze) — applied
   // immediately rather than waiting for the next tick's full alerts array.
   applyAlertUpdate: (hazard, alert) =>

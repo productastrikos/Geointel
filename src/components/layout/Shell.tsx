@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
@@ -26,7 +26,21 @@ export function Shell() {
   const closeKpi = useStore((s) => s.closeKpi);
   const closePreview = useStore((s) => s.closePreview);
   const hazardMode = useStore((s) => s.hazardMode);
+  const togglePresenterMode = useStore((s) => s.togglePresenterMode);
   useLiveUpdates(hazardMode);
+
+  // Presenter mode shortcut (brief §8) — Ctrl+Shift+P, mirrors the URL ?presenter=1 flag read at
+  // store init; both just flip the same persisted flag.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        togglePresenterMode();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [togglePresenterMode]);
 
   return (
     <div className={`app-shell ${presentationMode ? 'presentation-mode' : ''}`}>

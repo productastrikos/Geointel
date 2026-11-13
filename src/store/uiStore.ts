@@ -106,6 +106,22 @@ interface AppState {
   toasts: Toast[];
   pushToast: (t: Omit<Toast, 'id'>) => void;
   dismissToast: (id: string) => void;
+
+  presenterMode: boolean;
+  setPresenterMode: (v: boolean) => void;
+  togglePresenterMode: () => void;
+}
+
+/** Presenter mode (brief §8): off by default so a live audience never sees Pause/Freeze/speed/Demo
+ * controls or the raw tick counter — only an operator who explicitly opts in (URL `?presenter=1`,
+ * Ctrl+Shift+P, remembered per-browser) sees those plus Restart/Jump to phase. */
+function readPresenterMode(): boolean {
+  try {
+    if (new URLSearchParams(window.location.search).get('presenter') === '1') return true;
+    return localStorage.getItem('astrikos-presenter') === '1';
+  } catch {
+    return false;
+  }
 }
 
 function readHazard(): HazardMode {
@@ -187,4 +203,15 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
+
+  presenterMode: readPresenterMode(),
+  setPresenterMode: (v) => {
+    try {
+      localStorage.setItem('astrikos-presenter', v ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    set({ presenterMode: v });
+  },
+  togglePresenterMode: () => get().setPresenterMode(!get().presenterMode),
 }));

@@ -219,7 +219,10 @@ export default function Resources() {
           </MapPanel>
         </Panel>
 
-        <Panel flush title="All assets" actions={<span style={{ fontSize: 11, color: 'var(--app-text-faint)' }}>{scenario.assets.length} items</span>}>
+        <Panel
+          flush title="All assets"
+          actions={<span style={{ fontSize: 11, color: 'var(--app-text-faint)' }} title="Every tracked asset of any category — boats, helicopters and vehicles plus engineering, medical and specialist equipment. The Situational Awareness Rescue Assets Ready tile counts only boats/helicopters/vehicles, a subset of this total.">{scenario.assets.length} items</span>}
+        >
           {scenario.assets.length === 0 ? (
             <EmptyState title="No assets in this scenario" />
           ) : (

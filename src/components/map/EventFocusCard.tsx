@@ -9,7 +9,6 @@ export function EventFocusCard({ target, onReturnToLive }: { target: EventMapTar
     <div className="map-float map-event-card">
       <div className="map-event-card-label">{target.label}</div>
       <div className="map-event-card-detail">{target.detail}</div>
-      <span className="status-chip status-chip-neutral" style={{ marginTop: 4 }}>SIMULATED</span>
       <button type="button" className="app-control-btn btn-sm" style={{ marginTop: 8 }} onClick={onReturnToLive}>
         <RotateCcw size={12} /> Return to live
       </button>

@@ -39,7 +39,7 @@ export function MapIncidentTimeline({
     return (
       <div className="map-timeline">
         <div className="map-timeline-head">
-          <History size={13} /> Incident timeline <span className="status-chip status-chip-neutral">SIMULATED</span>
+          <History size={13} /> Incident timeline
         </div>
         <div className="map-timeline-empty">No recorded events yet for this scenario.</div>
       </div>
@@ -62,7 +62,7 @@ export function MapIncidentTimeline({
   return (
     <div className="map-timeline">
       <div className="map-timeline-head">
-        <History size={13} /> Incident timeline <span className="status-chip status-chip-neutral">SIMULATED</span>
+        <History size={13} /> Incident timeline
         {!isLive && (
           <button type="button" className="map-timeline-live-btn" onClick={returnToLive}>
             <RotateCcw size={11} /> Return to live

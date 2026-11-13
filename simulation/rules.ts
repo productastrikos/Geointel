@@ -17,7 +17,6 @@ import type { LatLng } from '@shared';
 
 /** Ground movers' speed while the roads ahead of them are open. */
 const NDRF_SPEED_KM_PER_TICK = 0.15;
-const MOVER_PROGRESS_PER_TICK = 0.0015;
 
 // Shared inflection ticks the continuous dynamics below are anchored to — the same ticks the
 // scripted events in events.ts use, so the event log's narrative markers and the smooth curves
@@ -69,6 +68,22 @@ function recomputeCutoffVillages(state: SimulationState) {
 /** Assigns newly evacuated-but-unassigned people to the nearest under-capacity camp — the only way `camp.occupancy` ever changes. */
 function assignEvacueesToCamps(state: SimulationState) {
   if (state.reliefCamps.length === 0) return;
+  // Defensive clamp: nobody in a camp who wasn't evacuated from somewhere. Guards the invariant even
+  // if some other rule ever revises a village's `evacuated` figure in a way this function's own
+  // bookkeeping didn't see coming — clamps the TOTAL assigned from a village across every camp (not
+  // just one camp's own share), since a village can be split across more than one camp.
+  for (const village of state.villages) {
+    const assignedAcrossCamps = state.reliefCamps.reduce((s, c) => s + (c.assignedFrom[village.id] ?? 0), 0);
+    if (assignedAcrossCamps <= village.evacuated) continue;
+    let excess = assignedAcrossCamps - village.evacuated;
+    for (const camp of state.reliefCamps) {
+      if (excess <= 0) break;
+      const have = camp.assignedFrom[village.id] ?? 0;
+      const take = Math.min(have, excess);
+      if (take > 0) { camp.assignedFrom[village.id] = have - take; excess -= take; }
+    }
+  }
+  recomputeCampOccupancy(state);
   for (const village of state.villages) {
     const alreadyAssigned = state.reliefCamps.reduce((sum, c) => sum + (c.assignedFrom[village.id] ?? 0), 0);
     const unassigned = village.evacuated - alreadyAssigned;
@@ -264,8 +279,15 @@ function advanceRequests(state: SimulationState, rng: Rng) {
   }
   // Requests with a `need-` id are humanitarian-deficit-driven (see `advanceHumanitarianDeficitRequests`
   // below) and are only ever resolved by the real gap actually closing, never by this generic roll.
+  // The fulfil chance escalates the further overdue a request is (real escalation/chasing behaviour),
+  // capped at 5x the base rate — a flat 1%/tick let one early, unlucky request's "oldest overdue"
+  // figure balloon to cover nearly the entire scenario, pinning the tile Red from a single stale
+  // record rather than anything happening in the response (follow-up fix §12/§3).
   for (const r of state.requests) {
-    if (!r.fulfilled && !r.id.startsWith('need-') && rng() < 0.01) {
+    if (r.fulfilled || r.id.startsWith('need-')) continue;
+    const overdueRatio = Math.max(0, (state.tick - r.createdAtTick) / r.slaTicks - 1);
+    const chance = 0.01 * (1 + Math.min(4, overdueRatio));
+    if (rng() < chance) {
       r.fulfilled = true;
       r.fulfilledAtTick = state.tick;
     }
@@ -403,9 +425,18 @@ function nearestCampPos(state: SimulationState, from: LatLng): LatLng | undefine
   return best.pos;
 }
 
-const HELI_SPEED_KM_PER_TICK = 0.5;
-const BOAT_SPEED_KM_PER_TICK = 0.1;
-const VEHICLE_SPEED_PROGRESS_PER_TICK = MOVER_PROGRESS_PER_TICK * 3;
+// Real speeds in km/h, converted to km/tick via this scenario's own compressed scale — the same
+// 150/22/32 km/h figures `assistance.ts`'s own route-comparison ETAs use for the same asset kinds,
+// so a mover's map-card ETA and its assistance-request ETA are never two disagreeing numbers for the
+// same kind of asset (previously these constants were ad hoc small numbers unrelated to any real
+// km/h figure, which is why a vehicle's ETA could read ~40h end to end regardless of the road's
+// actual length — see etaMinutesFor/advanceVehicleMover below).
+const HELI_SPEED_KMH = 150;
+const BOAT_SPEED_KMH = 22;
+const VEHICLE_SPEED_KMH = 32;
+const HELI_SPEED_KM_PER_TICK = HELI_SPEED_KMH / TICKS_PER_SIMULATED_HOUR;
+const BOAT_SPEED_KM_PER_TICK = BOAT_SPEED_KMH / TICKS_PER_SIMULATED_HOUR;
+const VEHICLE_SPEED_KM_PER_TICK = VEHICLE_SPEED_KMH / TICKS_PER_SIMULATED_HOUR;
 const MOVER_ARRIVAL_EPSILON_KM = 0.3;
 
 /** The real base/landing-zone/relief-camp cycle an air or water mover flies/sails between —
@@ -464,14 +495,17 @@ function advanceVehicleMover(state: SimulationState, m: LiveMover) {
     return;
   }
   m.stalled = false;
-  m.progress = Math.min(1, m.progress + VEHICLE_SPEED_PROGRESS_PER_TICK);
+  // Progress is a real distance (km/tick at `VEHICLE_SPEED_KMH`) over this specific road's own
+  // length, so a long road genuinely takes longer to traverse than a short one — not the same fixed
+  // number of ticks regardless of length (the previous fraction-per-tick model's bug).
+  const roadLenKm = Math.max(0.1, polylineLengthKm(road.path));
+  m.progress = Math.min(1, m.progress + VEHICLE_SPEED_KM_PER_TICK / roadLenKm);
   m.path = road.path;
   m.pos = interpolatePath(road.path, m.progress);
   m.destination = road.path[road.path.length - 1];
   m.legLabel = `En route via ${road.name}`;
-  const remainingKm = haversineKm(m.pos, m.destination);
-  const speedKmPerTick = VEHICLE_SPEED_PROGRESS_PER_TICK * polylineLengthKm(road.path);
-  m.etaMinutes = etaMinutesFor(remainingKm, speedKmPerTick);
+  const remainingKm = (1 - m.progress) * roadLenKm;
+  m.etaMinutes = etaMinutesFor(remainingKm, VEHICLE_SPEED_KM_PER_TICK);
   if (m.progress >= 1) m.roadId = undefined;
 }
 

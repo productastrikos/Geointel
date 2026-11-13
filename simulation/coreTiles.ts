@@ -87,10 +87,14 @@ function avgResponseTimeTile(state: SimulationState): CoreTile {
   if (avgHr > amberHr || longestWaitHr > amberHr) status = 'red';
   else if (avgHr > greenHr || longestWaitHr > greenHr) status = 'amber';
 
+  // No deployments have landed inside the window yet — "0.0h avg" would read as a (false) perfect
+  // response time, so this says plainly that there's no data rather than implying one.
+  const hasData = times.length > 0;
   return {
     id: 'avg_response_time', label: 'Average Response Time', status,
-    reason: status === 'green' ? 'Teams reaching sites on target.' : `Longest current wait ${longestWaitHr.toFixed(1)}h.`,
-    value: `${avgHr.toFixed(1)}h avg`, sub: `Longest wait ${longestWaitHr.toFixed(1)}h`,
+    reason: !hasData ? 'No responses deployed in this window yet.' : status === 'green' ? 'Teams reaching sites on target.' : `Longest current wait ${longestWaitHr.toFixed(1)}h.`,
+    value: hasData ? `${avgHr.toFixed(1)}h avg` : 'No data yet',
+    sub: `Longest wait ${longestWaitHr.toFixed(1)}h`,
     drillDownKind: 'avg_response_time',
   };
 }
@@ -114,12 +118,19 @@ function shelterOccupancyTile(state: SimulationState): CoreTile {
   };
 }
 
+/** Only consumables are measured in "days of cover" — water, food and medical supplies are drawn
+ * down and resupplied continuously, so a days-left figure means something for them. Tarpaulins/NFI
+ * and other shelter items are one-off issued items, not consumed on a clock, so they're counted (not
+ * timed) in the drill-down instead (brief Stage 3 follow-up §10). */
+const CONSUMABLE_STOCK_PATTERN = /food|water|medic/i;
+
 function reliefSuppliesCoverTile(state: SimulationState): CoreTile {
   const { greenDays, amberDays } = CORE_TILE_THRESHOLDS.reliefSuppliesCover;
-  if (state.stock.length === 0) {
-    return { id: 'relief_supplies_cover', label: 'Relief Supplies Cover', status: 'green', reason: 'No tracked stock.', value: '—', drillDownKind: 'relief_supplies_cover' };
+  const consumables = state.stock.filter((s) => CONSUMABLE_STOCK_PATTERN.test(s.name));
+  if (consumables.length === 0) {
+    return { id: 'relief_supplies_cover', label: 'Relief Supplies Cover', status: 'green', reason: 'No tracked consumable stock.', value: '—', drillDownKind: 'relief_supplies_cover' };
   }
-  const worst = [...state.stock].sort((a, b) => a.hoursLeft - b.hoursLeft)[0];
+  const worst = [...consumables].sort((a, b) => a.hoursLeft - b.hoursLeft)[0];
   const days = Math.round((worst.hoursLeft / 24) * 10) / 10;
   const status: TileStatus = days >= greenDays ? 'green' : days >= amberDays ? 'amber' : 'red';
   return {
