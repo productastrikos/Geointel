@@ -140,29 +140,52 @@ function reliefSuppliesCoverTile(state: SimulationState): CoreTile {
   };
 }
 
+/** `need-*` requests are auto-generated supply-gap flags (one per sector/location in deficit — see
+ * `advanceHumanitarianDeficitRequests`), not agency-to-agency coordination asks — they only close
+ * when the real stock gap closes, which can genuinely take far longer than a normal request's SLA.
+ * Folding them into the generic % on-time / oldest-overdue figures let one ongoing shortage pin the
+ * tile Red for the entire run (follow-up fix §C12/§3). They're counted separately instead, as an
+ * open-count the Relief Supplies Cover tile's own shortage already explains. */
+function isSupplyGapRequest(r: SimulationState['requests'][number]): boolean {
+  return r.id.startsWith('need-');
+}
+
 function interagencyRequestsTile(state: SimulationState): CoreTile {
   const { greenPct, amberPct, overdueHr } = CORE_TILE_THRESHOLDS.interagencyRequests;
-  if (state.requests.length === 0) {
-    return { id: 'interagency_requests', label: 'Inter-agency Requests', status: 'green', reason: 'No requests yet.', value: '—', drillDownKind: 'interagency_requests' };
+  const generic = state.requests.filter((r) => !isSupplyGapRequest(r));
+  const openSupply = state.requests.filter((r) => isSupplyGapRequest(r) && !r.fulfilled);
+  const overdueSupply = openSupply.filter((r) => state.tick - r.createdAtTick > r.slaTicks);
+  const supplySub = openSupply.length > 0
+    ? ` · ${openSupply.length} supply request${openSupply.length === 1 ? '' : 's'} open${overdueSupply.length > 0 ? ` (${overdueSupply.length} overdue)` : ''}`
+    : '';
+
+  if (generic.length === 0) {
+    return {
+      id: 'interagency_requests', label: 'Inter-agency Requests',
+      status: overdueSupply.length > 0 ? 'amber' : 'green',
+      reason: 'No inter-agency coordination requests yet.',
+      value: '—', sub: openSupply.length > 0 ? `${openSupply.length} supply request${openSupply.length === 1 ? '' : 's'} open${overdueSupply.length > 0 ? ` (${overdueSupply.length} overdue)` : ''}` : undefined,
+      drillDownKind: 'interagency_requests',
+    };
   }
   let onTime = 0;
   let oldestOverdueHr = 0;
-  for (const r of state.requests) {
+  for (const r of generic) {
     const elapsedAtClose = r.fulfilled ? r.fulfilledAtTick! - r.createdAtTick : state.tick - r.createdAtTick;
     if (elapsedAtClose <= r.slaTicks) onTime++;
     if (!r.fulfilled && state.tick - r.createdAtTick > r.slaTicks) {
       oldestOverdueHr = Math.max(oldestOverdueHr, ticksToHours(state.tick - r.createdAtTick));
     }
   }
-  const pct = Math.round((100 * onTime) / state.requests.length);
+  const pct = Math.round((100 * onTime) / generic.length);
   let status: TileStatus = 'green';
   if (pct < amberPct || oldestOverdueHr > overdueHr) status = 'red';
-  else if (pct < greenPct) status = 'amber';
+  else if (pct < greenPct || overdueSupply.length > 0) status = 'amber';
 
   return {
     id: 'interagency_requests', label: 'Inter-agency Requests', status,
     reason: oldestOverdueHr > overdueHr ? `Oldest request overdue by ${oldestOverdueHr.toFixed(1)}h.` : `${pct}% answered on time.`,
-    value: `${pct}% on time`, sub: oldestOverdueHr > 0 ? `Oldest overdue ${oldestOverdueHr.toFixed(1)}h` : 'None overdue',
+    value: `${pct}% on time`, sub: (oldestOverdueHr > 0 ? `Oldest overdue ${oldestOverdueHr.toFixed(1)}h` : 'None overdue') + supplySub,
     drillDownKind: 'interagency_requests',
   };
 }

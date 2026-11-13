@@ -36,6 +36,34 @@ describe('Core 5 tiles (KPI rebuild Stage 1): identical set, order and shape acr
     });
   }
 
+  for (const hazard of HAZARDS) {
+    it(`${hazard}: Inter-agency Requests never folds an auto-generated supply-gap request into its oldest-overdue headline (follow-up fix §3)`, () => {
+      let state = createInitialState(hazard, fixtures[hazard], `core-tiles-interagency-${hazard}`);
+      const target = { cyclone: 380, flood: 350, landslide: 320, seismic: 300 }[hazard];
+      while (state.tick < target) state = advanceTick(state).state;
+
+      const tile = deriveCoreTiles(state).find((t) => t.id === 'interagency_requests')!;
+      const generic = state.requests.filter((r) => !r.id.startsWith('need-'));
+      const supply = state.requests.filter((r) => r.id.startsWith('need-') && !r.fulfilled);
+
+      // The oldest-overdue figure (whenever the tile states one) can never exceed the elapsed
+      // scenario time, and must come only from generic requests — never a supply-gap one, which can
+      // legitimately stay open far longer than its own SLA while the real shortage persists.
+      const oldestOverdueMatch = tile.reason.match(/overdue by ([\d.]+)h/);
+      if (oldestOverdueMatch) {
+        const oldestOverdueHr = parseFloat(oldestOverdueMatch[1]);
+        expect(oldestOverdueHr).toBeLessThanOrEqual(state.tick / (400 / 72));
+        const maxGenericOverdueHr = Math.max(
+          0,
+          ...generic.filter((r) => !r.fulfilled).map((r) => (state.tick - r.createdAtTick) / (400 / 72)),
+        );
+        expect(oldestOverdueHr).toBeCloseTo(maxGenericOverdueHr, 1);
+      }
+      // Any open supply-gap request shows up as a count in `sub`, not folded into the hours figure.
+      if (supply.length > 0) expect(tile.sub).toContain('supply request');
+    });
+  }
+
   it('emergency calls arrive continuously and most are answered — the feed is never empty nor permanently stuck', () => {
     let state = createInitialState('flood', fixtures.flood, 'core-tiles-calls');
     for (let i = 0; i < 300; i++) state = advanceTick(state).state;
