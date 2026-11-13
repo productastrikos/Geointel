@@ -108,11 +108,11 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 'as11', name: 'Mule & porter relay teams', category: 'Logistics', status: 'Deployed', pos: [28.3, 95.15], owner: 'District Administration', custodian: 'Boleng Block Office', requestableBy: 'District Administration', qty: 8 },
   ],
   stock: [
-    { id: 'st1', name: 'Food packets', pct: 55, hoursLeft: 80, tone: 'success' },
-    { id: 'st2', name: 'Drinking water', pct: 62, hoursLeft: 82, tone: 'success' },
+    { id: 'st1', name: 'Food packets', pct: 100, hoursLeft: 140, tone: 'success' },
+    { id: 'st2', name: 'Drinking water', pct: 100, hoursLeft: 150, tone: 'success' },
     { id: 'st3', name: 'Tarpaulins', pct: 36, hoursLeft: 7, tone: 'danger' },
     { id: 'st4', name: 'Rescue boats', pct: 80, hoursLeft: 50, tone: 'success' },
-    { id: 'st5', name: 'Medicines', pct: 47, hoursLeft: 80, tone: 'success' },
+    { id: 'st5', name: 'Medicines', pct: 100, hoursLeft: 120, tone: 'success' },
   ],
   ndrfTeams: [
     { id: 'nd1', battalion: '1st Battalion NDRF (forward-staged from Guwahati) · Pasighat det.', pos: [28.07, 95.33], responseHrs: 6.5, strength: 40, specialisation: 'Flood rescue', equipment: ['Inflatable boats', 'Rescue kits', 'Life jackets'], task: 'Pasighat ghat sector evacuation', status: 'On-site', rescues: 110 },

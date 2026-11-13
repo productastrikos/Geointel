@@ -35,26 +35,23 @@ describe('humanitarian needs (Stage 3): Sphere-standard requirement, stock, gap 
     });
   }
 
-  it('every deficit/critical sector gets a real tracked request, resolved once the gap closes', () => {
+  it('deficit/critical sectors get one real tracked request each, aggregated across locations, resolved once the gap closes (follow-up fix §2: max 6 open at once)', () => {
     let state = createInitialState('flood', fixtures.flood, 'needs-request-flood');
     for (let i = 0; i < 50; i++) state = advanceTick(state).state;
 
     const needs = deriveHumanitarianNeeds(state);
     const deficits = needs.filter((n) => n.status === 'deficit' || n.status === 'critical');
-    for (const n of deficits) {
-      const id = `need-${n.sector}-${n.locationId}`;
-      const req = state.requests.find((r) => r.id === id);
-      expect(req, `no tracked request for ${id}`).toBeTruthy();
-      expect(req!.fulfilled).toBe(false);
-      expect(req!.agency).toBe(n.responsibleAgency);
-    }
+    const deficitSectors = new Set<string>(deficits.map((n) => n.sector));
+    const openSupplyRequests = state.requests.filter((r) => r.id.startsWith('need-') && !r.fulfilled);
 
-    // No stray `need-` requests for sectors that are NOT currently in deficit.
-    const deficitIds = new Set(deficits.map((n) => `need-${n.sector}-${n.locationId}`));
-    for (const r of state.requests) {
-      if (r.id.startsWith('need-') && !r.fulfilled) {
-        expect(deficitIds.has(r.id), `${r.id} is tracked as open but its sector is no longer in deficit`).toBe(true);
-      }
+    // Never more than 6 open at once, and never one per village — at most one per sector.
+    expect(openSupplyRequests.length).toBeLessThanOrEqual(6);
+    const sectorsRequested = openSupplyRequests.map((r) => r.id.replace('need-', ''));
+    expect(new Set(sectorsRequested).size).toBe(sectorsRequested.length);
+
+    for (const r of openSupplyRequests) {
+      const sector = r.id.replace('need-', '');
+      expect(deficitSectors.has(sector), `${r.id} is tracked as open but its sector is no longer in deficit`).toBe(true);
     }
   });
 });

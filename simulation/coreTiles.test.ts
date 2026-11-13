@@ -55,7 +55,9 @@ describe('Core 5 tiles (KPI rebuild Stage 1): identical set, order and shape acr
         expect(oldestOverdueHr).toBeLessThanOrEqual(state.tick / (400 / 72));
         const maxGenericOverdueHr = Math.max(
           0,
-          ...generic.filter((r) => !r.fulfilled).map((r) => (state.tick - r.createdAtTick) / (400 / 72)),
+          ...generic
+            .filter((r) => !r.fulfilled && state.tick - r.createdAtTick > r.slaTicks)
+            .map((r) => (state.tick - r.createdAtTick) / (400 / 72)),
         );
         expect(oldestOverdueHr).toBeCloseTo(maxGenericOverdueHr, 1);
       }

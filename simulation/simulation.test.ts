@@ -146,6 +146,28 @@ describe('simulation consistency rules (brief: conservation and monotonicity, 10
   }
 });
 
+describe('inter-agency request flow (follow-up fix §5): no queue empties or saturates over 1000 ticks', () => {
+  for (const hazard of HAZARDS) {
+    it(`${hazard}: generic requests stay in a believable band and the supply-gap cap is never exceeded, checked every 50 ticks from tick 300 to 1000`, () => {
+      let state = createInitialState(hazard, fixtures[hazard], `queues-${hazard}`);
+      for (let tick = 0; tick <= TICKS; tick++) {
+        state = advanceTick(state).state;
+        if (tick < 300 || tick % 50 !== 0) continue;
+
+        const openGeneric = state.requests.filter((r) => r.type && r.stage !== 'completed').length;
+        const openSupply = state.requests.filter((r) => r.id.startsWith('need-') && !r.fulfilled).length;
+
+        // Never empties (the flow keeps producing real work) and never saturates into unbounded
+        // growth (well past the 10-20 steady-state band this is tuned for).
+        expect(openGeneric, `${hazard} tick ${tick}: generic queue emptied`).toBeGreaterThan(0);
+        expect(openGeneric, `${hazard} tick ${tick}: generic queue saturated`).toBeLessThan(35);
+        // Aggregated per sector, never one per village — the explicit cap from follow-up fix §2.
+        expect(openSupply, `${hazard} tick ${tick}: supply-gap cap of 6 exceeded`).toBeLessThanOrEqual(6);
+      }
+    });
+  }
+});
+
 describe('simulation determinism (brief: same seed gives same results)', () => {
   for (const hazard of HAZARDS) {
     it(`${hazard}: identical seed produces a deep-equal final state after 1000 ticks`, () => {

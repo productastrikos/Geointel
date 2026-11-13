@@ -34,11 +34,6 @@ const SECONDS_PER_HOUR = 3600;
 /** This scenario's own compressed time scale (same ratio `seismicRescueEfficacy`'s "72 hours" over
  * ~400 ticks uses): roughly how many ticks stand in for one simulated hour. */
 const TICKS_PER_SIMULATED_HOUR = 400 / 72;
-const REQUEST_NEEDS = [
-  'Additional water tankers', 'Medical supplies resupply', 'Extra relief tents',
-  'Fuel resupply', 'More rescue boats', 'Satellite phone units', 'Extra ambulances',
-];
-const MAX_OPEN_REQUESTS = 5;
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
 
 /** A pure function of `tick` (never wall-clock) — required for deterministic replay. */
@@ -150,16 +145,50 @@ function advanceDutyHoursAndConvoys(state: SimulationState, rng: Rng) {
 
 const SHORTAGE_THRESHOLD_PCT = 40;
 
+/** Water/food/medical supplies get their own gentle, steady depletion curve (below) instead of this
+ * random-chance drift — the Relief Supplies Cover brief (follow-up fix §3) asks for "a few days of
+ * cover at Peak response, declining gradually", not whatever a 22%-per-tick random roll happens to
+ * leave. Non-consumables (boats, tarpaulins, satellite phones, fuel...) keep the original drift. */
+const CONSUMABLE_STOCK_PATTERN = /food|water|medic/i;
+
 function advanceStockDrift(state: SimulationState, rng: Rng) {
-  for (const s of state.stock) {
+  const nonConsumable = state.stock.filter((s) => !CONSUMABLE_STOCK_PATTERN.test(s.name));
+  for (const s of nonConsumable) {
     if (rng() < 0.22) consumeStock(state, s.id, rng() * 0.22);
   }
   // Keeps "Resource shortages" from ever reading as fully resolved — a real disaster keeps at least
   // one item running tight at any given moment (rotating, as whichever item is lowest changes),
-  // rather than every item drifting comfortably above the shortage line at once.
-  if (state.stock.length > 0 && !state.stock.some((s) => s.pct < SHORTAGE_THRESHOLD_PCT)) {
-    const lowest = [...state.stock].sort((a, b) => a.pct - b.pct)[0];
+  // rather than every item drifting comfortably above the shortage line at once. Scoped to
+  // non-consumables only, so this can never be the reason Relief Supplies Cover reads Red.
+  if (nonConsumable.length > 0 && !nonConsumable.some((s) => s.pct < SHORTAGE_THRESHOLD_PCT)) {
+    const lowest = [...nonConsumable].sort((a, b) => a.pct - b.pct)[0];
     consumeStock(state, lowest.id, Math.max(0, lowest.pct - (SHORTAGE_THRESHOLD_PCT - 2)));
+  }
+}
+
+/** Water/food/medical cover's own full-stock reference, in hours — calibrated so Peak response
+ * (~54-68 operational hours into the scripted timeline, hazard-dependent) lands at a few days of
+ * cover remaining, not already critical (follow-up fix §3). Medicines is deliberately the lowest, so
+ * it's believably the first item named by the Relief Supplies Cover tile without being a permanent,
+ * from-minute-one crisis. Resupply convoys (`advanceStockReplenishment`) add hours back on delivery;
+ * this is the ONLY thing that ever subtracts from a consumable's hours, at a constant real-time rate
+ * (never a random spike), so the decline is always gradual. */
+const CONSUMABLE_FULL_HOURS: { pattern: RegExp; hours: number }[] = [
+  { pattern: /water/i, hours: 150 },
+  { pattern: /food/i, hours: 140 },
+  { pattern: /medic/i, hours: 120 },
+];
+
+function advanceConsumableStock(state: SimulationState) {
+  for (const s of state.stock) {
+    const full = CONSUMABLE_FULL_HOURS.find((c) => c.pattern.test(s.name))?.hours;
+    if (full === undefined) continue;
+    // Same floor every other stock mutation respects (`consumeStock`'s `STOCK_CONSUME_FLOOR`) — a
+    // long enough run must never actually reach 0%, or "stock never bottoms out" (the invariant
+    // longRun.test.ts checks over 8h/24h continuous runs) breaks.
+    const floorHours = (STOCK_CONSUME_FLOOR / 100) * full;
+    s.hoursLeft = Math.max(floorHours, s.hoursLeft - 1 / TICKS_PER_SIMULATED_HOUR);
+    s.pct = Math.max(STOCK_CONSUME_FLOOR, Math.min(100, Math.round((s.hoursLeft / full) * 100)));
   }
 }
 
@@ -260,34 +289,62 @@ function advanceRoadDisruptions(state: SimulationState) {
   setRoadStatus(state, pick.id, 'blocked', state.tick);
 }
 
-/** Real inter-agency requests with a response-time SLA: spawns new ones at a modest rate (capped so
- * they don't pile up unbounded), and auto-fulfils a small fraction each tick (representing command
- * staff eventually actioning one) — `approveRequest` remains the manual action for a specific one.
- * Any request still open past its own `slaTicks` is what `request_overdue` (simulation/alerts.ts)
- * watches for. */
-function advanceRequests(state: SimulationState, rng: Rng) {
-  const openCount = state.requests.filter((r) => !r.fulfilled).length;
-  if (openCount < MAX_OPEN_REQUESTS && rng() < 0.0025) {
-    const slaHours = rngInt(rng, 4, 12);
-    const agency = state.agencyNames.length > 0 ? state.agencyNames[Math.floor(rng() * state.agencyNames.length)] : 'District Administration';
-    state.requests.push({
-      id: `req-${state.requests.length}-${state.tick}`,
-      agency, need: REQUEST_NEEDS[Math.floor(rng() * REQUEST_NEEDS.length)],
-      createdAtTick: state.tick, slaHours, slaTicks: Math.round(slaHours * TICKS_PER_SIMULATED_HOUR),
-      fulfilled: false,
-    });
+/** The real inter-agency request flow (follow-up fix §1): RFA/RFI/MEDEVAC/Air lift/Boats/Engineer
+ * equipment, each routed to a plausible subset of NDRF/Army/IAF/Navy-Coast Guard/SDRF, progressing
+ * through the full stage pipeline rather than a single fulfilled/open boolean. */
+const REQUEST_STAGES = ['identified', 'recommended', 'awaiting_approval', 'requested', 'approved', 'mobilising', 'deployed', 'completed'] as const;
+const REQUEST_TYPES: { type: string; agencies: string[]; slaHours: number; need: string }[] = [
+  { type: 'RFA', agencies: ['NDRF', 'SDRF', 'Army'], slaHours: 8, need: 'Request for Assistance' },
+  { type: 'RFI', agencies: ['NDRF', 'Army', 'IAF'], slaHours: 6, need: 'Request for Information' },
+  { type: 'MEDEVAC', agencies: ['IAF', 'Army', 'Navy/Coast Guard'], slaHours: 3, need: 'Medical evacuation' },
+  { type: 'Air lift', agencies: ['IAF', 'Army'], slaHours: 10, need: 'Air lift of relief supplies' },
+  { type: 'Boats', agencies: ['Navy/Coast Guard', 'NDRF', 'SDRF'], slaHours: 8, need: 'Additional boats' },
+  { type: 'Engineer equipment', agencies: ['Army', 'NDRF'], slaHours: 12, need: 'Engineer equipment (JCB/crane)' },
+];
+/** Maintained in this band once a run gets going — "roughly 10 to 20 open requests in mixed stages"
+ * (follow-up fix §1): fills fast from empty, then only trickles once comfortably inside the band, so
+ * natural stage-completions keep it oscillating in range rather than monotonically growing. */
+const GENERIC_REQUEST_TARGET_MIN = 10;
+const GENERIC_REQUEST_TARGET_MAX = 20;
+
+function createGenericRequest(state: SimulationState, rng: Rng) {
+  const tmpl = REQUEST_TYPES[Math.floor(rng() * REQUEST_TYPES.length)];
+  const agency = tmpl.agencies[Math.floor(rng() * tmpl.agencies.length)];
+  const slaTicks = Math.round(tmpl.slaHours * TICKS_PER_SIMULATED_HOUR);
+  state.requests.push({
+    id: `req-${state.requests.length}-${state.tick}`, agency, need: `${tmpl.need} (${tmpl.type})`, type: tmpl.type, stage: 'identified',
+    createdAtTick: state.tick, slaHours: tmpl.slaHours, slaTicks, fulfilled: false,
+  });
+}
+
+/** Real inter-agency requests with a response-time SLA, each progressing through the full
+ * Identified → Completed pipeline. A request's own per-tick stage-advance chance is tuned off its
+ * own SLA (urgent MEDEVACs move fast, slow-to-mobilise engineer equipment moves slower) so most
+ * requests complete comfortably inside their own target, with a believable minority running over —
+ * "about 80 to 90% on time" (follow-up fix §1), not a flat rate unrelated to urgency.
+ * `need-`-id requests are humanitarian-deficit-driven (`advanceHumanitarianDeficitRequests`) and are
+ * untouched here — they only resolve when the real stock gap they track actually closes.
+ * Its own independently-seeded rng stream, not the tick's shared one — maintaining 10-20 open
+ * requests means many more per-tick draws (one stage-advance roll per open request) than this used
+ * to make, which would otherwise shift every other shared-rng rule's draw later in the same tick
+ * purely because this feature grew (the exact bug `advanceEmergencyCalls` was already fixed for). */
+function advanceRequests(state: SimulationState) {
+  const rng = createRng(`${state.seed}:${state.tick}:generic-requests`);
+  const openGeneric = state.requests.filter((r) => r.type && r.stage !== 'completed');
+  if (openGeneric.length < GENERIC_REQUEST_TARGET_MIN) {
+    if (rng() < 0.5) createGenericRequest(state, rng);
+  } else if (openGeneric.length < GENERIC_REQUEST_TARGET_MAX) {
+    if (rng() < 0.3) createGenericRequest(state, rng);
   }
-  // Requests with a `need-` id are humanitarian-deficit-driven (see `advanceHumanitarianDeficitRequests`
-  // below) and are only ever resolved by the real gap actually closing, never by this generic roll.
-  // The fulfil chance escalates the further overdue a request is (real escalation/chasing behaviour),
-  // capped at 5x the base rate — a flat 1%/tick let one early, unlucky request's "oldest overdue"
-  // figure balloon to cover nearly the entire scenario, pinning the tile Red from a single stale
-  // record rather than anything happening in the response (follow-up fix §12/§3).
+
   for (const r of state.requests) {
-    if (r.fulfilled || r.id.startsWith('need-')) continue;
-    const overdueRatio = Math.max(0, (state.tick - r.createdAtTick) / r.slaTicks - 1);
-    const chance = 0.01 * (1 + Math.min(4, overdueRatio));
-    if (rng() < chance) {
+    if (!r.type || r.stage === 'completed') continue;
+    const stageIndex = REQUEST_STAGES.indexOf(r.stage as (typeof REQUEST_STAGES)[number]);
+    const advanceChance = Math.min(0.9, 8 / (0.85 * r.slaTicks));
+    if (rng() >= advanceChance) continue;
+    const next = REQUEST_STAGES[stageIndex + 1];
+    r.stage = next;
+    if (next === 'completed') {
       r.fulfilled = true;
       r.fulfilledAtTick = state.tick;
     }
@@ -343,34 +400,52 @@ function advanceEmergencyCalls(state: SimulationState) {
 }
 
 const DEFICIT_REQUEST_SLA_HOURS = 12;
+/** "Aggregate supply-gap requests per area and sector (max ~6 open at once)" (follow-up fix §2) — one
+ * request per SECTOR, summed across every location in deficit for it, never one per village. Capped
+ * at the 6 most severe sectors so a scenario with many small deficits still reads as a short, real
+ * list an officer could actually work through, not dozens of near-duplicate rows. */
+const MAX_OPEN_SUPPLY_REQUESTS = 6;
 
 /**
  * Every sector currently in Deficit or Critical (brief: "Every deficit automatically creates a
- * request to the responsible agency") gets a real, tracked request in the same `state.requests`
- * workflow `advanceRequests` already drives — created once per sector+location (deduped by a stable
- * `need-<sector>-<locationId>` id, never duplicated tick to tick), and marked fulfilled the moment
- * that specific gap actually closes, not by the generic random-fulfilment roll above.
+ * request to the responsible agency") gets one real, tracked, sector-wide request in the same
+ * `state.requests` workflow `advanceRequests` already drives — created once per sector (deduped by a
+ * stable `need-<sector>` id, never duplicated tick to tick), and marked fulfilled the moment that
+ * sector's aggregate gap actually closes (stock arrives), not by the generic random-fulfilment roll.
  */
 function advanceHumanitarianDeficitRequests(state: SimulationState) {
   const needs = deriveHumanitarianNeeds(state);
   const deficits = needs.filter((n) => n.status === 'deficit' || n.status === 'critical');
-  const deficitKeys = new Set(deficits.map((n) => `need-${n.sector}-${n.locationId}`));
 
+  const bySector = new Map<string, { gap: number; unit: string; agency: string; locations: number; worstStatus: string }>();
   for (const n of deficits) {
-    const id = `need-${n.sector}-${n.locationId}`;
+    const agg = bySector.get(n.sector) ?? { gap: 0, unit: n.unit, agency: n.responsibleAgency, locations: 0, worstStatus: n.status };
+    agg.gap += n.gap;
+    agg.locations += 1;
+    if (n.status === 'critical') agg.worstStatus = 'critical';
+    bySector.set(n.sector, agg);
+  }
+  // The 6 most severe sectors (critical first, then by total gap) — never every sector at once.
+  const topSectors = [...bySector.entries()]
+    .sort((a, b) => (a[1].worstStatus === b[1].worstStatus ? b[1].gap - a[1].gap : a[1].worstStatus === 'critical' ? -1 : 1))
+    .slice(0, MAX_OPEN_SUPPLY_REQUESTS);
+  const activeIds = new Set(topSectors.map(([sector]) => `need-${sector}`));
+
+  for (const [sector, agg] of topSectors) {
+    const id = `need-${sector}`;
     if (state.requests.some((r) => r.id === id)) continue;
     state.requests.push({
-      id, agency: n.responsibleAgency,
-      need: `${n.sector.replace(/_/g, ' ')} at ${n.locationName}: short ${n.gap.toLocaleString('en-IN')} ${n.unit}`,
+      id, agency: agg.agency,
+      need: `${sector.replace(/_/g, ' ')} across ${agg.locations} location${agg.locations === 1 ? '' : 's'}: short ${Math.round(agg.gap).toLocaleString('en-IN')} ${agg.unit}`,
       createdAtTick: state.tick, slaHours: DEFICIT_REQUEST_SLA_HOURS,
       slaTicks: Math.round(DEFICIT_REQUEST_SLA_HOURS * TICKS_PER_SIMULATED_HOUR), fulfilled: false,
     });
   }
 
-  // The gap has genuinely closed (no longer in the deficit set) — resolve its request instead of
-  // leaving it open forever once the real shortage is gone.
+  // The gap has genuinely closed (no longer among the top deficit sectors) — resolve its request
+  // instead of leaving it open forever once the real shortage is gone.
   for (const r of state.requests) {
-    if (r.id.startsWith('need-') && !r.fulfilled && !deficitKeys.has(r.id)) {
+    if (r.id.startsWith('need-') && !r.fulfilled && !activeIds.has(r.id)) {
       r.fulfilled = true;
       r.fulfilledAtTick = state.tick;
     }
@@ -833,6 +908,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
 
   advanceDutyHoursAndConvoys(state, rng);
   advanceStockDrift(state, rng);
+  advanceConsumableStock(state);
   advanceStockReplenishment(state, rng);
   advanceRoutineConvoys(state);
   advanceRoadDisruptions(state);
@@ -850,7 +926,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceMovers(state);
   advanceNdrfPositions(state);
   advanceNdrfTeamReturns(state);
-  advanceRequests(state, rng);
+  advanceRequests(state);
   advanceEmergencyCalls(state);
   advanceHumanitarianDeficitRequests(state);
   advanceAssistanceRequests(state, rng, recordEvent);

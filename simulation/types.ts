@@ -123,12 +123,20 @@ export interface LiveSortie {
   completed: number;
 }
 
+/** The generic inter-agency request flow's own stage pipeline (follow-up fix §1) — `need-`-id
+ * (supply-gap) requests never set `stage`/`type`; they're a plain open/fulfilled flag instead. */
+export type RequestStage = 'identified' | 'recommended' | 'awaiting_approval' | 'requested' | 'approved' | 'mobilising' | 'deployed' | 'completed';
+
 /** A real inter-agency request with a response-time SLA — unfulfilled past `slaTicks` raises a
  * `request_overdue` alert (simulation/alerts.ts). */
 export interface LiveRequest {
   id: string;
   agency: string;
   need: string;
+  /** RFA/RFI/MEDEVAC/Air lift/Boats/Engineer equipment — only set for the generic flow, never for a
+   * `need-`-id supply-gap request. */
+  type?: string;
+  stage?: RequestStage;
   createdAtTick: number;
   slaHours: number;
   slaTicks: number;
