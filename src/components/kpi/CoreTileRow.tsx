@@ -1,5 +1,6 @@
 import type { CoreTile, TileStatus } from '@simulation';
 import { RagLabel } from '../ui/Primitives';
+import { useStore } from '../../store/uiStore';
 
 const STATUS_RAG: Record<TileStatus, 'normal' | 'warning' | 'critical'> = {
   green: 'normal', amber: 'warning', red: 'critical',
@@ -22,10 +23,15 @@ function TrendMark({ trend }: { trend?: CoreTile['trend'] }) {
  * them, never recomputes a status of its own.
  */
 export function CoreTileRow({ tiles }: { tiles: CoreTile[] }) {
+  const openTile = useStore((s) => s.openTile);
   return (
     <div className="kpi-row core-tile-row">
       {tiles.map((t) => (
-        <div key={t.id} className={`kpi-card core-tile core-tile-${t.status}`}>
+        <div
+          key={t.id} className={`kpi-card core-tile core-tile-${t.status} is-clickable`} role="button" tabIndex={0}
+          onClick={() => openTile({ kind: t.drillDownKind, label: t.label })}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openTile({ kind: t.drillDownKind, label: t.label }); }}
+        >
           <div className="kpi-top">
             <span className="kpi-label">{t.label}</span>
             <TrendMark trend={t.trend} />

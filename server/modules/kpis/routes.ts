@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema, kpiQuerySchema, kpiModuleSchema } from '@shared';
-import { deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles } from '@simulation';
+import { deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles, deriveDrillDown } from '@simulation';
 import { getKpiInsight } from './kpiInsight.js';
 import { resolveScenarioId, loadModuleKpis } from '../../lib/scenarioRepo.js';
 import { authenticate } from '../../plugins/auth.js';
@@ -39,6 +39,25 @@ export async function kpiRoutes(app: FastifyInstance) {
       return;
     }
     reply.send({ header: deriveHazardHeaderTile(engine.state), tiles: deriveHazardTiles(engine.state) });
+  });
+
+  // A Core/hazard tile's own drill-down (brief Stage 3) — real sections computed live off the
+  // engine's state, dispatched by the tile's own `drillDownKind`.
+  app.get('/tile-drilldown/:kind', { preHandler: authenticate }, async (req, reply) => {
+    const { kind } = req.params as { kind: string };
+    const query = req.query as Record<string, string>;
+    const hazard = hazardModeSchema.safeParse(query.scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard query param is required.' });
+      return;
+    }
+    const engine = getEngine(hazard.data);
+    const content = engine ? deriveDrillDown(engine.state, kind) : undefined;
+    if (!content) {
+      reply.code(404).send({ error: 'not_found', message: 'No drill-down for this tile.' });
+      return;
+    }
+    reply.send(content);
   });
 
   // Card-row for one module, e.g. GET /kpis?scenarioHazard=flood&module=resources

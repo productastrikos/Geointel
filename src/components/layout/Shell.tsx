@@ -6,6 +6,7 @@ import { HazardSwitcher } from './HazardSwitcher';
 import { useStore } from '../../store/uiStore';
 import { ToastStack } from '../ui/Toasts';
 import { KpiDrawer } from '../kpi/KpiDrawer';
+import { TileDrawer } from '../kpi/TileDrawer';
 import { PreviewDrawer } from '../kpi/PreviewDrawer';
 import { DocumentStudio } from '../studio/DocumentStudio';
 import { AlertDrawer } from '../alerts/AlertDrawer';
@@ -46,6 +47,7 @@ export function Shell() {
         {!kpiOpen && previewOpen && <PreviewDrawer spec={previewOpen} onClose={closePreview} />}
         {studioOpen && <DocumentStudio />}
         <AlertDrawer />
+        <TileDrawer />
         <AlertsOverviewPanel />
         <IncidentDrawer />
         <RequestAssistanceForm />

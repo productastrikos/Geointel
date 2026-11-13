@@ -84,6 +84,10 @@ interface AppState {
   openAlert: (id: string) => void;
   closeAlert: () => void;
 
+  tileOpen: { kind: string; label: string } | null;
+  openTile: (t: { kind: string; label: string }) => void;
+  closeTile: () => void;
+
   incidentOpen: { id: string } | null;
   openIncident: (id: string) => void;
   closeIncident: () => void;
@@ -122,7 +126,7 @@ export const useStore = create<AppState>((set, get) => ({
     } catch {
       /* ignore */
     }
-    set({ hazardMode: m, kpiOpen: null, alertOpen: null, incidentOpen: null });
+    set({ hazardMode: m, kpiOpen: null, alertOpen: null, incidentOpen: null, tileOpen: null });
   },
 
   theme: initTheme(),
@@ -139,11 +143,11 @@ export const useStore = create<AppState>((set, get) => ({
   setTimelineHour: (h) => set({ timelineHour: h }),
 
   kpiOpen: null,
-  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false, alertOpen: null, incidentOpen: null }),
+  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false, alertOpen: null, incidentOpen: null, tileOpen: null }),
   closeKpi: () => set({ kpiOpen: null }),
 
   previewOpen: null,
-  openPreview: (p) => set({ previewOpen: p, kpiOpen: null, alertOpen: null, incidentOpen: null }),
+  openPreview: (p) => set({ previewOpen: p, kpiOpen: null, alertOpen: null, incidentOpen: null, tileOpen: null }),
   closePreview: () => set({ previewOpen: null }),
 
   studioOpen: null,
@@ -151,11 +155,15 @@ export const useStore = create<AppState>((set, get) => ({
   closeStudio: () => set({ studioOpen: null }),
 
   alertOpen: null,
-  openAlert: (id) => set({ alertOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, incidentOpen: null }),
+  openAlert: (id) => set({ alertOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, incidentOpen: null, tileOpen: null }),
   closeAlert: () => set({ alertOpen: null }),
 
+  tileOpen: null,
+  openTile: (t) => set({ tileOpen: t, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null, incidentOpen: null }),
+  closeTile: () => set({ tileOpen: null }),
+
   incidentOpen: null,
-  openIncident: (id) => set({ incidentOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null }),
+  openIncident: (id) => set({ incidentOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null, tileOpen: null }),
   closeIncident: () => set({ incidentOpen: null }),
 
   requestFormOpen: null,

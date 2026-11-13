@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { queryOperationalInsights, deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles, type CoreTile, type HazardHeaderTile } from '@simulation';
+import { queryOperationalInsights, deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles, deriveDrillDown, type CoreTile, type HazardHeaderTile, type DrillDownContent } from '@simulation';
 import { apiJson, apiFetch } from './client';
 import { useStore } from '../store/uiStore';
 import { useSimulationStore } from '../store/simulationStore';
@@ -181,6 +181,22 @@ export function useHazardTiles(hazard: HazardMode) {
     () => (staticState ? { header: deriveHazardHeaderTile(staticState), tiles: deriveHazardTiles(staticState) } : null),
     [staticState],
   );
+  if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
+  return query;
+}
+
+/** A Core/hazard tile's own drill-down (KPI rebuild Stage 3) — same static-mode fallback convention
+ * as `useCoreTiles`/`useHazardTiles`. `enabled` lets the caller only fetch once a drawer is actually
+ * open, instead of pre-fetching every tile's drill-down up front. */
+export function useTileDrillDown(hazard: HazardMode, kind: string | undefined) {
+  const staticState = useSimulationStore((s) => s.staticState[hazard]);
+  const query = useQuery({
+    queryKey: ['tileDrillDown', hazard, kind],
+    queryFn: () => apiJson<DrillDownContent>(`/kpis/tile-drilldown/${kind}?scenarioHazard=${hazard}`),
+    enabled: !!kind && !staticState,
+    refetchInterval: staticState ? false : 3000,
+  });
+  const localResult = useMemo(() => (staticState && kind ? deriveDrillDown(staticState, kind) : null), [staticState, kind]);
   if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
   return query;
 }
