@@ -65,7 +65,9 @@ async function liveCommsMessages(scenarioId: string, hazard: HazardMode, state: 
       return { id: m.id, channelId: m.channelId, time: new Date(sentAtMs).toISOString(), from: m.fromLabel, text: m.text, ack: m.ack };
     }
     const hoursBeforePeak = (peakAtMs - m.sentAt.getTime()) / 3_600_000;
-    const tick = Math.max(0, state.tick - hoursBeforePeak * TICKS_PER_SIMULATED_HOUR);
+    // Clamped on both ends: a negative `hoursBeforePeak` (a not-yet-reseeded row still carrying the
+    // fixture's old real-world placeholder date) must never push the result past the live tick.
+    const tick = Math.min(state.tick, Math.max(0, state.tick - hoursBeforePeak * TICKS_PER_SIMULATED_HOUR));
     return { id: m.id, channelId: m.channelId, time: istAtLocal(tick), from: m.fromLabel, text: m.text, ack: m.ack };
   });
 }
