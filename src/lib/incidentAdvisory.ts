@@ -17,7 +17,12 @@ export function accessibilityFor(incident: IncidentRecord): AccessibilityInfo {
       ? { status: 'cut_off', label: 'Cut off — no road access', tone: 'danger' }
       : { status: 'partially_cut_off', label: 'Partially cut off — some villages unreachable by road', tone: 'warning' };
   }
-  if (incident.blockedLinkCount > 0) {
+  // A blocked road only means reduced access for THIS incident's own villages when it links no
+  // villages at all (a pure road/infrastructure incident with nothing to check reachability
+  // against). Once villages are linked and none of them are isolated, the "Villages (0 isolated)"
+  // header is the honest reachability answer — don't also tell the reader road access is affected
+  // when every village the incident names is in fact reachable.
+  if (incident.blockedLinkCount > 0 && incident.villages.length === 0) {
     return { status: 'partially_cut_off', label: 'Roads affected — reduced access', tone: 'warning' };
   }
   return { status: 'accessible', label: 'Accessible by road', tone: 'success' };

@@ -119,6 +119,23 @@ function nearbyResources(state: SimulationState, pos: [number, number], n = 3): 
     .slice(0, n);
 }
 
+/** Naming an incident after only the first linked village (the old fallback) is honest for a
+ * single-village incident but misleading once several are linked — the Mithapur bug, where a
+ * storm-surge-wide incident summing a dozen villages' population still read as "Mithapur" (pop.
+ * ~8,400) alone. For 2-3 linked villages, name them all; beyond that, name the largest and say how
+ * many others, same honesty the cyclone landfall incident already uses explicitly. */
+function defaultPlaceName(state: SimulationState, villageIds: string[], roadIds: string[]): string {
+  const villages = villageIds.map((id) => state.villages.find((v) => v.id === id)).filter((v): v is LiveVillage => !!v);
+  if (villages.length === 1) return villages[0].name;
+  if (villages.length > 1) {
+    const sorted = [...villages].sort((a, b) => b.population - a.population);
+    return villages.length <= 3
+      ? sorted.map((v) => v.name).join(', ')
+      : `${sorted[0].name} and ${villages.length - 1} other settlements`;
+  }
+  return state.roads.find((r) => roadIds.includes(r.id))?.name ?? state.districts[0]?.name ?? 'Unknown location';
+}
+
 export interface ReportIncidentOptions {
   villageIds?: string[];
   roadIds?: string[];
@@ -140,8 +157,7 @@ export function reportIncident(
   const villageIds = opts.villageIds ?? [];
   const roadIds = opts.roadIds ?? [];
   const pos = anchorPos(state, villageIds, roadIds);
-  const placeName = opts.placeName ?? state.villages.find((v) => villageIds.includes(v.id))?.name
-    ?? state.roads.find((r) => roadIds.includes(r.id))?.name ?? state.districts[0]?.name ?? 'Unknown location';
+  const placeName = opts.placeName ?? defaultPlaceName(state, villageIds, roadIds);
 
   state.incidentSeq += 1;
   const record: IncidentRecord = {
