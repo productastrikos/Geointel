@@ -53,7 +53,7 @@ export default function Login() {
 
         <h1 className="panel-title" style={{ marginBottom: 4 }}>Sign in</h1>
         <p style={{ fontSize: 12.5, color: 'var(--app-text-muted)', marginBottom: 20 }}>
-          Role-based access to the command centre. All data in this build is simulated.
+          Role-based access to the command centre.
         </p>
 
         {error && <Callout tone="danger" title="Sign-in failed">{error}</Callout>}

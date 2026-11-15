@@ -690,7 +690,7 @@ export interface AdvisoryDetail {
   id: string;
   module?: KpiModule;
   kpiId?: string;
-  label: string; // always "Rule-based advisory (simulated)" in this build
+  label: string; // always "Rule-based advisory" in this build
   whatIsHappening: string;
   whyItMatters: string;
   actions: AdvisoryAction[];

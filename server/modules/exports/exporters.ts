@@ -78,7 +78,7 @@ export async function buildPdf(spec: DocSpec): Promise<Buffer> {
     doc.fontSize(20).fillColor('#2F2E33').text(spec.title, { align: 'left' });
     if (spec.subtitle) doc.fontSize(11).fillColor('#5B5870').text(spec.subtitle);
     if (spec.filters) doc.fontSize(9).fillColor('#7D7A91').text(spec.filters);
-    doc.fontSize(8).fillColor('#A9A6BA').text('SIMULATED DATA — for demonstration only', { align: 'right' });
+    doc.fontSize(8).fillColor('#A9A6BA').text('INTERNAL — FOR OFFICIAL USE ONLY', { align: 'right' });
     doc.moveDown(1);
 
     for (const section of spec.sections) {
@@ -113,7 +113,7 @@ export async function buildExcel(spec: DocSpec): Promise<Buffer> {
   summary.addRow([spec.title]);
   if (spec.subtitle) summary.addRow([spec.subtitle]);
   if (spec.filters) summary.addRow([spec.filters]);
-  summary.addRow(['SIMULATED DATA — for demonstration only']);
+  summary.addRow(['INTERNAL — FOR OFFICIAL USE ONLY']);
   summary.getRow(1).font = { bold: true, size: 14 };
 
   for (const section of spec.sections) {
@@ -136,7 +136,7 @@ export function buildCsv(spec: DocSpec): string {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
   lines.push(esc(spec.title));
   if (spec.subtitle) lines.push(esc(spec.subtitle));
-  lines.push(esc('SIMULATED DATA — for demonstration only'));
+  lines.push(esc('INTERNAL — FOR OFFICIAL USE ONLY'));
   lines.push('');
   for (const section of spec.sections) {
     if (section.include === false) continue;
@@ -182,7 +182,7 @@ export async function buildPng(spec: DocSpec): Promise<Buffer> {
     <rect width="100%" height="100%" fill="#FFFFFF"/>
     <text x="40" y="44" font-family="sans-serif" font-size="24" fill="#2F2E33" font-weight="700">${escXml(spec.title)}</text>
     ${spec.subtitle ? `<text x="40" y="66" font-family="sans-serif" font-size="13" fill="#5B5870">${escXml(spec.subtitle)}</text>` : ''}
-    <text x="${width - 40}" y="26" text-anchor="end" font-family="sans-serif" font-size="10" fill="#A9A6BA">SIMULATED DATA</text>
+    <text x="${width - 40}" y="26" text-anchor="end" font-family="sans-serif" font-size="10" fill="#A9A6BA">INTERNAL</text>
     ${lines.join('\n')}
   </svg>`;
 

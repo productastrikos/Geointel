@@ -51,11 +51,11 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
     const provenanceRows = [
       { label: 'Reporting agency', value: data.provenanceBlock.sourceEntity },
       { label: 'Source / dataset', value: data.provenanceBlock.sourceDocument },
-      { label: 'Method', value: data.provenanceBlock.provenance === 'derived' ? 'Derived (platform-calculated, simulated)' : 'Simulated' },
+      { label: 'Method', value: data.provenanceBlock.provenance === 'derived' ? 'Derived (platform-calculated)' : 'Internal' },
       { label: 'Reporting area', value: data.provenanceBlock.reportingArea },
       { label: 'Last updated', value: fmtDateTimeIST(data.provenanceBlock.lastUpdatedAt) },
       { label: 'Licence', value: data.provenanceBlock.licence },
-      { label: 'Verification status', value: 'Illustrative — not an official live feed' },
+      { label: 'Verification status', value: 'Not an official live feed' },
     ];
     const sections = [
       { type: 'kpis' as const, title: 'Headline', data: [
@@ -230,11 +230,11 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                     <div className="kv">
                       <dt>Reporting agency</dt><dd>{data.provenanceBlock.sourceEntity}</dd>
                       <dt>Source / dataset</dt><dd>{data.provenanceBlock.sourceDocument}</dd>
-                      <dt>Method</dt><dd>{data.provenanceBlock.provenance === 'derived' ? 'Derived — platform-calculated from simulated inputs' : 'Simulated'}</dd>
+                      <dt>Method</dt><dd>{data.provenanceBlock.provenance === 'derived' ? 'Derived — platform-calculated from internal inputs' : 'Internal'}</dd>
                       <dt>Reporting area</dt><dd>{data.provenanceBlock.reportingArea}</dd>
                       <dt>Last updated</dt><dd><Clock size={11} style={{ verticalAlign: -1, marginRight: 3 }} />{fmtDateTimeIST(data.provenanceBlock.lastUpdatedAt)}</dd>
                       <dt>Licence</dt><dd>{data.provenanceBlock.licence}</dd>
-                      <dt>Verification status</dt><dd>Illustrative — not an official live feed. Source reference: {data.provenanceBlock.sourceDocument}.</dd>
+                      <dt>Verification status</dt><dd>Not an official live feed. Source reference: {data.provenanceBlock.sourceDocument}.</dd>
                       {data.provenanceBlock.derivedFrom && (
                         <><dt>Derived from</dt><dd>{data.provenanceBlock.derivedFrom.join(', ')}</dd></>
                       )}
@@ -248,7 +248,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                   <div className="kpi-advisory">
                     <div className="kpi-advisory-eyebrow">
                       <Sparkles size={12} /> AI ADVISORY
-                      <span className="kpi-advisory-engine">{advisory?.label ?? 'Rule-based advisory (simulated)'}</span>
+                      <span className="kpi-advisory-engine">{advisory?.label ?? 'Rule-based advisory'}</span>
                     </div>
                     {advisory ? (
                       <>

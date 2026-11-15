@@ -86,7 +86,7 @@ export function AlertDrawer() {
               <dt>Hazard</dt><dd style={{ textTransform: 'capitalize' }}>{alert.hazard}</dd>
               {alert.place && <><dt>Location</dt><dd>{alert.place}</dd></>}
               <dt>Raised</dt><dd>{fmtDateTimeIST(alert.raisedAt)} · {ageFromTicks(alert.raisedAtTick, tick)}</dd>
-              <dt>Source</dt><dd>Simulation engine rule &ldquo;{alert.rule}&rdquo;</dd>
+              <dt>Source</dt><dd>Rule engine &ldquo;{alert.rule}&rdquo;</dd>
               {alert.peopleAffected !== undefined && <><dt>People affected</dt><dd>{alert.peopleAffected.toLocaleString('en-IN')}</dd></>}
               {alert.assetsAffected !== undefined && <><dt>Assets affected</dt><dd>{alert.assetsAffected}</dd></>}
               {alert.acknowledgedBy && <><dt>Acknowledged by</dt><dd>{alert.acknowledgedBy}</dd></>}

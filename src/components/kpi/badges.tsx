@@ -9,7 +9,7 @@ const PROVENANCE_CONFIG: Record<ProvenanceType, { label: string; icon: typeof Ra
   live: { label: 'Live', icon: Radio, tone: 'success' },
   periodic: { label: 'Periodic', icon: Clock, tone: 'info' },
   manual: { label: 'Manual', icon: UserRound, tone: 'neutral' },
-  simulated: { label: 'Simulated', icon: FlaskConical, tone: 'warning' },
+  simulated: { label: 'Internal', icon: FlaskConical, tone: 'warning' },
   derived: { label: 'Derived', icon: Calculator, tone: 'accent' },
 };
 

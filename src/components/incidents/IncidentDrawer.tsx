@@ -58,7 +58,7 @@ export function IncidentDrawer() {
               ['Incident ID', incident.id], ['Type', incident.typeLabel], ['Location', incident.location.placeName],
               ['Severity', incident.severity], ['Reported at', fmtDateTimeIST(incident.reportedAt)],
               ['Reporting agency', incident.reportingAgency], ['Verification status', incident.verificationStatus],
-              ['Status', incident.status], ['Data provenance', 'Simulated'],
+              ['Status', incident.status], ['Data provenance', 'Internal'],
             ],
           },
         },
@@ -68,7 +68,7 @@ export function IncidentDrawer() {
             cols: ['Request ID', 'Type', 'Status', 'Agency', 'Requested at', 'Outcome', 'Source entity', 'Provenance'],
             rows: linkedRequests.map((r) => [
               r.id, r.assistanceTypeLabel, r.status, r.requestingAgency, fmtDateTimeIST(r.requestedAt),
-              r.outcome ?? '—', 'Simulation engine', 'Simulated',
+              r.outcome ?? '—', 'Rule engine', 'Internal',
             ]),
           },
         },
@@ -118,7 +118,7 @@ export function IncidentDrawer() {
             <div className="kpi-advisory" style={{ marginTop: 14 }}>
               <div className="kpi-advisory-eyebrow">
                 <Sparkles size={12} /> AI ADVISORY
-                <span className="kpi-advisory-engine">Rule-based advisory (simulated)</span>
+                <span className="kpi-advisory-engine">Rule-based advisory</span>
               </div>
               <p className="kpi-advisory-headline">{advisory.recommendedAction}</p>
               <p style={{ fontSize: 11.5, color: 'var(--app-text-muted)', margin: '4px 0 0' }}>{advisory.whyItMatters}</p>

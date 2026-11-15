@@ -170,7 +170,7 @@ export function reportIncident(
     reportedAtTick: state.tick,
     reportedAt: state.at,
     reportingAgency: pickAgency(state, tmpl),
-    verificationStatus: 'illustrative',
+    verificationStatus: 'unverified',
     status: 'open',
     counts: computeCounts(state, villageIds),
     villages: linkVillages(state, villageIds),

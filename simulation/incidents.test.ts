@@ -34,13 +34,13 @@ describe('incident entity: engine-created, one shared record per incident (brief
       for (const incident of state.incidents) expect(state.agencyNames).toContain(incident.reportingAgency);
     });
 
-    it(`${hazard}: every incident starts as 'illustrative' — never fabricated as verified`, () => {
+    it(`${hazard}: every incident starts as 'unverified' — never fabricated as verified`, () => {
       let state = createInitialState(hazard, fixtures[hazard], `incidents-verif-${hazard}`);
       for (let tick = 1; tick <= 900; tick++) {
         const before = new Set(state.incidents.map((i) => i.id));
         state = advanceTick(state).state;
         for (const incident of state.incidents) {
-          if (!before.has(incident.id)) expect(incident.verificationStatus).toBe('illustrative');
+          if (!before.has(incident.id)) expect(incident.verificationStatus).toBe('unverified');
         }
       }
     });

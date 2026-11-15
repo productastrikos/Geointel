@@ -199,7 +199,7 @@ export function DocumentStudio() {
                           <div><span>Date</span>{fmtDate(new Date().toISOString())}</div>
                           <div><span>Prepared for</span>Civil Administration</div>
                           <div><span>Prepared by</span>ASTRIKOS GEOINTEL</div>
-                          <div><span>Classification</span>Internal — simulated</div>
+                          <div><span>Classification</span>Internal</div>
                         </div>
                         {spec.filters && Object.keys(spec.filters).length > 0 && (
                           <div className="doc-filters">
