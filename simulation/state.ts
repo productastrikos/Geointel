@@ -21,6 +21,9 @@ function assignAccessRoads(pos: LiveVillage['pos'], roads: LiveRoad[]): string[]
 
 // A fixed epoch + 1 tick = 1 simulated second, so `at` is a pure function of `tick` — never
 // wall-clock — which is required for "same seed gives same run" (byte-identical state) to hold.
+// See the long comment on rules.ts's own istAt for why this isn't rescaled to match
+// TICKS_PER_SIMULATED_HOUR despite the resulting clock/phase-label mismatch (brief §6): doing so
+// breaks real KPI history-window correctness elsewhere, confirmed via the DB-backed test suite.
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
 
 function istAt(tick: number): string {

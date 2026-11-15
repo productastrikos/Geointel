@@ -11,6 +11,7 @@ import { AlertsSummaryCard } from '../../components/alerts/AlertsSummaryCard';
 import { MapPanel, LegendRow, LayerToggle } from '../../components/map/MapPanel';
 import { MoversLayer, AssetLayerPanel } from '../../components/map/MoversLayer';
 import { SelectedAssetCard } from '../../components/map/SelectedAssetCard';
+import { CctvFeedPanel } from '../../components/map/CctvFeedPanel';
 import { EventFocusCard } from '../../components/map/EventFocusCard';
 import { IndiaOverviewMap, type StateSummary } from '../../components/map/IndiaOverviewMap';
 import { NationalSituationSummary } from '../../components/map/NationalSituationSummary';
@@ -23,8 +24,9 @@ import { getMapRegion } from '../../lib/mapRegions';
 import { locateEvent } from '../../lib/eventLocation';
 import { buildBriefingSteps } from '../../lib/briefingSteps';
 import { useStore } from '../../store/uiStore';
-import { useSimIncidents, useSimAssistanceRequests, useSimMovers } from '../../store/simulationStore';
+import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
+import { fmtSimTime } from '../../lib/format';
 import type { HazardMode, MovingAsset } from '@shared';
 
 const AP_HAZARDS: HazardMode[] = ['flood', 'landslide', 'seismic'];
@@ -64,6 +66,7 @@ export default function SituationalAwareness() {
   const liveIncidents = useSimIncidents(hazardMode);
   const liveAssistanceRequests = useSimAssistanceRequests(hazardMode);
   const openIncident = useStore((s) => s.openIncident);
+  const openTile = useStore((s) => s.openTile);
   const timelineHour = useStore((s) => s.timelineHour);
   const setTimelineHour = useStore((s) => s.setTimelineHour);
   const region = getMapRegion(hazardMode);
@@ -77,8 +80,9 @@ export default function SituationalAwareness() {
   // opt-in via the toggles below, not a pre-loaded wall of markers.
   const [layers, setLayers] = useState({
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: false, roads: false, infra: false,
+    sensors: false, shelters: false, roads: false, infra: false, cctv: false,
   });
+  const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
   // Every asset-type layer visible by default — this is the one map whose whole point is showing
   // rescue/relief activity, so movers start on rather than behind an extra opt-in click.
   const [visibleMoverKinds, setVisibleMoverKinds] = useState<Set<MovingAsset['kind']>>(
@@ -93,6 +97,10 @@ export default function SituationalAwareness() {
   const movers = liveMovers.length > 0 ? liveMovers : scenario.movingAssets;
   const selectedAsset = movers.find((m) => m.id === selectedAssetId) ?? null;
   const followedAsset = movers.find((m) => m.id === followingId);
+  // Real engine joins for the asset detail card (brief §1) — never a second, invented data source.
+  const selectedAssetRecord = selectedAsset ? scenario.assets.find((a) => a.moverId === selectedAsset.id) : undefined;
+  const selectedAssetRequest = selectedAsset ? liveAssistanceRequests.find((r) => r.moverId === selectedAsset.id) : undefined;
+  const liveAt = useSimAt(hazardMode);
 
   function toggleMoverKind(kind: MovingAsset['kind'], on: boolean) {
     setVisibleMoverKinds((prev) => {
@@ -107,8 +115,23 @@ export default function SituationalAwareness() {
   // scenario view and the strip follows the most recent event. Reset on hazard switch so a stale
   // event from the previous hazard's scenario never drives this one's map.
   const [focusedEvent, setFocusedEvent] = useState<ReplayEvent | null>(null);
-  useEffect(() => { setFocusedEvent(null); }, [hazardMode, mapView]);
+  useEffect(() => { setFocusedEvent(null); setSelectedCameraId(null); }, [hazardMode, mapView]);
   const mapTarget = focusedEvent ? locateEvent(focusedEvent, scenario) : null;
+
+  // Every village/shelter/road/infra marker opens the one real tile that already covers it (brief
+  // §8: "every map object opens a popup with a link to its drilldown") — found by id from this
+  // hazard's own live tiles rather than a hardcoded kind, since which drilldown exists (e.g.
+  // "villages_awaiting_rescue" vs "coastal_villages_awaiting_rescue", or roads' three different
+  // hazard-specific kinds) varies by hazard.
+  const allTiles = [...(coreTiles?.data ?? []), ...(hazardTiles?.data?.tiles ?? [])];
+  const findTile = (ids: string[]) => allTiles.find((t) => ids.includes(t.id));
+  const villagesTile = findTile(['villages_awaiting_rescue', 'coastal_villages_awaiting_rescue']);
+  const sheltersTile = findTile(['shelter_occupancy']);
+  const roadsTile = findTile(['routes_open', 'road_clearance', 'key_corridors_open']);
+  const infraTile = findTile(['infrastructure_lifelines', 'medical_capacity']);
+  const openMapTile = (tile?: { drillDownKind: string; label: string }) => {
+    if (tile) openTile({ kind: tile.drillDownKind, label: tile.label });
+  };
 
   const visibleTimeline = scenario.timeline.filter((e) => e.hour <= timelineHour);
   const visibleIncidents = scenario.incidents;
@@ -233,6 +256,7 @@ export default function SituationalAwareness() {
               <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
               <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
               <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} />
+              <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label="CCTV cameras" />
             </>
           )
         }
@@ -257,11 +281,20 @@ export default function SituationalAwareness() {
               {selectedAsset && (
                 <SelectedAssetCard
                   asset={selectedAsset}
+                  assetRecord={selectedAssetRecord}
+                  linkedRequest={selectedAssetRequest}
+                  lastUpdateAt={fmtSimTime(liveAt)}
                   following={followingId === selectedAsset.id}
                   onToggleFollow={() => setFollowingId((f) => (f === selectedAsset.id ? null : selectedAsset.id))}
                   onClose={() => { setSelectedAssetId(null); setFollowingId(null); }}
                 />
               )}
+              {selectedCameraId && (() => {
+                const camera = scenario.sensors.find((s) => s.id === selectedCameraId);
+                return camera ? (
+                  <CctvFeedPanel hazard={hazardMode} camera={camera} lastFrameAt={fmtSimTime(liveAt)} onClose={() => setSelectedCameraId(null)} />
+                ) : null;
+              })()}
               {mapTarget && <EventFocusCard target={mapTarget} onReturnToLive={() => setFocusedEvent(null)} />}
               {briefingActive && (
                 <BriefingStepCard
@@ -296,7 +329,7 @@ export default function SituationalAwareness() {
             </Circle>
           ))}
 
-          {layers.sensors && scenario.sensors.map((s) => {
+          {layers.sensors && scenario.sensors.filter((s) => s.kind !== 'cctv').map((s) => {
             const c = s.status === 'live' ? mt.success : mt.faint;
             return (
               <CircleMarker key={s.id} center={s.pos as any} radius={5} pathOptions={{ color: c, fillColor: c, fillOpacity: 0.85, weight: 1 }}>
@@ -305,10 +338,26 @@ export default function SituationalAwareness() {
             );
           })}
 
+          {layers.cctv && scenario.sensors.filter((s) => s.kind === 'cctv').map((s) => {
+            const c = s.status === 'live' ? mt.success : mt.faint;
+            return (
+              <CircleMarker
+                key={s.id} center={s.pos as any} radius={6}
+                pathOptions={{ color: c, fillColor: c, fillOpacity: 0.9, weight: 2 }}
+                eventHandlers={{ click: () => setSelectedCameraId(s.id) }}
+              >
+                <Tooltip>{s.name} — {s.status === 'live' ? 'Online' : 'Offline'}</Tooltip>
+              </CircleMarker>
+            );
+          })}
+
           {scenario.settlements.filter((s) => s.kind === 'village' || s.kind === 'town').map((s) => (
             layers.villages && (
-              <CircleMarker key={s.id} center={s.pos as any} radius={s.kind === 'town' ? 7 : 4} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.8, weight: 1 }}>
-                <Tooltip>{s.name} {s.population ? `· pop. ${s.population.toLocaleString('en-IN')}` : ''}</Tooltip>
+              <CircleMarker
+                key={s.id} center={s.pos as any} radius={s.kind === 'town' ? 7 : 4} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.8, weight: 1 }}
+                eventHandlers={villagesTile ? { click: () => openMapTile(villagesTile) } : undefined}
+              >
+                <Tooltip>{s.name} {s.population ? `· pop. ${s.population.toLocaleString('en-IN')}` : ''}{villagesTile ? ' · click for details' : ''}</Tooltip>
               </CircleMarker>
             )
           ))}
@@ -317,21 +366,28 @@ export default function SituationalAwareness() {
               <CircleMarker
                 key={s.id} center={s.pos as any} radius={5}
                 pathOptions={{ color: s.kind === 'hospital' ? mt.danger : mt.success, fillColor: s.kind === 'hospital' ? mt.danger : mt.success, fillOpacity: 0.85, weight: 1 }}
+                eventHandlers={sheltersTile ? { click: () => openMapTile(sheltersTile) } : undefined}
               >
-                <Tooltip>{s.name} {s.occupancy !== undefined ? `· ${s.occupancy}% occupied` : ''}</Tooltip>
+                <Tooltip>{s.name} {s.occupancy !== undefined ? `· ${s.occupancy}% occupied` : ''}{sheltersTile ? ' · click for details' : ''}</Tooltip>
               </CircleMarker>
             )
           ))}
 
           {layers.roads && scenario.roads.map((r) => (
-            <Polyline key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined }}>
-              <Tooltip>{r.name} — {r.status}</Tooltip>
+            <Polyline
+              key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined }}
+              eventHandlers={roadsTile ? { click: () => openMapTile(roadsTile) } : undefined}
+            >
+              <Tooltip>{r.name} — {r.status}{roadsTile ? ' · click for details' : ''}</Tooltip>
             </Polyline>
           ))}
 
           {layers.infra && scenario.infraPoints.map((p) => (
-            <CircleMarker key={p.id} center={p.pos as any} radius={6} pathOptions={{ color: statusColor(mt, p.status), fillColor: statusColor(mt, p.status), fillOpacity: 0.9, weight: 2 }}>
-              <Tooltip>{p.name} ({p.kind}) — {p.status}</Tooltip>
+            <CircleMarker
+              key={p.id} center={p.pos as any} radius={6} pathOptions={{ color: statusColor(mt, p.status), fillColor: statusColor(mt, p.status), fillOpacity: 0.9, weight: 2 }}
+              eventHandlers={infraTile ? { click: () => openMapTile(infraTile) } : undefined}
+            >
+              <Tooltip>{p.name} ({p.kind}) — {p.status}{infraTile ? ' · click for details' : ''}</Tooltip>
             </CircleMarker>
           ))}
 

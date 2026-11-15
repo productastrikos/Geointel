@@ -17,6 +17,27 @@ export const MOVER_LABEL: Record<MoverKind, string> = {
   team: 'Team', vehicle: 'Vehicle', boat: 'Boat', helicopter: 'Helicopter',
 };
 
+/** The one status line shown for any mover, wherever its leg/ETA appears (map tooltip, selected-
+ * asset card) — the single place that decides "Halted" vs "On task"/"Arrived" vs "En route · ETA Nm",
+ * so a mover is never shown "En route" alongside "ETA 0 min" (brief: that pairing is a bug, never a
+ * real state). The engine recomputes `etaMinutes` for a mover's *next* leg the same tick it arrives at
+ * the previous one, but the one tick right before arrival can still report a sub-minute ETA that rounds
+ * to 0 while `legLabel` still names the leg it's about to finish — this is where that's caught instead
+ * of showing a contradictory "En route via X · ETA 0 min". */
+export function moverStatusLine(m: { legLabel?: string; stalled?: boolean; etaMinutes?: number }): string {
+  if (m.stalled) return m.legLabel ?? 'Halted';
+  const arriving = m.etaMinutes !== undefined && m.etaMinutes <= 0;
+  if (arriving) {
+    const label = m.legLabel ?? '';
+    if (/^en route via (.+)$/i.test(label)) return `On task — arrived via ${label.replace(/^en route via /i, '')}`;
+    if (/^to (.+)$/i.test(label)) return `Arrived at ${label.replace(/^to /i, '')}`;
+    if (/^returning to (.+)$/i.test(label)) return `On task — arrived at ${label.replace(/^returning to /i, '')}`;
+    return 'On task';
+  }
+  const label = m.legLabel ?? 'En route';
+  return m.etaMinutes !== undefined ? `${label} · ETA ${m.etaMinutes} min` : label;
+}
+
 /** Shared kind->tone mapping so every module's map colours movers the same way. */
 export const MOVER_TONE: Record<MoverKind, 'accent' | 'warning' | 'info' | 'danger'> = {
   team: 'accent', vehicle: 'warning', boat: 'info', helicopter: 'danger',

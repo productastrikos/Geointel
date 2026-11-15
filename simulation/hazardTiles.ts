@@ -21,6 +21,9 @@ export interface HazardHeaderTile {
   status: TileStatus;
   reason: string;
   fields: { label: string; value: string }[];
+  /** Set only when a real drill-down exists for this header (currently flood's river gauges, by
+   * basin) — the client only renders the header as clickable when this is present. */
+  drillDownKind?: string;
 }
 
 function hashStr(s: string): number {
@@ -77,7 +80,7 @@ function floodHeaderTile(state: SimulationState): HazardHeaderTile {
   return {
     id: 'flood_header', label: 'River Level vs Danger Mark', status,
     reason: pctOfDanger >= 100 ? `${pctOfDanger}% of danger mark — river has crossed it.` : `${pctOfDanger}% of danger mark.`,
-    fields,
+    fields, drillDownKind: 'flood_header',
   };
 }
 

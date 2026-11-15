@@ -115,7 +115,14 @@ const CYCLONE: ScriptedEvent[] = [
     apply: ({ state, recordEvent }) => {
       stepCasualties(state, 0.25, recordEvent);
       recordEvent({ kind: 'landfall', entityType: 'Scenario', data: {} });
-      reportIncident(state, 'coastal_damage', { villageIds: state.villages.map((v) => v.id) }, recordEvent);
+      // This incident's `counts.stranded` sums every linked village's population (computeCounts in
+      // incidents.ts) — linking ALL settlements statewide while defaulting placeName to the first
+      // one found (reportIncident's own fallback) used to produce a single named village, e.g.
+      // "Mithapur", carrying the whole coastline's stranded figure (~233,000, versus Mithapur's real
+      // population of 8,400) — implausible and misleading on screen. A storm-surge-wide event
+      // genuinely does affect every coastal settlement, so the village list is right; only the
+      // place name needs to say so honestly instead of naming one small village for all of it.
+      reportIncident(state, 'coastal_damage', { villageIds: state.villages.map((v) => v.id), placeName: 'Saurashtra & Kutch coastline (all affected settlements)' }, recordEvent);
       const fishingVillages = state.villages.filter((v) => v.fishermenCount > 0).map((v) => v.id);
       if (fishingVillages.length > 0) reportIncident(state, 'maritime_rescue_needed', { villageIds: fishingVillages }, recordEvent);
     },

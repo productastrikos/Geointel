@@ -39,10 +39,10 @@ const ragFromDb: Record<string, ReadinessCell['rag']> = { NORMAL: 'normal', WARN
 // Same fixed epoch + 1 tick = 1 simulated second as `simulation/rules.ts`'s own `istAt` — duplicated
 // locally (this codebase's convention for a tiny shared constant over a cross-package import).
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+const TICKS_PER_SIMULATED_HOUR = 400 / 72;
 function istAtLocal(tick: number): string {
   return new Date(SIM_EPOCH_MS + tick * 1000 + 5.5 * 3600 * 1000).toISOString().replace('Z', '+05:30');
 }
-const TICKS_PER_SIMULATED_HOUR = 400 / 72;
 
 /**
  * Comms messages, reanchored to the LIVE engine's current tick every time this is called (brief

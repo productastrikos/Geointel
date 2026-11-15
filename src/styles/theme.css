@@ -636,6 +636,8 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .hazard-header-card.core-tile-green { border-left-color:var(--app-success); }
 .hazard-header-card.core-tile-amber { border-left-color:var(--app-warning); }
 .hazard-header-card.core-tile-red { border-left-color:var(--app-danger); }
+.hazard-header-card.is-clickable { cursor:pointer; }
+.hazard-header-card.is-clickable:hover { background:var(--app-surface-raised); }
 .hazard-header-top { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
 .hazard-header-label { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:15px; color:var(--app-text); }
 .hazard-header-reason { font-size:12px; color:var(--app-text-muted); }
@@ -1626,12 +1628,18 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
   background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-lg); animation:slide-up .18s cubic-bezier(.22,1,.36,1); }
 .map-layers { top:64px; right:12px; }
 .map-legend { bottom:24px; left:12px; width:238px; max-height:calc(100% - 110px); overflow-y:auto; min-width:0; }
-.asset-layer-panel { width:200px; }
+.asset-layer-panel { width:224px; }
 .asset-layer-head { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:12px; color:var(--app-text); margin-bottom:6px; }
 .asset-layer-row { display:flex; align-items:center; justify-content:space-between; width:100%; margin:0; padding:3px 0; font-size:12px; }
 .asset-layer-count { color:var(--app-text-faint); font-weight:700; font-size:11px; }
 .asset-layer-static { color:var(--app-text-muted); }
-.asset-follow-active { margin-top:8px; width:100%; justify-content:center; }
+/* Was a single button whose "Following <name> — stop" text silently clipped at this panel's fixed
+ * width for any longer asset name — a label (wraps, never cut) plus its own always-visible Stop
+ * button fixes that regardless of name length (brief §3). */
+.asset-follow-active-row { margin-top:8px; display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:8px;
+  background:var(--app-accent-bg); border:1px solid var(--app-accent); }
+.asset-follow-active-label { font-size:11px; font-weight:600; color:var(--app-accent); line-height:1.3; overflow-wrap:anywhere; }
+.asset-follow-active-row .app-ghost-btn { width:100%; justify-content:center; }
 .mover-cluster-icon div { display:flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:999px;
   background:var(--app-accent); color:var(--app-on-accent); font-size:11px; font-weight:700; border:2px solid var(--app-bg-elevated);
   box-shadow:var(--app-shadow-md); }
@@ -1669,12 +1677,26 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .mover-icon-heading { position:absolute; top:-2px; left:50%; width:0; height:0;
   border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:8px solid; transform-origin:center 14px; }
 
-.map-selected-asset { bottom:14px; left:14px; width:220px; display:flex; flex-direction:column; gap:10px; }
+.map-selected-asset { bottom:14px; left:14px; width:260px; max-width:300px; display:flex; flex-direction:column; gap:10px; }
 .map-selected-asset-head { display:flex; align-items:flex-start; gap:8px; }
 .map-selected-asset-glyph { font-size:20px; line-height:1; flex-shrink:0; }
 .map-selected-asset-name { font-size:12.5px; font-weight:700; color:var(--app-text); }
 .map-selected-asset-kind { font-size:10.5px; color:var(--app-text-faint); margin-top:2px; }
 .map-selected-asset .app-control-btn.is-active { background:var(--app-accent-bg); color:var(--app-accent); border-color:var(--app-accent); }
+.map-selected-asset-fields { display:flex; flex-direction:column; gap:5px; padding-top:6px; border-top:1px solid var(--app-border); }
+.map-selected-asset-field { display:flex; justify-content:space-between; gap:10px; font-size:10.5px; }
+.map-selected-asset-field span { color:var(--app-text-faint); flex-shrink:0; }
+.map-selected-asset-field strong { color:var(--app-text); font-weight:600; text-align:right; overflow-wrap:anywhere; }
+.map-selected-asset-actions { display:flex; flex-direction:column; gap:6px; }
+.map-selected-asset-actions .app-ghost-btn, .map-selected-asset-actions .app-control-btn { width:100%; justify-content:center; }
+
+.map-cctv-panel { bottom:14px; left:14px; width:300px; max-width:340px; display:flex; flex-direction:column; gap:10px; }
+.map-cctv-video-wrap { position:relative; width:100%; aspect-ratio:16/9; border-radius:8px; overflow:hidden; background:#000; }
+.map-cctv-video { width:100%; height:100%; object-fit:cover; display:block; }
+.map-cctv-no-feed { width:100%; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;
+  padding:12px; font-size:11px; color:var(--app-text-faint); background:var(--app-surface); }
+.map-cctv-overlay { position:absolute; top:6px; left:6px; right:6px; display:flex; justify-content:space-between; gap:6px;
+  font-size:9.5px; font-weight:700; letter-spacing:.04em; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.8); pointer-events:none; }
 
 .response-progress { display:flex; align-items:flex-start; overflow-x:auto; padding:10px 2px 4px; gap:0; }
 .response-progress-step { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:72px; flex-shrink:0; position:relative; opacity:.45; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { apiJson, wsUrl } from '../api/client';
+import { apiJson, wsUrl, loadSession } from '../api/client';
 import type { HazardMode, LatLng, ScenarioData } from '@shared';
 import { useAuthStore } from '../auth/authStore';
 import { useSimulationStore, type SimTickPayload } from '../store/simulationStore';
@@ -68,6 +68,9 @@ export function useLiveUpdates(hazard: HazardMode) {
     function connect() {
       socket = new WebSocket(wsUrl(hazard));
       socket.onopen = () => {
+        // Auth travels as this socket's first frame, never in the URL (brief §10) — the server
+        // waits for exactly this before subscribing or sending anything back.
+        socket?.send(JSON.stringify({ type: 'auth', token: loadSession()?.accessToken ?? '' }));
         setLocalConnected(true); setConnected(hazard, true); retryRef.current = 0;
         if (stopStaticEngine) { stopStaticEngine(); stopStaticEngine = null; }
       };

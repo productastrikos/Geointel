@@ -29,7 +29,8 @@ function hashStr(s: string): number {
 }
 
 /** A pure function of `tick` (never wall-clock), duplicated from `rules.ts`/`state.ts` rather than
- * imported, to avoid insightRows.ts depending on rules.ts for one line. */
+ * imported, to avoid insightRows.ts depending on rules.ts for one line. See rules.ts's own istAt
+ * for why this stays 1 tick = 1 real second rather than matching TICKS_PER_SIMULATED_HOUR. */
 function istAt(tick: number): string {
   const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
   return new Date(SIM_EPOCH_MS + tick * 1000 + 5.5 * 3600 * 1000).toISOString().replace('Z', '+05:30');

@@ -45,39 +45,60 @@ export function subscriberCount(hazard: HazardMode): number {
   return subscribers.get(hazard)?.size ?? 0;
 }
 
+/** How long an opened socket has to send its `auth` frame before it's dropped — long enough for a
+ * slow client, short enough that an unauthenticated connection never lingers. */
+const AUTH_TIMEOUT_MS = 10_000;
+
 export async function wsRoutes(app: FastifyInstance) {
   app.get('/', { websocket: true }, (socket, req) => {
     const query = req.query as Record<string, string>;
-    const hazard = hazardModeSchema.safeParse(query.hazard);
-    const token = query.token;
-
-    if (!token) {
-      socket.close(4401, 'missing token');
-      return;
-    }
-    try {
-      verifyAccessToken(token);
-    } catch {
-      socket.close(4401, 'invalid token');
-      return;
-    }
-    if (!hazard.success) {
+    const hazardParse = hazardModeSchema.safeParse(query.hazard);
+    if (!hazardParse.success) {
       socket.close(4400, 'invalid hazard');
       return;
     }
+    const hazard: HazardMode = hazardParse.data;
 
-    subscribe(hazard.data, socket);
+    // The access token travels as this socket's first message, never as a `?token=` URL query param
+    // (brief §10) — a token in the URL ends up readable in server/proxy access logs and the browser's
+    // own history/devtools in a way the app's request-logger redaction (see app.ts) never covers.
+    let authed = false;
+    const authTimer = setTimeout(() => { if (!authed) socket.close(4401, 'auth timeout'); }, AUTH_TIMEOUT_MS);
 
-    // Full snapshot on connect (and the client re-requests one after a reconnect by re-opening the
-    // socket) — imported lazily to avoid a static import cycle with simulation/engine.ts, which itself
-    // imports `broadcast` from this file.
-    import('../simulation/engine.js').then(({ getEngine, tickPayload }) => {
-      const engine = getEngine(hazard.data);
-      if (!engine) {
-        socket.send(JSON.stringify({ type: 'connected', hazard: hazard.data, at: new Date().toISOString() }));
+    function onFirstMessage(raw: Buffer | string) {
+      socket.off('message', onFirstMessage);
+      clearTimeout(authTimer);
+      let token: string | undefined;
+      try {
+        const msg = JSON.parse(raw.toString()) as { type?: string; token?: string };
+        if (msg.type === 'auth') token = msg.token;
+      } catch { /* malformed first frame — treated as missing token below */ }
+
+      if (!token) {
+        socket.close(4401, 'missing token');
         return;
       }
-      socket.send(JSON.stringify({ type: 'snapshot', hazard: hazard.data, payload: tickPayload(engine), at: new Date().toISOString() }));
-    });
+      try {
+        verifyAccessToken(token);
+      } catch {
+        socket.close(4401, 'invalid token');
+        return;
+      }
+      authed = true;
+      subscribe(hazard, socket);
+
+      // Full snapshot once authed (and the client re-requests one after a reconnect by re-opening the
+      // socket) — imported lazily to avoid a static import cycle with simulation/engine.ts, which
+      // itself imports `broadcast` from this file.
+      import('../simulation/engine.js').then(({ getEngine, tickPayload }) => {
+        const engine = getEngine(hazard);
+        if (!engine) {
+          socket.send(JSON.stringify({ type: 'connected', hazard, at: new Date().toISOString() }));
+          return;
+        }
+        socket.send(JSON.stringify({ type: 'snapshot', hazard, payload: tickPayload(engine), at: new Date().toISOString() }));
+      });
+    }
+    socket.on('message', onFirstMessage);
   });
 }

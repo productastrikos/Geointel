@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Marker, Polyline, Tooltip, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import type { LatLng, MovingAsset } from '@shared';
-import { bearingDeg, moverIcon as moverVisualIcon, isAmbulanceName, type MoverKind } from './moverVisuals';
+import { bearingDeg, moverIcon as moverVisualIcon, isAmbulanceName, moverStatusLine, type MoverKind } from './moverVisuals';
 
 /** Below this zoom, nearby same-kind movers collapse into one count marker instead of a cluttered
  * pile of overlapping icons — expands back to individual markers once zoomed past it. */
@@ -61,8 +61,7 @@ function MoverMarker({ mover, color, selected, onOpen }: { mover: MovingAsset; c
       >
         <Tooltip direction="top" offset={[0, -10]}>
           <strong>{mover.name}</strong><br />
-          {mover.legLabel ?? (mover.stalled ? 'Halted' : 'En route')}
-          {mover.etaMinutes !== undefined && !mover.stalled && <> · ETA {mover.etaMinutes} min</>}
+          {moverStatusLine(mover)}
         </Tooltip>
       </Marker>
     </>
@@ -136,13 +135,21 @@ export function MoversLayer({
 }
 
 /** Follow mode: re-centres the map on one mover's position every time it changes — a thin wrapper so
- * callers don't need their own `useMap`/`useEffect` plumbing for this one behaviour. */
-export function useFollowMover(map: L.Map | null, mover: MovingAsset | undefined) {
+ * callers don't need their own `useMap`/`useEffect` plumbing for this one behaviour. Also auto-stops
+ * following the moment the viewer drags the map themselves (brief §3) — a manual pan means they want
+ * to look somewhere else, so the next tick's auto-recentre would otherwise immediately fight them. */
+export function useFollowMover(map: L.Map | null, mover: MovingAsset | undefined, onUserDrag?: () => void) {
   useEffect(() => {
     if (!map || !mover?.pos) return;
     map.panTo(mover.pos as any, { animate: true, duration: 0.4 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, mover?.pos?.[0], mover?.pos?.[1]]);
+
+  useEffect(() => {
+    if (!map || !mover || !onUserDrag) return;
+    map.on('dragstart', onUserDrag);
+    return () => { map.off('dragstart', onUserDrag); };
+  }, [map, mover, onUserDrag]);
 }
 
 const KIND_LABEL: Record<MovingAsset['kind'], string> = {
@@ -166,7 +173,7 @@ export function AssetLayerPanel({
   onStopFollow: () => void;
 }) {
   const map = useMapEvents({});
-  useFollowMover(map, followed);
+  useFollowMover(map, followed, onStopFollow);
 
   const counts: Record<MovingAsset['kind'], number> = { helicopter: 0, boat: 0, vehicle: 0, team: 0 };
   for (const m of movers) counts[m.kind] += 1;
@@ -185,9 +192,12 @@ export function AssetLayerPanel({
         <span className="asset-layer-count">{ndrfCount}</span>
       </div>
       {followed && (
-        <button type="button" className="app-ghost-btn btn-sm asset-follow-active" onClick={onStopFollow}>
-          Following {followed.name} — stop
-        </button>
+        <div className="asset-follow-active-row">
+          <span className="asset-follow-active-label" title={`Following ${followed.name} · camera locked`}>
+            Following {followed.name} · camera locked
+          </span>
+          <button type="button" className="app-ghost-btn btn-sm" onClick={onStopFollow}>Stop</button>
+        </div>
       )}
     </div>
   );

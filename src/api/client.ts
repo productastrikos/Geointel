@@ -113,10 +113,13 @@ export async function logout() {
   saveSession(null);
 }
 
+/** No `token` query param (brief §10: a JWT in a URL ends up in server access logs, proxy logs and
+ * the browser's own history/devtools — none of which redact query strings the way this app's own
+ * request logger redacts the `Authorization` header). The caller sends the access token as this
+ * socket's first message instead — see `useLiveUpdates.ts`'s `onopen`. */
 export function wsUrl(hazard: string): string {
   const base = (import.meta.env.VITE_WS_URL as string | undefined) ?? 'ws://localhost:4000/ws';
-  const session = loadSession();
-  return `${base}?hazard=${hazard}&token=${encodeURIComponent(session?.accessToken ?? '')}`;
+  return `${base}?hazard=${hazard}`;
 }
 
 export { API_URL };

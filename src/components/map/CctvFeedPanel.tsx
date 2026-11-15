@@ -1,0 +1,61 @@
+import { useState } from 'react';
+import { X, Video, VideoOff } from 'lucide-react';
+import type { Sensor, HazardMode } from '@shared';
+
+/** Where a supplied exercise clip for a given camera would live — the operator drops files in here
+ * named by the camera's own id; nothing here fabricates a clip (brief §5: "I will supply clips"). */
+function clipUrl(hazard: HazardMode, camera: Sensor): string {
+  return `/cctv/${hazard}/${camera.id}.mp4`;
+}
+
+/**
+ * The CCTV feed drill-down opened by clicking a camera marker — real camera id/location/status from
+ * the engine's own `Sensor` (`kind: 'cctv'`) record, never invented. Plays a supplied clip from
+ * `public/cctv/<hazard>/<cameraId>.mp4` if one exists; otherwise states plainly that this is an
+ * integration point for a real feed, rather than faking a live picture (brief §5).
+ */
+export function CctvFeedPanel({
+  hazard, camera, lastFrameAt, owningAgency, onClose,
+}: {
+  hazard: HazardMode; camera: Sensor; lastFrameAt: string; owningAgency?: string; onClose: () => void;
+}) {
+  const [clipMissing, setClipMissing] = useState(false);
+  const online = camera.status === 'live';
+
+  return (
+    <div className="map-float map-cctv-panel">
+      <div className="map-selected-asset-head">
+        {online ? <Video size={18} /> : <VideoOff size={18} />}
+        <div>
+          <div className="map-selected-asset-name">{camera.name}</div>
+          <div className="map-selected-asset-kind">{camera.id} · {online ? 'Online' : 'Offline'}</div>
+        </div>
+        <button type="button" className="icon-btn sm" aria-label="Close" onClick={onClose}><X size={14} /></button>
+      </div>
+
+      <div className="map-cctv-video-wrap">
+        {!clipMissing ? (
+          <video
+            className="map-cctv-video" src={clipUrl(hazard, camera)} controls muted loop
+            onError={() => setClipMissing(true)}
+          />
+        ) : (
+          <div className="map-cctv-no-feed">Feed not connected: integration point for the platform&apos;s HLS/RTSP stream.</div>
+        )}
+        {!clipMissing && (
+          <div className="map-cctv-overlay">
+            <span>EXERCISE FOOTAGE · NOT LIVE</span>
+            <span>{lastFrameAt}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="map-selected-asset-fields">
+        <div className="map-selected-asset-field"><span>Location</span><strong>{camera.name}</strong></div>
+        <div className="map-selected-asset-field"><span>Status</span><strong>{online ? 'Online' : 'Offline'}</strong></div>
+        {owningAgency && <div className="map-selected-asset-field"><span>Owning agency</span><strong>{owningAgency}</strong></div>}
+        <div className="map-selected-asset-field"><span>Last frame</span><strong>{lastFrameAt}</strong></div>
+      </div>
+    </div>
+  );
+}

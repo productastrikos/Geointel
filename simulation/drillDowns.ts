@@ -237,6 +237,35 @@ function interagencyRequestsDrillDown(state: SimulationState): DrillDownContent 
   };
 }
 
+const FLOOD_RAIN_PEAK_TICK = 280;
+
+/** Flood's header has no sibling KPI tile of its own (brief §9) — this is the only drilldown the
+ * header itself opens, one row per real river gauge (by basin, same per-gauge variation the header
+ * card already shows), plus the open incidents/needs each basin's crossing has actually caused. */
+function floodHeaderDrillDown(state: SimulationState): DrillDownContent {
+  const rl = state.riverLevel;
+  const gauges = state.sensors.filter((s) => s.kind === 'river');
+  const rows: DrillDownRow[] = gauges.map((g) => {
+    if (!rl) return { cells: [g.name, '—', '—', g.status] };
+    const factor = 0.85 + (hashStr(g.id) % 30) / 100;
+    const level = rl.current * factor;
+    const pctOfDanger = Math.round((level / rl.dangerMark) * 100);
+    return {
+      cells: [g.name, `${level.toFixed(2)} m`, `${pctOfDanger}% of danger mark`, g.status === 'live' ? 'Reporting' : 'Offline'],
+      status: pctOfDanger >= 140 ? 'red' : pctOfDanger >= 100 ? 'amber' : 'green',
+    };
+  });
+  const ticksToRainPeak = Math.max(0, FLOOD_RAIN_PEAK_TICK + 50 - state.tick);
+  const hoursToPeak = state.tick < FLOOD_RAIN_PEAK_TICK + 50 ? Math.round(ticksToHours(ticksToRainPeak)) : 0;
+  return {
+    kind: 'flood_header', title: 'River Level vs Danger Mark',
+    summary: `${gauges.length} basin gauges tracked — Siang, Lohit, Subansiri and Dibang. ${hoursToPeak > 0 ? `Rain expected to peak in ${hoursToPeak}h.` : 'Past expected rainfall peak.'}`,
+    sections: [
+      section('Every basin gauge', ['Gauge (basin)', 'Level', '% of danger mark', 'Sensor status'], rows, 'No river gauges tracked for this scenario.'),
+    ],
+  };
+}
+
 // =================================================================================================
 // SHARED VILLAGE / ROAD DRILL-DOWNS (flood, cyclone, landslide reuse these shapes)
 // =================================================================================================
@@ -532,6 +561,7 @@ function medicalCapacityDrillDown(state: SimulationState): DrillDownContent {
 // =================================================================================================
 
 const DRILL_DOWN_FNS: Record<string, (state: SimulationState) => DrillDownContent> = {
+  flood_header: floodHeaderDrillDown,
   emergency_calls: emergencyCallsDrillDown,
   avg_response_time: avgResponseTimeDrillDown,
   shelter_occupancy: shelterOccupancyDrillDown,

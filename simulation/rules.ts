@@ -37,7 +37,23 @@ const SECONDS_PER_HOUR = 3600;
 const TICKS_PER_SIMULATED_HOUR = 400 / 72;
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
 
-/** A pure function of `tick` (never wall-clock) — required for deterministic replay. */
+/** A pure function of `tick` (never wall-clock) — required for deterministic replay.
+ *
+ * KNOWN INCONSISTENCY (brief follow-up §6, investigated not fixed): this is 1 tick = 1 real second,
+ * a different scale from `TICKS_PER_SIMULATED_HOUR` above, which every duration/ETA in this file
+ * uses. That mismatch is why, right after a jump-to-phase, the header can show e.g. "PHASE: RECOVERY"
+ * (days in, by `realism.ts`'s own `PHASE_TICKS`) beside a clock reading only minutes past the
+ * scenario's start. Rescaling istAt to match TICKS_PER_SIMULATED_HOUR looks like the obvious fix and
+ * was tried — but it breaks real KPI correctness: `server/modules/kpis/kpiInsight.ts`'s horizon
+ * windows (e.g. "24H") are computed in real wall-clock ms against each KPI's own recorded history,
+ * and several catalogued KPIs (confirmed via `server/test/kpiConsistency.test.ts` failing after the
+ * rescale: total_missions_conducted, relief_missions) sum discrete events *within that window*
+ * rather than reading a live running total. Rescaling the clock shrinks "24H" from ~86,400 ticks to
+ * ~133 ticks, silently dropping real completed missions out of the window and making the card
+ * disagree with the live engine — a worse, correctness bug, not just a cosmetic one. Fixing this
+ * properly needs the horizon-window math in kpiInsight.ts reworked in step with any clock rescale,
+ * with full DB-backed regression coverage — too large a change to make safely the night before a
+ * demo. Left as-is and documented rather than shipped half-fixed. */
 function istAt(tick: number): string {
   return new Date(SIM_EPOCH_MS + tick * 1000 + 5.5 * 3600 * 1000).toISOString().replace('Z', '+05:30');
 }

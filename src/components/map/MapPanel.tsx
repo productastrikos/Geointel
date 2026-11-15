@@ -27,6 +27,22 @@ const TILE_ATTRIBUTION = '&copy; <a href="https://www.esri.com">Esri</a> &mdash;
  * and falling back to Terrain — a handful of edge-tile 404s at a given zoom is normal and not worth
  * abandoning the chosen basemap over. */
 const TILE_FAILURE_THRESHOLD = 6;
+/** Esri's documented real level-of-detail ceiling per service (ArcGIS Online basemap LOD tables).
+ * Street/Imagery resolve fine detail up to z19 almost everywhere; World_Terrain_Base only ever
+ * publishes tiles up to z13. Zooming past a layer's own native max without telling Leaflet about it
+ * makes the browser request tiles the service has never rendered for that area — for a sparsely
+ * mapped region like rural Arunachal Pradesh, Esri answers those requests with a 200 OK empty/blank
+ * tile rather than a 404, so the `tileerror` listener below never fires and the repeated-failure
+ * fallback never kicks in; the map just goes visibly blank past that zoom. Setting `maxNativeZoom`
+ * (paired with `MapContainer`'s own `maxZoom`) tells Leaflet to keep serving the last real tile,
+ * upscaled, for any zoom beyond it — the standard Leaflet fix, and the only way to guarantee no
+ * basemap ever shows empty tiles at high zoom. */
+const STREET_MAX_NATIVE_ZOOM = 19;
+const IMAGERY_MAX_NATIVE_ZOOM = 19;
+const TERRAIN_MAX_NATIVE_ZOOM = 13;
+/** The zoom level every map is allowed to reach regardless of basemap — Leaflet upscales whichever
+ * layer's native tiles stop short of this instead of requesting tiles that don't exist. */
+const MAP_MAX_ZOOM = 19;
 
 export type MapBasemap = 'satellite' | 'terrain' | 'streets';
 const BASEMAP_LABEL: Record<MapBasemap, string> = { satellite: 'Satellite', terrain: 'Terrain', streets: 'Streets' };
@@ -63,20 +79,20 @@ function BaseTileLayers({ basemap, onRepeatedFailure }: { basemap: MapBasemap; o
   if (basemap === 'satellite') {
     return (
       <>
-        <TileLayer url={ESRI_IMAGERY} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleTileError }} />
-        <TileLayer url={ESRI_IMAGERY_LABELS} />
+        <TileLayer url={ESRI_IMAGERY} attribution={TILE_ATTRIBUTION} maxNativeZoom={IMAGERY_MAX_NATIVE_ZOOM} eventHandlers={{ tileerror: handleTileError }} />
+        <TileLayer url={ESRI_IMAGERY_LABELS} maxNativeZoom={IMAGERY_MAX_NATIVE_ZOOM} />
       </>
     );
   }
   if (basemap === 'terrain') {
     return (
       <>
-        <TileLayer url={ESRI_TERRAIN} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleTileError }} />
-        <TileLayer url={ESRI_TERRAIN_LABELS} />
+        <TileLayer url={ESRI_TERRAIN} attribution={TILE_ATTRIBUTION} maxNativeZoom={TERRAIN_MAX_NATIVE_ZOOM} eventHandlers={{ tileerror: handleTileError }} />
+        <TileLayer url={ESRI_TERRAIN_LABELS} maxNativeZoom={TERRAIN_MAX_NATIVE_ZOOM} />
       </>
     );
   }
-  return <TileLayer url={ENV_TILE_URL ?? ESRI_STREET} attribution={TILE_ATTRIBUTION} eventHandlers={{ tileerror: handleTileError }} />;
+  return <TileLayer url={ENV_TILE_URL ?? ESRI_STREET} attribution={TILE_ATTRIBUTION} maxNativeZoom={STREET_MAX_NATIVE_ZOOM} eventHandlers={{ tileerror: handleTileError }} />;
 }
 
 /** The on-map Satellite / Terrain / Streets switcher — every map gets one (brief §Stage 2). */
@@ -168,7 +184,7 @@ export function MapPanel({
           fresh key per hazard guarantees a real unmount/remount instead.
         */}
         <MapContainer
-          key={mapKey ?? hazardMode} center={center as any} zoom={zoom} minZoom={minZoom} style={{ height: '100%', width: '100%' }}
+          key={mapKey ?? hazardMode} center={center as any} zoom={zoom} minZoom={minZoom} maxZoom={MAP_MAX_ZOOM} style={{ height: '100%', width: '100%' }}
           zoomControl={false} scrollWheelZoom={true}
           maxBounds={bounds as any} maxBoundsViscosity={bounds ? 1.0 : undefined}
         >

@@ -19,6 +19,7 @@ export const GLOBAL_SOURCES: SourceSpec[] = [
   { name: 'PWD / Border Roads Organisation (BRO)', provides: 'Road and route status, restoration progress', provenance: 'periodic', externalUrl: 'https://bro.gov.in', verified: false },
   { name: 'Police Department', provides: 'Missing-persons register', provenance: 'manual', verified: false },
   { name: 'NDMA SACHET', provides: 'Public hazard alerts', provenance: 'periodic', externalUrl: 'https://sachet.ndma.gov.in', verified: false },
+  { name: 'CCTV camera network', provides: 'Static/road/port camera feeds at critical points — exercise footage only, not a live stream', provenance: 'simulated', verified: false },
 ];
 
 // Hazard-specific primary sources, per the brief.
