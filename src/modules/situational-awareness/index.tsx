@@ -28,6 +28,7 @@ import { useStore } from '../../store/uiStore';
 import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 import { fmtSimTime } from '../../lib/format';
+import { fetchDemographicShares, applyDemographicShares, shareForDistrict, type DemographicShare } from '../../lib/demographics';
 import type { HazardMode, MovingAsset } from '@shared';
 
 const AP_HAZARDS: HazardMode[] = ['flood', 'landslide', 'seismic'];
@@ -115,9 +116,15 @@ export default function SituationalAwareness() {
   // deliberate opt-in (raw sensor feeds and camera/port detail are secondary to the response picture).
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: true, roads: true, infra: false, cctv: false,
+    sensors: false, shelters: true, roads: true, infra: false, cctv: false, demographics: false,
   };
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
+  // Phase 3 sub-item 4: per-district women/children/elderly/pregnant/disability breakdown, applied
+  // to live engine population counts at display time only. Null until a real data file is placed
+  // at data/raw/demographics/ and processed — see that directory's README. No network error is
+  // surfaced to the user for a missing file; fetchDemographicShares() fails open to null.
+  const [demographicShares, setDemographicShares] = useState<Map<string, DemographicShare> | null>(null);
+  useEffect(() => { fetchDemographicShares().then(setDemographicShares); }, []);
   const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
   // Every asset-type layer visible by default — this is the one map whose whole point is showing
   // rescue/relief activity, so movers start on rather than behind an extra opt-in click.
@@ -304,6 +311,7 @@ export default function SituationalAwareness() {
               <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
               <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} />
               <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV cameras (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} />
+              <LayerToggle checked={layers.demographics} onChange={(v) => setLayers((l) => ({ ...l, demographics: v }))} label="Demographics" />
             </>
           )
         }
@@ -361,6 +369,13 @@ export default function SituationalAwareness() {
               <LegendRow color={mt.faint} label="Offline" />
               <LegendRow color={mt.accent} label="Teams / vehicles" shape="dot" />
               {layers.cctv && <LegendRow color={mt.success} label="CCTV camera (online / offline)" shape="dot" />}
+              {layers.demographics && (
+                <LegendRow
+                  color={mt.accent}
+                  label={demographicShares ? 'Demographics (district breakdown, click for detail)' : 'Demographics — no data loaded (see data/raw/demographics/README.md)'}
+                  shape="dot"
+                />
+              )}
             </>
           }
         >
@@ -437,6 +452,30 @@ export default function SituationalAwareness() {
               <Tooltip>{p.name} ({p.kind}) — {p.status}{infraTile ? ' · click for details' : ''}</Tooltip>
             </CircleMarker>
           ))}
+
+          {layers.demographics && scenario.districts.map((d) => {
+            const share = shareForDistrict(demographicShares, d.name);
+            const b = applyDemographicShares(d.populationAffected, share);
+            return (
+              <CircleMarker
+                key={`demo-${d.name}`} center={d.center as any} radius={8}
+                pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.25, weight: 1, dashArray: demographicShares ? undefined : '2 4' }}
+              >
+                <Tooltip>
+                  {demographicShares ? (
+                    <>
+                      {d.name}: women {b.women.toLocaleString('en-IN')} · children 0-4 {b.children0to4.toLocaleString('en-IN')} ·
+                      5-14 {b.children5to14.toLocaleString('en-IN')} · elderly 60+ {b.elderly60Plus.toLocaleString('en-IN')} ·
+                      pregnant {b.pregnantWomen.toLocaleString('en-IN')}{b.isEstimate.pregnantWomen ? ' (estimate)' : ''} ·
+                      persons with disabilities {b.personsWithDisabilities.toLocaleString('en-IN')}{b.isEstimate.personsWithDisabilities ? ' (estimate)' : ''}
+                    </>
+                  ) : (
+                    <>Demographic breakdown not available for {d.name} — add district-level data to data/raw/demographics/ to enable this layer (see its README).</>
+                  )}
+                </Tooltip>
+              </CircleMarker>
+            );
+          })}
 
           <MoversLayer
             movers={movers}
