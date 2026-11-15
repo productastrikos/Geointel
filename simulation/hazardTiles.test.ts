@@ -48,7 +48,8 @@ describe('hazard header + hazard-specific tiles (KPI rebuild Stage 2)', () => {
     for (let i = 0; i < 250; i++) state = advanceTick(state).state;
     expect(cyclonePhase(state)).toBe('post_landfall');
     const postTileIds = deriveHazardTiles(state).map((t) => t.id);
-    expect(postTileIds).toContain('power_telecom_restored');
+    expect(postTileIds).toContain('power_restored');
+    expect(postTileIds).toContain('telecom_restored');
     expect(postTileIds).not.toContain('surge_zone_evacuation');
   });
 

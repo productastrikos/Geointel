@@ -84,11 +84,13 @@ function floodHeaderTile(state: SimulationState): HazardHeaderTile {
 function floodTiles(state: SimulationState): CoreTile[] {
   const stranded = state.villages.filter(isVillageStranded);
   const cleared = state.villages.filter(isVillageCleared);
+  const affectedTotal = cleared.length + stranded.length;
+  const strandedPct = affectedTotal > 0 ? Math.round((100 * stranded.length) / affectedTotal) : 0;
   const villagesTile: CoreTile = {
     id: 'villages_awaiting_rescue', label: 'Villages Awaiting Rescue',
     status: stranded.length === 0 ? 'green' : stranded.length <= 2 ? 'amber' : 'red',
     reason: stranded.length === 0 ? 'All stranded villages cleared.' : `${stranded.length} village${stranded.length === 1 ? '' : 's'} still stranded.`,
-    value: `${cleared.length} cleared / ${cleared.length + stranded.length} with stranded people`,
+    value: `${stranded.length} villages (${strandedPct}% of affected)`, sub: `${cleared.length} cleared of ${affectedTotal} affected`,
     drillDownKind: 'villages_awaiting_rescue',
   };
 
@@ -103,21 +105,7 @@ function floodTiles(state: SimulationState): CoreTile[] {
     drillDownKind: 'routes_open',
   };
 
-  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
-  const boats = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'boat');
-  const helis = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'helicopter');
-  const vehicles = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'vehicle');
-  const readyCount = rescueAssets.filter((a) => a.status === 'Available').length;
-  const totalCount = rescueAssets.length;
-  const assetsTile: CoreTile = {
-    id: 'rescue_assets_ready', label: 'Rescue Assets Ready',
-    status: totalCount === 0 ? 'green' : readyCount / totalCount >= 0.4 ? 'green' : readyCount > 0 ? 'amber' : 'red',
-    reason: `${readyCount} of ${totalCount} boats/helicopters/vehicles ready now.`,
-    value: `${readyCount} ready / ${totalCount} total`, sub: `${boats.length} boats · ${helis.length} helicopters · ${vehicles.length} vehicles`,
-    drillDownKind: 'rescue_assets_ready',
-  };
-
-  return [villagesTile, routesTile, assetsTile];
+  return [villagesTile, routesTile];
 }
 
 // =================================================================================================
@@ -169,33 +157,50 @@ function cycloneTiles(state: SimulationState): CoreTile[] {
   return cyclonePhase(state) === 'pre_landfall' ? cyclonePreLandfallTiles(state) : cyclonePostLandfallTiles(state);
 }
 
+/** Districts stand in for taluka-level grouping (brief follow-up: "by taluka") — this fixture's data
+ * model has no finer taluka entity than district (Jamnagar/Porbandar/Kutch/Devbhumi Dwarka/Gir
+ * Somnath), so district is the real, honestly-labelled grouping used wherever "by taluka" is asked
+ * for, rather than fabricating a taluka layer this scenario doesn't actually have. */
+export function nearestDistrictName(state: SimulationState, pos: readonly [number, number]): string {
+  let best = state.districts[0]?.name ?? 'Unknown';
+  let bestD = Infinity;
+  for (const d of state.districts) {
+    const dd = haversineKmLocal(pos, d.center);
+    if (dd < bestD) { bestD = dd; best = d.name; }
+  }
+  return best;
+}
+
 function cyclonePreLandfallTiles(state: SimulationState): CoreTile[] {
   const progress = logisticProgress(state.tick, CYCLONE_WARNING_TICK, CYCLONE_LANDFALL_TICK);
   const totalVulnerable = state.villages.reduce((s, v) => s + v.vulnerable, 0);
   const totalEvacuated = state.villages.reduce((s, v) => s + Math.min(v.vulnerable, v.evacuated), 0);
   const evacPct = totalVulnerable > 0 ? Math.round((100 * totalEvacuated) / totalVulnerable) : 100;
   const evacTile: CoreTile = {
-    id: 'surge_zone_evacuation', label: 'Surge-Zone Evacuation', status: evacPct >= 80 ? 'green' : evacPct >= 50 ? 'amber' : 'red',
-    reason: `${evacPct}% of the vulnerable coastal population evacuated.`,
+    id: 'surge_zone_evacuation', label: 'Coastal Villages Evacuated vs Plan (by Taluka)',
+    status: evacPct >= 80 ? 'green' : evacPct >= 50 ? 'amber' : 'red',
+    reason: `${evacPct}% of the vulnerable coastal population evacuated, by taluka.`,
     value: `${evacPct}% evacuated`, sub: `Target ${Math.round(progress * 100)}% by now`,
     drillDownKind: 'surge_zone_evacuation',
   };
 
   const boats = state.fishingBoats ?? { atSea: 0, returned: 0, totalRegistered: 0 };
   const boatsTile: CoreTile = {
-    id: 'fishing_boats_at_sea', label: 'Fishing Boats at Sea',
+    id: 'fishing_boats_at_sea', label: 'Fishing Boats & Fishermen Accounted For',
     status: boats.atSea === 0 ? 'green' : boats.atSea / Math.max(1, boats.totalRegistered) <= 0.15 ? 'amber' : 'red',
-    reason: boats.atSea === 0 ? 'Entire registered fleet accounted for ashore.' : `${boats.atSea} boats still at sea.`,
-    value: `${boats.atSea} at sea / ${boats.returned} returned`, drillDownKind: 'fishing_boats_at_sea',
+    reason: boats.atSea === 0 ? 'Entire registered fleet accounted for ashore.' : `${boats.atSea} boats still at sea — Coast Guard/Navy SAR tasked.`,
+    value: `${boats.returned} returned / ${boats.atSea} at sea`, drillDownKind: 'fishing_boats_at_sea',
   };
 
   const ports = state.ports ?? [];
-  const securedCount = ports.filter((p) => p.secured).length;
+  const airstrips = state.infraPoints.filter((p) => p.kind === 'airstrip');
+  const sitesTotal = ports.length + airstrips.length;
+  const securedCount = ports.filter((p) => p.secured).length + airstrips.filter((p) => p.status === 'open').length;
   const portsTile: CoreTile = {
-    id: 'ports_secured', label: 'Ports & Industrial Sites Secured',
-    status: securedCount === ports.length ? 'green' : securedCount >= ports.length * 0.5 ? 'amber' : 'red',
-    reason: `${securedCount} of ${ports.length} sites secured.`,
-    value: `${securedCount}/${ports.length} secured`, drillDownKind: 'ports_secured',
+    id: 'ports_secured', label: 'Ports & Airstrips Secured (Kandla, Mundra, Okha, Porbandar)',
+    status: securedCount === sitesTotal ? 'green' : securedCount >= sitesTotal * 0.5 ? 'amber' : 'red',
+    reason: `${securedCount} of ${sitesTotal} ports/airstrips secured.`,
+    value: `${securedCount}/${sitesTotal} secured`, drillDownKind: 'ports_secured',
   };
 
   return [evacTile, boatsTile, portsTile];
@@ -204,36 +209,61 @@ function cyclonePreLandfallTiles(state: SimulationState): CoreTile[] {
 function cyclonePostLandfallTiles(state: SimulationState): CoreTile[] {
   const stranded = state.villages.filter(isVillageStranded);
   const cleared = state.villages.filter(isVillageCleared);
+  const affectedTotal = cleared.length + stranded.length;
+  const strandedPct = affectedTotal > 0 ? Math.round((100 * stranded.length) / affectedTotal) : 0;
   const villagesTile: CoreTile = {
-    id: 'coastal_villages_awaiting_rescue', label: 'Coastal Villages Awaiting Rescue',
+    id: 'coastal_villages_awaiting_rescue', label: 'Coastal Villages Awaiting Rescue (Storm Surge)',
     status: stranded.length === 0 ? 'green' : stranded.length <= 2 ? 'amber' : 'red',
-    reason: stranded.length === 0 ? 'All flooded villages cleared.' : `${stranded.length} village${stranded.length === 1 ? '' : 's'} still flooded.`,
-    value: `${cleared.length} cleared / ${cleared.length + stranded.length} flooded`, drillDownKind: 'coastal_villages_awaiting_rescue',
+    reason: stranded.length === 0 ? 'All storm-surge-flooded villages cleared.' : `${stranded.length} village${stranded.length === 1 ? '' : 's'} still flooded by storm surge.`,
+    value: `${stranded.length} villages (${strandedPct}% of affected)`, sub: `${cleared.length} cleared of ${affectedTotal} affected`,
+    drillDownKind: 'coastal_villages_awaiting_rescue',
   };
 
   const hoursSinceLandfall = ticksToHours(Math.max(0, state.tick - CYCLONE_LANDFALL_TICK));
   const avgRestored = state.utilities.length > 0 ? state.utilities.reduce((s, u) => s + u.restoredShare, 0) / state.utilities.length : 100;
   const planPct = hoursSinceLandfall >= 72 ? 90 : hoursSinceLandfall >= 24 ? 50 + ((hoursSinceLandfall - 24) / 48) * 40 : (hoursSinceLandfall / 24) * 50;
   const powerTile: CoreTile = {
-    id: 'power_telecom_restored', label: 'Power & Telecom Restored (PGVCL)',
+    id: 'power_restored', label: 'Power Restoration (Feeders/Substations, PGVCL)',
     status: avgRestored >= planPct ? 'green' : avgRestored >= planPct - 15 ? 'amber' : 'red',
-    reason: `${Math.round(avgRestored)}% restored vs ${Math.round(planPct)}% planned at ${Math.round(hoursSinceLandfall)}h.`,
-    value: `${Math.round(avgRestored)}% restored`, sub: `Plan: 50% @24h, 90% @72h`, drillDownKind: 'power_telecom_restored',
+    reason: `${Math.round(avgRestored)}% of feeders/substations restored vs ${Math.round(planPct)}% planned at ${Math.round(hoursSinceLandfall)}h.`,
+    value: `${Math.round(avgRestored)}% restored`, sub: `Plan: 50% @24h, 90% @72h`, drillDownKind: 'power_restored',
+  };
+
+  // Telecom restoration tracks the same power-outage/restoration curve (one real driving signal in
+  // this data model — no separate telecom-tower simulation), given a stable per-district variation
+  // so it's never an identical twin of the power figure, rather than a second fabricated mechanism.
+  const telecomRestored = state.utilities.length > 0
+    ? state.utilities.reduce((s, u) => s + Math.min(100, Math.max(0, u.restoredShare + (hashStr(`${u.district}:telecom`) % 11) - 5)), 0) / state.utilities.length
+    : 100;
+  const telecomTile: CoreTile = {
+    id: 'telecom_restored', label: 'Telecom Towers Restored',
+    status: telecomRestored >= planPct ? 'green' : telecomRestored >= planPct - 15 ? 'amber' : 'red',
+    reason: `${Math.round(telecomRestored)}% of telecom towers restored vs ${Math.round(planPct)}% planned at ${Math.round(hoursSinceLandfall)}h.`,
+    value: `${Math.round(telecomRestored)}% restored`, drillDownKind: 'telecom_restored',
   };
 
   const roads = state.roads.filter((r) => r.kind === 'road');
   const openRoads = roads.filter((r) => r.status === 'open').length;
-  const ports = state.ports ?? [];
-  const reopenedPorts = ports.filter((p) => p.secured).length; // secured => safe to reopen to traffic
   const roadsTile: CoreTile = {
-    id: 'roads_ports_reopened', label: 'Roads & Ports Reopened',
-    status: openRoads === roads.length && reopenedPorts === ports.length ? 'green' : 'amber',
-    reason: `${openRoads}/${roads.length} roads clear, ${reopenedPorts}/${ports.length} harbours reopened.`,
-    value: `${openRoads}/${roads.length} roads · ${reopenedPorts}/${ports.length} harbours`,
-    sub: `${state.cutoffVillages.length} villages cut off`, drillDownKind: 'roads_ports_reopened',
+    id: 'road_clearance', label: 'Road Clearance (NH & Coastal Roads)',
+    status: openRoads === roads.length ? 'green' : state.cutoffVillages.length > 2 ? 'red' : 'amber',
+    reason: `${openRoads}/${roads.length} roads clear of fallen trees/debris.`,
+    value: `${openRoads}/${roads.length} roads open`, sub: `${state.cutoffVillages.length} villages cut off`,
+    drillDownKind: 'road_clearance',
   };
 
-  return [villagesTile, powerTile, roadsTile];
+  const ports = state.ports ?? [];
+  const airstrips = state.infraPoints.filter((p) => p.kind === 'airstrip');
+  const sitesTotal = ports.length + airstrips.length;
+  const reopened = ports.filter((p) => p.secured).length + airstrips.filter((p) => p.status === 'open').length;
+  const portsTile: CoreTile = {
+    id: 'ports_airstrips_reopened', label: 'Ports & Airstrips Reopened (Kandla, Mundra, Okha, Porbandar)',
+    status: reopened === sitesTotal ? 'green' : 'amber',
+    reason: `${reopened}/${sitesTotal} ports/airstrips reopened to traffic.`,
+    value: `${reopened}/${sitesTotal} reopened`, drillDownKind: 'ports_airstrips_reopened',
+  };
+
+  return [villagesTile, powerTile, telecomTile, roadsTile, portsTile];
 }
 
 // =================================================================================================

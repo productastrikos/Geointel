@@ -1,5 +1,6 @@
 import type { SimulationState } from './types.js';
 import type { HazardMode } from '@shared';
+import { rescueAssetKind } from './hazardTiles.js';
 
 /** Same compressed scale the rest of this engine already uses for simulated hours (duty hours, road
  * clearance, mover ETAs) — duplicated locally per this codebase's convention rather than imported,
@@ -73,12 +74,16 @@ export function coreTileMetricSnapshot(state: SimulationState): Record<string, n
   const hourTicks = hoursToTicks(1);
   const callsLastHour = state.emergencyCalls.filter((c) => state.tick - c.receivedAtTick < hourTicks).length;
 
+  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
+  const readyPct = rescueAssets.length > 0 ? Math.round((100 * rescueAssets.filter((a) => a.status === 'Available').length) / rescueAssets.length) : NO_TREND_DATA;
+
   return {
     emergency_calls: callsLastHour,
     avg_response_time: medianHr,
     shelter_occupancy: totalCap > 0 ? Math.round((100 * totalOcc) / totalCap) : NO_TREND_DATA,
     relief_supplies_cover: worstDays,
     interagency_requests: onTimePct,
+    response_capacity: readyPct,
   };
 }
 
@@ -133,8 +138,8 @@ function emergencyCallsTile(state: SimulationState): CoreTile {
   }
 
   return {
-    id: 'emergency_calls', label: 'Emergency Calls', status, reason,
-    value: `${thisHour.length} in last hour`, sub: `${unanswered.length} unanswered`,
+    id: 'emergency_calls', label: 'Emergency Calls Received', status, reason,
+    value: `${thisHour.length} last hour · ${state.emergencyCallsTotal.toLocaleString('en-IN')} total`, sub: `${unanswered.length} unanswered`,
     trend: trendFor(state, 'emergency_calls', thisHour.length),
     drillDownKind: 'emergency_calls',
   };
@@ -210,6 +215,29 @@ function shelterOccupancyTile(state: SimulationState): CoreTile {
   };
 }
 
+/** Response Capacity / Asset Readiness — uniform across every hazard (follow-up brief §2), promoted
+ * from flood's own former hazard-specific "Rescue Assets Ready" tile. Counts the same real
+ * boats/helicopters/vehicles subset `rescueAssetKind` already classifies for the drill-down, so the
+ * Core tile and its drill-down never disagree about what's being counted. */
+function responseCapacityTile(state: SimulationState): CoreTile {
+  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
+  const boats = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'boat');
+  const helis = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'helicopter');
+  const vehicles = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'vehicle');
+  const readyCount = rescueAssets.filter((a) => a.status === 'Available').length;
+  const totalCount = rescueAssets.length;
+  const readyPct = totalCount > 0 ? Math.round((100 * readyCount) / totalCount) : 100;
+
+  return {
+    id: 'response_capacity', label: 'Response Capacity (Asset Readiness)',
+    status: totalCount === 0 ? 'green' : readyPct >= 40 ? 'green' : readyCount > 0 ? 'amber' : 'red',
+    reason: `${readyCount} of ${totalCount} boats/helicopters/vehicles ready now.`,
+    value: `${readyCount} ready / ${totalCount} total`, sub: `${boats.length} boats · ${helis.length} helicopters · ${vehicles.length} vehicles`,
+    trend: trendFor(state, 'response_capacity', totalCount > 0 ? readyPct : NO_TREND_DATA),
+    drillDownKind: 'rescue_assets_ready',
+  };
+}
+
 /** Only consumables are measured in "days of cover" — water, food and medical supplies are drawn
  * down and resupplied continuously, so a days-left figure means something for them. Tarpaulins/NFI
  * and other shelter items are one-off issued items, not consumed on a clock, so they're counted (not
@@ -220,13 +248,13 @@ function reliefSuppliesCoverTile(state: SimulationState): CoreTile {
   const { greenDays, amberDays } = CORE_TILE_THRESHOLDS.reliefSuppliesCover;
   const consumables = state.stock.filter((s) => CONSUMABLE_STOCK_PATTERN.test(s.name));
   if (consumables.length === 0) {
-    return { id: 'relief_supplies_cover', label: 'Relief Supplies Cover', status: 'green', reason: 'No tracked consumable stock.', value: '—', drillDownKind: 'relief_supplies_cover' };
+    return { id: 'relief_supplies_cover', label: 'Relief Supplies Sufficiency', status: 'green', reason: 'No tracked consumable stock.', value: '—', drillDownKind: 'relief_supplies_cover' };
   }
   const worst = [...consumables].sort((a, b) => a.hoursLeft - b.hoursLeft)[0];
   const days = Math.round((worst.hoursLeft / 24) * 10) / 10;
   const status: TileStatus = days >= greenDays ? 'green' : days >= amberDays ? 'amber' : 'red';
   return {
-    id: 'relief_supplies_cover', label: 'Relief Supplies Cover', status,
+    id: 'relief_supplies_cover', label: 'Relief Supplies Sufficiency', status,
     reason: status === 'green' ? `${worst.name} has ${days} days of cover.` : `${worst.name} is the first item to run out, at ${days} days.`,
     value: `${worst.name}: ${days} days`,
     trend: trendFor(state, 'relief_supplies_cover', days),
@@ -308,6 +336,7 @@ export function deriveCoreTiles(state: SimulationState): CoreTile[] {
     emergencyCallsTile(state),
     avgResponseTimeTile(state),
     shelterOccupancyTile(state),
+    responseCapacityTile(state),
     reliefSuppliesCoverTile(state),
     interagencyRequestsTile(state),
   ];

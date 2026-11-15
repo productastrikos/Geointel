@@ -294,6 +294,9 @@ export interface SimulationState {
   requests: LiveRequest[];
   messages: LiveMessage[];
   emergencyCalls: LiveEmergencyCall[];
+  /** Cumulative, monotonic count of every call ever received — `emergencyCalls` itself is a rolling,
+   * retention-pruned window, so this is the only real "since scenario start" total. */
+  emergencyCallsTotal: number;
   tasks: LiveTask[];
   cutoffVillages: LiveCutoffVillage[];
   lessons: LiveLesson[];

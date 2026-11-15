@@ -386,6 +386,9 @@ function advanceEmergencyCalls(state: SimulationState) {
       area: village.name, type: EMERGENCY_CALL_TYPES[Math.floor(rng() * EMERGENCY_CALL_TYPES.length)],
       pos: village.pos, receivedAtTick: state.tick, answered: false,
     });
+    // Cumulative, monotonic — `state.emergencyCalls` itself is a rolling, retention-pruned window
+    // (trimmed below), so this is the only real "since scenario start" count (follow-up brief §2).
+    state.emergencyCallsTotal += 1;
   }
   for (const c of state.emergencyCalls) {
     if (c.answered) continue;

@@ -3,7 +3,7 @@ import type { TileStatus } from './coreTiles.js';
 import { ASSISTANCE_TYPES } from './assistance.js';
 import { roadClearanceHoursRemaining, roadClearanceCause, roadClearanceCrew, roadAlternateName } from './roadClearance.js';
 import { deriveHumanitarianNeeds, SPHERE_STANDARDS } from './humanitarianNeeds.js';
-import { rescueAssetKind } from './hazardTiles.js';
+import { rescueAssetKind, nearestDistrictName } from './hazardTiles.js';
 
 const TICKS_PER_HOUR = 400 / 72;
 const ticksToHours = (ticks: number) => ticks / TICKS_PER_HOUR;
@@ -42,22 +42,26 @@ function section(heading: string, columns: string[], rows: DrillDownRow[], empty
 // =================================================================================================
 
 function emergencyCallsDrillDown(state: SimulationState): DrillDownContent {
-  const byArea = new Map<string, number>();
+  const byDistrict = new Map<string, number>();
   const byType = new Map<string, number>();
   for (const c of state.emergencyCalls) {
-    byArea.set(c.area, (byArea.get(c.area) ?? 0) + 1);
+    const district = nearestDistrictName(state, c.pos);
+    byDistrict.set(district, (byDistrict.get(district) ?? 0) + 1);
     byType.set(c.type, (byType.get(c.type) ?? 0) + 1);
   }
   const unanswered = state.emergencyCalls.filter((c) => !c.answered).sort((a, b) => a.receivedAtTick - b.receivedAtTick);
+  // Top 3 categories only (brief §2: "the top 3 call categories e.g. rescue, medical, food/water").
+  const topTypes = [...byType.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
 
   return {
-    kind: 'emergency_calls', title: 'Emergency Calls', summary: `${state.emergencyCalls.length} calls logged so far, ${unanswered.length} currently unanswered.`,
+    kind: 'emergency_calls', title: 'Emergency Calls Received',
+    summary: `${state.emergencyCallsTotal.toLocaleString('en-IN')} calls received since scenario start (${state.emergencyCalls.length} currently tracked), ${unanswered.length} currently unanswered.`,
     sections: [
-      section('Calls by area', ['Area', 'Calls'],
-        [...byArea.entries()].sort((a, b) => b[1] - a[1]).map(([area, n]) => ({ cells: [area, String(n)] })),
+      section('Calls by district/block', ['District/Block', 'Calls'],
+        [...byDistrict.entries()].sort((a, b) => b[1] - a[1]).map(([district, n]) => ({ cells: [district, String(n)] })),
         'No calls logged yet.'),
-      section('Calls by type', ['Type', 'Calls'],
-        [...byType.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => ({ cells: [t.replace('_', ' '), String(n)] })),
+      section('Top 3 call categories', ['Category', 'Calls'],
+        topTypes.map(([t, n]) => ({ cells: [t.replace('_', ' '), String(n)] })),
         'No calls logged yet.'),
       section('Unanswered queue', ['Area', 'Type', 'Waiting'],
         unanswered.map((c) => ({
@@ -69,8 +73,27 @@ function emergencyCallsDrillDown(state: SimulationState): DrillDownContent {
   };
 }
 
+function medianLocal(nums: number[]): number {
+  if (nums.length === 0) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 function avgResponseTimeDrillDown(state: SimulationState): DrillDownContent {
   const open = state.assistanceRequests.filter((r) => r.deployedAtTick === undefined && r.status !== 'rejected' && r.status !== 'unavailable' && r.status !== 'completed');
+  const deployed = state.assistanceRequests.filter((r) => r.deployedAtTick !== undefined);
+  const deployTimes = deployed.map((r) => ticksToHours(r.deployedAtTick! - r.requestedAtTick));
+  const medianHr = medianLocal(deployTimes);
+  const longestOpenHr = open.length > 0 ? Math.max(...open.map((r) => ticksToHours(state.tick - r.requestedAtTick))) : 0;
+
+  const byDistrict = new Map<string, number>();
+  for (const r of open) {
+    const incident = state.incidents.find((i) => i.id === r.incidentId);
+    const district = incident ? nearestDistrictName(state, incident.location.pos) : 'Unknown';
+    byDistrict.set(district, (byDistrict.get(district) ?? 0) + 1);
+  }
+
   const rows: DrillDownRow[] = open.map((r) => {
     const tmpl = ASSISTANCE_TYPES[r.assistanceType];
     const hasMatching = tmpl ? state.assets.some((a) => tmpl.categoryMatch.test(a.category) && a.status === 'Available') : true;
@@ -82,24 +105,46 @@ function avgResponseTimeDrillDown(state: SimulationState): DrillDownContent {
     };
   });
   return {
-    kind: 'avg_response_time', title: 'Average Response Time', summary: `${open.length} request${open.length === 1 ? '' : 's'} currently open and not yet deployed.`,
+    kind: 'avg_response_time', title: 'Average Response Time',
+    summary: `Median dispatch time ${medianHr.toFixed(1)}h (${deployed.length} ever deployed); longest current wait ${longestOpenHr.toFixed(1)}h; ${open.length} request${open.length === 1 ? '' : 's'} currently open.`,
     sections: [
+      section('Open requests by district', ['District', 'Open requests'], [...byDistrict.entries()].sort((a, b) => b[1] - a[1]).map(([d, n]) => ({ cells: [d, String(n)] })), 'No open requests by district.'),
       section('Every open request', ['Assistance type', 'Requesting agency', 'Waiting', 'Capability gap'], rows, 'No open requests — every assistance request has been deployed or closed.'),
     ],
   };
 }
 
 function shelterOccupancyDrillDown(state: SimulationState): DrillDownContent {
-  const rows: DrillDownRow[] = state.reliefCamps.map((c) => {
+  // Supplies status per shelter is a share of the scenario-wide stock pool (this data model has no
+  // per-camp inventory — the same "one real pool, stable per-site variation" convention
+  // `humanitarianNeeds.ts` documents elsewhere), not a second, independently-fabricated number.
+  const consumables = state.stock.filter((s) => /food|water|medic/i.test(s.name));
+  const worstDays = consumables.length > 0 ? Math.min(...consumables.map((s) => s.hoursLeft / 24)) : 3;
+
+  const withMetrics = state.reliefCamps.map((c) => {
     const pct = c.capacity > 0 ? Math.round((100 * c.occupancy) / c.capacity) : 0;
-    return {
-      cells: [c.name, `${c.occupancy.toLocaleString('en-IN')}/${c.capacity.toLocaleString('en-IN')}`, `${pct}%`, c.washCompliant ? 'Yes' : 'No'],
-      status: pct >= 95 ? 'red' : pct >= 80 ? 'amber' : 'green',
-    };
+    const headroom = Math.max(0, c.capacity - c.occupancy);
+    const campDays = Math.max(0, worstDays + ((hashStr(c.id) % 20) - 10) / 10);
+    const suppliesOk = campDays >= 2;
+    const advisory = campDays < 1 ? 'Needs supplies' : pct >= 80 ? 'Filling fast' : !suppliesOk ? 'Supplies tight' : 'OK';
+    const status: TileStatus = pct >= 95 || campDays < 1 ? 'red' : pct >= 80 || !suppliesOk ? 'amber' : 'green';
+    return { c, pct, headroom, campDays, advisory, status };
   });
+  // Sorted by urgency (brief §6): worst status first, then highest occupancy within each status.
+  withMetrics.sort((a, b) => {
+    const rank: Record<TileStatus, number> = { red: 0, amber: 1, green: 2, neutral: 3 };
+    return rank[a.status] !== rank[b.status] ? rank[a.status] - rank[b.status] : b.pct - a.pct;
+  });
+  const rows: DrillDownRow[] = withMetrics.map(({ c, pct, headroom, campDays, advisory, status }) => ({
+    cells: [
+      c.name, `${c.occupancy.toLocaleString('en-IN')}/${c.capacity.toLocaleString('en-IN')}`, `${pct}%`,
+      headroom.toLocaleString('en-IN'), `${campDays.toFixed(1)}d`, c.washCompliant ? 'Yes' : 'No', advisory,
+    ],
+    status,
+  }));
   return {
-    kind: 'shelter_occupancy', title: 'Shelter Occupancy', summary: `${state.reliefCamps.length} relief camp${state.reliefCamps.length === 1 ? '' : 's'} tracked.`,
-    sections: [section('Shelters', ['Shelter', 'Occupancy', '% full', 'WASH compliant'], rows, 'No relief camps set up yet.')],
+    kind: 'shelter_occupancy', title: 'Shelter Occupancy', summary: `${state.reliefCamps.length} relief camp${state.reliefCamps.length === 1 ? '' : 's'} tracked, sorted most urgent first.`,
+    sections: [section('Shelters', ['Shelter', 'Occupancy', '% full', 'Headroom', 'Supplies', 'WASH compliant', 'Advisory'], rows, 'No relief camps set up yet.')],
   };
 }
 
@@ -122,7 +167,7 @@ function reliefSuppliesCoverDrillDown(state: SimulationState): DrillDownContent 
     status: needRowStatus(n.status),
   }));
   return {
-    kind: 'relief_supplies_cover', title: 'Relief Supplies Cover',
+    kind: 'relief_supplies_cover', title: 'Relief Supplies Sufficiency',
     summary: `Sphere Handbook minimums: ${SPHERE_STANDARDS.foodKcalPerPersonPerDay} kcal/person/day, ${SPHERE_STANDARDS.waterLitresPerPersonPerDay} L/person/day. Water/food/medical supplies are tracked in days of cover; tarpaulins, toilets and other shelter items are one-off issued items, tracked as counts, never days.`,
     sections: [
       section('Consumables cover (days), per area', ['Area', 'Sector', 'Requirement', 'On hand', 'Days of cover', 'Status'], consumableRows, 'No populated village or camp sites currently tracked.'),
@@ -203,8 +248,18 @@ function villagesAwaitingRescueDrillDown(state: SimulationState, kind: string): 
       const strandedCount = Math.max(0, v.population - v.evacuated - v.rescued);
       const stranded = v.cutOff || v.missing > 0 || strandedCount > 0;
       const status: TileStatus = !stranded ? 'green' : v.cutOff ? 'red' : 'amber';
+      // Assigned team/ETA (brief §6): the NDRF team tasked against whichever incident covers this
+      // village, if any — `v.etaHrs` (computed once per village from its own access-road state) is
+      // the real ETA either way, so "Unassigned" never also means "no ETA available".
+      const incident = state.incidents.find((i) => i.villages.some((vl) => vl.id === v.id));
+      const team = incident ? state.ndrfTeams.find((t) => t.assignedIncidentId === incident.id) : undefined;
       return {
-        cells: [v.name, v.population.toLocaleString('en-IN'), v.evacuated.toLocaleString('en-IN'), v.rescued.toLocaleString('en-IN'), v.cutOff ? 'Cut off' : stranded ? 'Stranded' : 'Clear'],
+        cells: [
+          v.name, v.population.toLocaleString('en-IN'), v.evacuated.toLocaleString('en-IN'), v.rescued.toLocaleString('en-IN'),
+          v.cutOff ? 'Cut off' : stranded ? 'Stranded' : 'Clear',
+          team ? team.battalion : stranded ? 'Unassigned' : '—',
+          stranded ? `${v.etaHrs.toFixed(1)}h` : '—',
+        ],
         status,
       };
     })
@@ -212,7 +267,7 @@ function villagesAwaitingRescueDrillDown(state: SimulationState, kind: string): 
   return {
     kind, title: 'Villages Awaiting Rescue',
     summary: 'Population is shown here only — the tile itself counts villages/sites, never people.',
-    sections: [section('Every village', ['Village', 'Population', 'Evacuated', 'Rescued', 'Status'], rows, 'No villages tracked for this scenario.')],
+    sections: [section('Every village', ['Village', 'Population', 'Evacuated', 'Rescued', 'Status', 'Assigned team', 'ETA'], rows, 'No villages tracked for this scenario.')],
   };
 }
 
@@ -239,7 +294,7 @@ function rescueAssetsDrillDown(state: SimulationState): DrillDownContent {
     status: a.status === 'Available' ? 'green' : a.status === 'Under repair' ? 'red' : 'amber',
   }));
   return {
-    kind: 'rescue_assets_ready', title: 'Rescue Assets Ready',
+    kind: 'rescue_assets_ready', title: 'Response Capacity (Asset Readiness)',
     summary: `${relevant.length} boats/helicopters/vehicles tracked — of ${state.assets.length} total tracked assets (the rest are engineering, medical and specialist categories, shown in full on the Resources & Assets "All assets" panel). NDRF teams are counted separately, by battalion, on the NDRF module.`,
     sections: [section('Every rescue asset', ['Asset', 'Category', 'Status', 'Owner'], rows, 'No rescue assets tracked for this scenario.')],
   };
@@ -250,47 +305,85 @@ function rescueAssetsDrillDown(state: SimulationState): DrillDownContent {
 // =================================================================================================
 
 function surgeZoneEvacuationDrillDown(state: SimulationState): DrillDownContent {
-  const rows: DrillDownRow[] = state.villages
-    .filter((v) => v.vulnerable > 0)
-    .map((v) => {
-      const pct = Math.round((100 * Math.min(v.vulnerable, v.evacuated)) / v.vulnerable);
-      return { cells: [v.name, v.vulnerable.toLocaleString('en-IN'), v.evacuated.toLocaleString('en-IN'), `${pct}%`], status: pct >= 80 ? 'green' : pct >= 50 ? 'amber' : 'red' };
-    });
+  // Grouped by taluka (district is the real, honestly-labelled proxy this fixture has — see
+  // `nearestDistrictName` in hazardTiles.ts) rather than by individual village, per the follow-up
+  // brief's explicit "by taluka" ask.
+  const byTaluka = new Map<string, { vulnerable: number; evacuated: number }>();
+  for (const v of state.villages.filter((x) => x.vulnerable > 0)) {
+    const taluka = nearestDistrictName(state, v.pos);
+    const agg = byTaluka.get(taluka) ?? { vulnerable: 0, evacuated: 0 };
+    agg.vulnerable += v.vulnerable;
+    agg.evacuated += Math.min(v.vulnerable, v.evacuated);
+    byTaluka.set(taluka, agg);
+  }
+  const rows: DrillDownRow[] = [...byTaluka.entries()].map(([taluka, agg]) => {
+    const pct = agg.vulnerable > 0 ? Math.round((100 * agg.evacuated) / agg.vulnerable) : 0;
+    return { cells: [taluka, agg.vulnerable.toLocaleString('en-IN'), agg.evacuated.toLocaleString('en-IN'), `${pct}%`], status: pct >= 80 ? 'green' : pct >= 50 ? 'amber' : 'red' };
+  });
   return {
-    kind: 'surge_zone_evacuation', title: 'Surge-Zone Evacuation', summary: 'Vulnerable coastal population evacuated, by village.',
-    sections: [section('Every coastal village', ['Village', 'Vulnerable', 'Evacuated', '% evacuated'], rows, 'No vulnerable coastal population tracked.')],
+    kind: 'surge_zone_evacuation', title: 'Coastal Villages Evacuated vs Plan', summary: 'Vulnerable coastal population evacuated, by taluka (district).',
+    sections: [section('Every taluka', ['Taluka', 'Vulnerable', 'Evacuated', '% evacuated'], rows, 'No vulnerable coastal population tracked.')],
   };
 }
 
 function fishingBoatsDrillDown(state: SimulationState): DrillDownContent {
   const boats = state.fishingBoats ?? { atSea: 0, returned: 0, totalRegistered: 0 };
   return {
-    kind: 'fishing_boats_at_sea', title: 'Fishing Boats at Sea', summary: `${boats.returned} of ${boats.totalRegistered} registered boats accounted for ashore.`,
+    kind: 'fishing_boats_at_sea', title: 'Fishing Boats & Fishermen Accounted For',
+    summary: `${boats.returned} of ${boats.totalRegistered} registered boats accounted for ashore; any still at sea are tasked to Coast Guard/Navy search-and-rescue.`,
     sections: [section('Fleet status', ['Measure', 'Count'], [
       { cells: ['Registered fleet', String(boats.totalRegistered)] },
       { cells: ['Returned to harbour', String(boats.returned)], status: 'green' },
-      { cells: ['Still at sea', String(boats.atSea)], status: boats.atSea > 0 ? 'red' : 'green' },
+      { cells: ['Still at sea — Coast Guard/Navy SAR tasked', String(boats.atSea)], status: boats.atSea > 0 ? 'red' : 'green' },
     ], 'No registered fishing fleet for this scenario.')],
   };
 }
 
 function portsSecuredDrillDown(state: SimulationState): DrillDownContent {
   const ports = state.ports ?? [];
-  const rows: DrillDownRow[] = ports.map((p) => ({ cells: [p.name, p.kind, p.secured ? 'Secured' : 'Not yet secured'], status: p.secured ? 'green' : 'red' }));
+  const airstrips = state.infraPoints.filter((p) => p.kind === 'airstrip');
+  const rows: DrillDownRow[] = [
+    ...ports.map((p) => ({ cells: [p.name, p.kind, p.secured ? 'Secured' : 'Not yet secured'], status: (p.secured ? 'green' : 'red') as TileStatus })),
+    ...airstrips.map((p) => ({ cells: [p.name, 'airstrip', p.status === 'open' ? 'Secured' : 'Not yet secured'], status: (p.status === 'open' ? 'green' : 'red') as TileStatus })),
+  ];
   return {
-    kind: 'ports_secured', title: 'Ports & Industrial Sites Secured', summary: `Secured once sustained wind crosses the severe-storm threshold.`,
-    sections: [section('Every port / industrial site', ['Site', 'Kind', 'Status'], rows, 'No ports or industrial sites tracked for this scenario.')],
+    kind: 'ports_secured', title: 'Ports & Airstrips Secured', summary: 'Secured once sustained wind crosses the severe-storm threshold.',
+    sections: [section('Every port / airstrip', ['Site', 'Kind', 'Status'], rows, 'No ports or airstrips tracked for this scenario.')],
   };
 }
 
-function powerTelecomDrillDown(state: SimulationState): DrillDownContent {
+function powerRestoredDrillDown(state: SimulationState): DrillDownContent {
   const rows: DrillDownRow[] = state.utilities.map((u) => ({
     cells: [u.district, `${Math.round(u.restoredShare)}%`],
     status: u.restoredShare >= 90 ? 'green' : u.restoredShare >= 50 ? 'amber' : 'red',
   }));
   return {
-    kind: 'power_telecom_restored', title: 'Power & Telecom Restored', summary: 'Restoration plan: 50% by 24h, 90% by 72h after landfall.',
-    sections: [section('By district', ['District', '% restored'], rows, 'No utility districts tracked for this scenario.')],
+    kind: 'power_restored', title: 'Power Restoration (Feeders/Substations)', summary: 'Restoration plan: 50% by 24h, 90% by 72h after landfall.',
+    sections: [section('By district (feeders/substations)', ['District', '% restored'], rows, 'No utility districts tracked for this scenario.')],
+  };
+}
+
+function telecomRestoredDrillDown(state: SimulationState): DrillDownContent {
+  const rows: DrillDownRow[] = state.utilities.map((u) => {
+    const pct = Math.min(100, Math.max(0, Math.round(u.restoredShare) + (hashStr(`${u.district}:telecom`) % 11) - 5));
+    return { cells: [u.district, `${pct}%`], status: (pct >= 90 ? 'green' : pct >= 50 ? 'amber' : 'red') as TileStatus };
+  });
+  return {
+    kind: 'telecom_restored', title: 'Telecom Towers Restored', summary: 'Restoration plan: 50% by 24h, 90% by 72h after landfall.',
+    sections: [section('By district (telecom towers)', ['District', '% restored'], rows, 'No utility districts tracked for this scenario.')],
+  };
+}
+
+function portsAirstripsReopenedDrillDown(state: SimulationState): DrillDownContent {
+  const ports = state.ports ?? [];
+  const airstrips = state.infraPoints.filter((p) => p.kind === 'airstrip');
+  const rows: DrillDownRow[] = [
+    ...ports.map((p) => ({ cells: [p.name, p.kind, p.secured ? 'Reopened' : 'Closed'], status: (p.secured ? 'green' : 'red') as TileStatus })),
+    ...airstrips.map((p) => ({ cells: [p.name, 'airstrip', p.status === 'open' ? 'Reopened' : 'Closed'], status: (p.status === 'open' ? 'green' : 'red') as TileStatus })),
+  ];
+  return {
+    kind: 'ports_airstrips_reopened', title: 'Ports & Airstrips Reopened', summary: 'Reopens to traffic once secured and inspected.',
+    sections: [section('Every port / airstrip', ['Site', 'Kind', 'Status'], rows, 'No ports or airstrips tracked for this scenario.')],
   };
 }
 
@@ -448,14 +541,16 @@ const DRILL_DOWN_FNS: Record<string, (state: SimulationState) => DrillDownConten
   villages_awaiting_rescue: (s) => villagesAwaitingRescueDrillDown(s, 'villages_awaiting_rescue'),
   coastal_villages_awaiting_rescue: (s) => villagesAwaitingRescueDrillDown(s, 'coastal_villages_awaiting_rescue'),
   routes_open: (s) => routesDrillDown(s, 'routes_open', 'Routes Open'),
-  roads_ports_reopened: (s) => routesDrillDown(s, 'roads_ports_reopened', 'Roads & Ports Reopened'),
+  road_clearance: (s) => routesDrillDown(s, 'road_clearance', 'Road Clearance (NH & Coastal Roads)'),
   key_corridors_open: (s) => routesDrillDown(s, 'key_corridors_open', 'Key Corridors Open'),
   rescue_assets_ready: rescueAssetsDrillDown,
 
   surge_zone_evacuation: surgeZoneEvacuationDrillDown,
   fishing_boats_at_sea: fishingBoatsDrillDown,
   ports_secured: portsSecuredDrillDown,
-  power_telecom_restored: powerTelecomDrillDown,
+  power_restored: powerRestoredDrillDown,
+  telecom_restored: telecomRestoredDrillDown,
+  ports_airstrips_reopened: portsAirstripsReopenedDrillDown,
 
   soil_moisture_saturation: (s) => ({
     kind: 'soil_moisture_saturation', title: 'Soil Moisture Saturation',

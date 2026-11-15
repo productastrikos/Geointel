@@ -6,11 +6,11 @@ import { advanceTick } from './rules.js';
 import { deriveCoreTiles, CORE_TILE_THRESHOLDS } from './coreTiles.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
-const CORE_TILE_IDS = ['emergency_calls', 'avg_response_time', 'shelter_occupancy', 'relief_supplies_cover', 'interagency_requests'];
+const CORE_TILE_IDS = ['emergency_calls', 'avg_response_time', 'shelter_occupancy', 'response_capacity', 'relief_supplies_cover', 'interagency_requests'];
 
-describe('Core 5 tiles (KPI rebuild Stage 1): identical set, order and shape across every hazard', () => {
+describe('Core tiles (KPI rebuild Stage 1, expanded per demo-review follow-up): identical set, order and shape across every hazard', () => {
   for (const hazard of HAZARDS) {
-    it(`${hazard}: returns exactly the 5 core tiles, in the same order, each with a valid Green/Amber/Red status`, () => {
+    it(`${hazard}: returns exactly the 6 core tiles, in the same order, each with a valid Green/Amber/Red status`, () => {
       let state = createInitialState(hazard, fixtures[hazard], `core-tiles-${hazard}`);
       for (let i = 0; i < 100; i++) state = advanceTick(state).state;
       const tiles = deriveCoreTiles(state);
@@ -23,16 +23,24 @@ describe('Core 5 tiles (KPI rebuild Stage 1): identical set, order and shape acr
       }
     });
 
-    it(`${hazard}: the "Relief Supplies Cover" tile names the specific consumable running out first (water/food/medical only — follow-up fix §10)`, () => {
+    it(`${hazard}: the "Relief Supplies Sufficiency" tile names the specific consumable running out first (water/food/medical only — follow-up fix §10)`, () => {
       let state = createInitialState(hazard, fixtures[hazard], `core-tiles-cover-${hazard}`);
       for (let i = 0; i < 50; i++) state = advanceTick(state).state;
       const tile = deriveCoreTiles(state).find((t) => t.id === 'relief_supplies_cover')!;
       const consumables = state.stock.filter((s) => /food|water|medic/i.test(s.name));
       const worst = [...consumables].sort((a, b) => a.hoursLeft - b.hoursLeft)[0];
-      expect(tile.label).toBe('Relief Supplies Cover');
+      expect(tile.label).toBe('Relief Supplies Sufficiency');
       if (worst) expect(tile.value).toContain(worst.name);
       // Non-consumables (tarpaulins etc.) never drive this tile, however low their own hoursLeft is.
       expect(tile.value).not.toMatch(/tarpaulin/i);
+    });
+
+    it(`${hazard}: "Response Capacity" tile counts the same real boats/helicopters/vehicles across every hazard, not just flood`, () => {
+      let state = createInitialState(hazard, fixtures[hazard], `core-tiles-capacity-${hazard}`);
+      for (let i = 0; i < 50; i++) state = advanceTick(state).state;
+      const tile = deriveCoreTiles(state).find((t) => t.id === 'response_capacity')!;
+      expect(tile.label).toMatch(/Response Capacity/);
+      expect(tile.drillDownKind).toBe('rescue_assets_ready');
     });
   }
 
