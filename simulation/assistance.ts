@@ -4,6 +4,7 @@ import type {
 import { createRng } from './rng.js';
 import { haversineKm, interpolatePath } from './geo.js';
 import { setRoadStatus } from './events.js';
+import { PHASE_TICKS } from './realism.js';
 import type { SimulationState, LiveVillage, LiveMover, LiveTask } from './types.js';
 
 const HAZARD_CODE: Record<HazardMode, string> = { cyclone: 'CYC', flood: 'FLD', landslide: 'LND', seismic: 'SEI' };
@@ -301,9 +302,15 @@ function applyMissionEffect(state: SimulationState, req: AssistanceRequest): voi
 
   if (effect === 'clear_road') {
     const blocked = incident.roads.find((r) => r.status !== 'open');
-    if (blocked) { setRoadStatus(state, blocked.id, 'open', state.tick); return; }
-    // No road to clear (e.g. requested against an incident with none blocked) — fall through to a
-    // rescue effect instead of doing nothing.
+    // A mission's own completion time is seeded/probabilistic (SLA, mobilisation, travel), while the
+    // Peak-response checkpoint is a fixed tick — letting a lucky-timed clear_road mission finish before
+    // that tick used to resolve the hazard's own onset-scripted cutoff early, making Humanitarian Needs
+    // and Villages Cut Off read 0 at Peak response on some seeds and not others. The real response
+    // genuinely cannot have fully cleared the primary blockage before the incident has even peaked, so
+    // the mission can't complete this particular effect until Peak response has passed.
+    if (blocked && state.tick >= PHASE_TICKS[state.hazard].peak_response) { setRoadStatus(state, blocked.id, 'open', state.tick); return; }
+    // No road to clear yet (either genuinely none blocked, or one is blocked but it's too early in the
+    // incident for this to resolve) — fall through to a rescue effect instead of doing nothing.
   }
 
   let remaining = MISSION_CAPACITY;

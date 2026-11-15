@@ -812,6 +812,21 @@ function advanceLandslideRainfall(state: SimulationState) {
  * standing in for a real machine clearance rate) instead of two scripted lumps; airlift sorties rise
  * while any road is still blocked, filling the gap until the roads do. */
 function advanceLandslideDynamics(state: SimulationState, rng: Rng) {
+  // Clearance crews aren't actually mobilised and working until this tick, but the onset 'slides'
+  // event (events.ts) blocks every road much earlier (tick 100) using `blockedAtTick` for its own
+  // ETA display — so `roadClearanceHoursRemaining`'s countdown (elapsed since blockedAtTick) was
+  // already running for 200 ticks (~36h, nearly the whole 8-40h clearance range) before the gate
+  // below ever checked it, so almost every road reopened on the very first qualifying tick, well
+  // before Peak response (320) — deterministically 0 cutoff villages, every seed, every run. The
+  // crew's clock only starts once they're actually mobilised: re-stamp each still-blocked road's
+  // `blockedAtTick` to this tick, once, the moment the gate opens.
+  if (state.tick === LANDSLIDE_CLEARANCE_START_TICK) {
+    for (const r of state.roads) {
+      if (r.status === 'blocked' && r.blockedAtTick !== undefined && r.blockedAtTick < LANDSLIDE_CLEARANCE_START_TICK) {
+        r.blockedAtTick = LANDSLIDE_CLEARANCE_START_TICK;
+      }
+    }
+  }
   if (state.tick >= LANDSLIDE_CLEARANCE_START_TICK) {
     for (const r of state.roads) {
       // Gated on the same clearance countdown the card/table display (roadClearanceHoursRemaining),

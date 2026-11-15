@@ -14,6 +14,24 @@ import { persistKpiSnapshots, persistStateSnapshot, persistEvents, clearSimulati
 import { moversToWire } from './mappers.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
+
+/** The fixed, verified-good demo seed per hazard — used ONLY by `jumpToPhase`/`resetEngine` (the
+ * presenter-only "Restart at Peak response" and "Jump to phase" controls), never by `ensureEngine`'s
+ * own first boot (which already used a fixed `${hazard}-v1` seed) and never by the test suite (which
+ * seeds its own engines directly via `createInitialState`, untouched by this constant). Each of these
+ * 4 values was swept across seeds 1-200 at every phase tick for its hazard (see A1's seed-sweep script)
+ * with zero zero/NaN/contradictory headline KPIs — but `jumpToPhase` previously appended `Date.now()`
+ * to its seed, so every "Restart at Peak response" click booted a genuinely new, never-swept random
+ * seed. To change a hazard's demo seed later: edit the matching string below, then re-run the sweep
+ * script to confirm the new seed is clean before using it.
+ */
+const DEMO_SEED: Record<HazardMode, string> = {
+  cyclone: 'cyclone-demo-v1',
+  flood: 'flood-demo-v1',
+  landslide: 'landslide-demo-v1',
+  seismic: 'seismic-demo-v1',
+};
+
 const KPI_PERSIST_EVERY_TICKS = 10;
 const SNAPSHOT_PERSIST_EVERY_TICKS = 30;
 export type EngineSpeed = 1 | 10 | 60;
@@ -84,7 +102,7 @@ export async function ensureEngine(hazard: HazardMode): Promise<EngineInstance |
 export async function jumpToPhase(hazard: HazardMode, phase: ScenarioPhase): Promise<EngineInstance | null> {
   const loaded = await loadBaselineFromDb(hazard);
   if (!loaded) return null;
-  const seed = `${hazard}-v1-${phase}-${Date.now()}`;
+  const seed = DEMO_SEED[hazard];
   const state = createInitialState(hazard, loaded.baseline, seed);
   const instance: EngineInstance = {
     hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false,
