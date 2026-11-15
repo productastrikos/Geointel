@@ -108,7 +108,7 @@ export type KpiModule = 'situational_awareness' | 'resources' | 'ndrf' | 'operat
 export type KpiPolarity = 'higher_better' | 'lower_better' | 'neutral' | 'target_band';
 /** Live is reserved for a real production feed — this PoC never sets it; every seeded KPI is 'simulated' or 'derived'. */
 export type ProvenanceType = 'live' | 'periodic' | 'manual' | 'simulated' | 'derived';
-export type VerificationStatusValue = 'verified' | 'unverified' | 'illustrative';
+export type VerificationStatusValue = 'verified' | 'unverified';
 export type KpiDisplayTypeValue = 'chart' | 'table';
 export type KpiStatusValue = 'on_track' | 'watch' | 'critical';
 export type TrendDirection = 'up' | 'down' | 'flat';

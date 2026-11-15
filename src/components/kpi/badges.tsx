@@ -10,10 +10,10 @@ const PROVENANCE_CONFIG: Record<ProvenanceType, { label: string; icon: typeof Ra
   periodic: { label: 'Periodic', icon: Clock, tone: 'info' },
   manual: { label: 'Manual', icon: UserRound, tone: 'neutral' },
   simulated: { label: 'Internal', icon: FlaskConical, tone: 'warning' },
-  derived: { label: 'Derived', icon: Calculator, tone: 'accent' },
+  derived: { label: 'Internal calculation', icon: Calculator, tone: 'accent' },
 };
 
-/** Every KPI/row carries one of these (brief §2) — in this PoC it is always Simulated or Derived, never Live. */
+/** Every KPI/row carries one of these (brief §2) — in this PoC it is always Internal or Internal calculation, never Live. */
 export function ProvenanceChip({ provenance, title }: { provenance: ProvenanceType; title?: string }) {
   const cfg = PROVENANCE_CONFIG[provenance];
   const Icon = cfg.icon;

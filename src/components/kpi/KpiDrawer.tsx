@@ -51,7 +51,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
     const provenanceRows = [
       { label: 'Reporting agency', value: data.provenanceBlock.sourceEntity },
       { label: 'Source / dataset', value: data.provenanceBlock.sourceDocument },
-      { label: 'Method', value: data.provenanceBlock.provenance === 'derived' ? 'Derived (platform-calculated)' : 'Internal' },
+      { label: 'Method', value: data.provenanceBlock.provenance === 'derived' ? 'Internal calculation' : 'Internal' },
       { label: 'Reporting area', value: data.provenanceBlock.reportingArea },
       { label: 'Last updated', value: fmtSimTime(data.provenanceBlock.lastUpdatedAt) },
       { label: 'Licence', value: data.provenanceBlock.licence },
@@ -230,7 +230,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                     <div className="kv">
                       <dt>Reporting agency</dt><dd>{data.provenanceBlock.sourceEntity}</dd>
                       <dt>Source / dataset</dt><dd>{data.provenanceBlock.sourceDocument}</dd>
-                      <dt>Method</dt><dd>{data.provenanceBlock.provenance === 'derived' ? 'Derived — platform-calculated from internal inputs' : 'Internal'}</dd>
+                      <dt>Method</dt><dd>{data.provenanceBlock.provenance === 'derived' ? 'Internal calculation from internal inputs' : 'Internal'}</dd>
                       <dt>Reporting area</dt><dd>{data.provenanceBlock.reportingArea}</dd>
                       <dt>Last updated</dt><dd><Clock size={11} style={{ verticalAlign: -1, marginRight: 3 }} />{fmtSimTime(data.provenanceBlock.lastUpdatedAt)}</dd>
                       <dt>Licence</dt><dd>{data.provenanceBlock.licence}</dd>

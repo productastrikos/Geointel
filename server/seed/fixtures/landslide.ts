@@ -8,7 +8,7 @@ export const landslide: Omit<ScenarioData, 'kpis'> = {
   narrative:
     'Heavy monsoon rainfall has triggered multiple slope failures along the Sela Pass corridor and the Trans-Arunachal Highway (NH-13), cutting off Tawang and hill villages between West Kameng, Dibang Valley and the Kamle hill roads under rock and mud.',
   lessonsLearned:
-    'Lessons-learned context only (not this simulation\'s data): Arunachal\'s single-road hill corridors have repeatedly shown that slope-failure risk peaks a few hours after the heaviest rainfall, and that villages beyond the last mobile tower need a standing air or mule-track evacuation option, not just road clearance. All figures on this screen are simulated.',
+    'Lessons-learned context only (not this exercise\'s data): Arunachal\'s single-road hill corridors have repeatedly shown that slope-failure risk peaks a few hours after the heaviest rainfall, and that villages beyond the last mobile tower need a standing air or mule-track evacuation option, not just road clearance. All figures on this screen are exercise estimates.',
   districts: [
     { name: 'Tawang', center: [27.59, 91.86], populationAffected: 4200, severity: 'critical' },
     { name: 'West Kameng (Bomdila / Sela Pass)', center: [27.27, 92.42], populationAffected: 5600, severity: 'critical' },

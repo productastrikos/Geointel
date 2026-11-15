@@ -8,7 +8,7 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
   narrative:
     'A major earthquake in the Himalayan seismic belt, centred near the Itanagar–Naharlagun capital region, has caused structural collapses in the densest urban wards, with damage reports and felt aftershocks from Pasighat to Tezu, Bomdila, Tawang and Ziro.',
   lessonsLearned:
-    'Lessons-learned context only (not this simulation\'s data): the 1950 Assam–Tibet earthquake, one of the largest recorded in the region, is a reminder that the eastern Himalaya can produce very large events and that landslide-damming of rivers can follow a major quake as a secondary hazard. All figures on this screen are simulated.',
+    'Lessons-learned context only (not this exercise\'s data): the 1950 Assam–Tibet earthquake, one of the largest recorded in the region, is a reminder that the eastern Himalaya can produce very large events and that landslide-damming of rivers can follow a major quake as a secondary hazard. All figures on this screen are exercise estimates.',
   districts: [
     { name: 'Itanagar–Naharlagun (capital)', center: [27.1, 93.65], populationAffected: 46000, severity: 'critical' },
     { name: 'Pasighat', center: [28.07, 95.33], populationAffected: 7200, severity: 'high' },

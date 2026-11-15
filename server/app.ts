@@ -37,7 +37,7 @@ export async function buildApp() {
 
   await app.register(swagger, {
     openapi: {
-      info: { title: 'ASTRIKOS GEOINTEL API', version: '0.2.0', description: 'Multi-hazard HADR platform API. All domain data is simulated.' },
+      info: { title: 'ASTRIKOS GEOINTEL API', version: '0.2.0', description: 'Multi-hazard HADR platform API. All domain data is internal exercise data.' },
       components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
     },
   });

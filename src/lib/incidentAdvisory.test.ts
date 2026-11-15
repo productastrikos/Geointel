@@ -7,7 +7,7 @@ function incident(overrides: Partial<IncidentRecord> = {}): IncidentRecord {
     id: 'INC-TST-0001', hazard: 'flood', type: 'stranded_people', typeLabel: 'Stranded people',
     location: { pos: [0, 0], placeName: 'Test village' }, severity: 'high',
     reportedAtTick: 0, reportedAt: '2026-01-01T00:00:00+05:30', reportingAgency: 'Test',
-    verificationStatus: 'illustrative', status: 'open',
+    verificationStatus: 'unverified', status: 'open',
     counts: { affected: 0, stranded: 0, rescued: 0, evacuated: 0, requiringMedical: 0, assisted: 0 },
     villages: [], roads: [], isolatedVillageCount: 0, blockedLinkCount: 0, hospitals: [], camps: [], resources: [],
     ...overrides,

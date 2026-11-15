@@ -158,10 +158,10 @@ async function seedScenario(hazard: HazardMode, data: Omit<ScenarioData, 'kpis'>
         definition: meta.contextualExplanation,
         target: v.target, comparisonPeriodLabel: 'vs previous 24h',
         sourceEntity: meta.sourceEntity, sourceDocument: meta.sourceDocument,
-        // Provenance/verification are forced to Simulated/Illustrative in this PoC regardless of what a real
+        // Provenance/verification are forced to Simulated/Unverified in this PoC regardless of what a real
         // deployment would use (meta.provenance) — see brief §2: "every chip must read Simulated".
         provenance: meta.provenance === 'derived' ? 'DERIVED' : 'SIMULATED',
-        verification: 'ILLUSTRATIVE',
+        verification: 'UNVERIFIED',
         derivedFrom: meta.derivedFrom ?? Prisma.JsonNull,
         polarity: polarityToDb[meta.polarity] as never,
         thresholdWarning: v.thresholdWarning, thresholdCritical: v.thresholdCritical,

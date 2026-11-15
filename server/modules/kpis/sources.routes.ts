@@ -29,7 +29,7 @@ export async function sourceRoutes(app: FastifyInstance) {
         externalUrl: s.externalUrl ?? undefined, verified: s.verified,
         // Same fixed notice everywhere (brief: show licence on the Sources page) — this platform has
         // no externally-licensed feed, so there is nothing per-source to vary.
-        licence: 'Exercise dataset — synthetic, for training use only. No external licence applies.',
+        licence: 'Exercise dataset — for training use only. No external licence applies.',
         ...resolved,
       };
     }));

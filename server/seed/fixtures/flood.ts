@@ -8,7 +8,7 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
   narrative:
     'Sustained monsoon rainfall across the eastern Himalaya has swollen the Siang, Lohit, Subansiri and Dibang rivers, submerging riverbank villages and cutting off hill roads between East Siang, Upper Siang, Lower Dibang Valley and Lohit districts.',
   lessonsLearned:
-    'Lessons-learned context only (not this simulation\'s data): the Siang basin\'s 2000 flood, which began upstream with a landslide-dammed lake that later burst and sent a sudden surge downstream, is a reminder to watch for upstream landslide dams during heavy monsoon spells, not just steady river rise. All figures on this screen are simulated.',
+    'Lessons-learned context only (not this exercise\'s data): the Siang basin\'s 2000 flood, which began upstream with a landslide-dammed lake that later burst and sent a sudden surge downstream, is a reminder to watch for upstream landslide dams during heavy monsoon spells, not just steady river rise. All figures on this screen are exercise estimates.',
   districts: [
     { name: 'East Siang (Pasighat)', center: [28.07, 95.33], populationAffected: 18200, severity: 'critical' },
     { name: 'Upper Siang (Yingkiong)', center: [28.63, 95.05], populationAffected: 4200, severity: 'high' },

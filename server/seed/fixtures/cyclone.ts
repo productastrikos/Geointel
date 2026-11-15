@@ -8,7 +8,7 @@ export const cyclone: Omit<ScenarioData, 'kpis'> = {
   narrative:
     'A very severe cyclonic storm has made landfall on the Saurashtra–Kutch coast near Dwarka–Porbandar, with sustained winds and a storm surge affecting the coastal belt from Kutch to Diu.',
   lessonsLearned:
-    'Lessons-learned context only (not this simulation\'s data): Cyclone Tauktae (2021) and Cyclone Biparjoy (2023) both tracked along this coast. Tauktae drove home the need for faster last-mile evacuation of fishing hamlets; Biparjoy\'s large pre-landfall evacuation (over 1 lakh people moved) showed the value of early, decisive shelter activation. Both are referenced here only to inform planning assumptions — all figures on this screen are simulated.',
+    'Lessons-learned context only (not this exercise\'s data): Cyclone Tauktae (2021) and Cyclone Biparjoy (2023) both tracked along this coast. Tauktae drove home the need for faster last-mile evacuation of fishing hamlets; Biparjoy\'s large pre-landfall evacuation (over 1 lakh people moved) showed the value of early, decisive shelter activation. Both are referenced here only to inform planning assumptions — all figures on this screen are exercise estimates.',
   districts: [
     { name: 'Kutch', center: [23.25, 69.67], populationAffected: 184000, severity: 'high' },
     { name: 'Devbhumi Dwarka', center: [22.24, 69.1], populationAffected: 142000, severity: 'critical' },

@@ -13,6 +13,13 @@ const ROLE_LABEL: Record<string, string> = {
   admin: 'Admin', commander: 'Commander', agency_officer: 'Agency Officer', analyst: 'Analyst', viewer: 'Viewer / Presentation',
 };
 
+const SCENARIO_NAME: Record<string, string> = {
+  flood: 'Siang Basin',
+  cyclone: 'Saurashtra & Kutch coast',
+  landslide: 'Tawang / West Kameng / NH 13',
+  seismic: 'Itanagar-Naharlagun',
+};
+
 export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
   const theme = useStore((s) => s.theme);
   const toggleTheme = useStore((s) => s.toggleTheme);
@@ -53,7 +60,7 @@ export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
         </div>
       </a>
 
-      <span className="exercise-tag" title="This is a training exercise scenario — every reading on this platform is simulated for the exercise, not a live feed.">EXERCISE SCENARIO</span>
+      <span className="exercise-tag" title="Scenario region for this exercise.">Scenario: {SCENARIO_NAME[hazardMode] ?? scenario.region}</span>
 
       <span className="geo-crumb hide-mobile">India › <strong>{scenario.region}</strong></span>
 

@@ -150,4 +150,4 @@ export async function advisoryRoutes(app: FastifyInstance) {
   });
 }
 
-const ADVISORY_SOURCE = 'rule-based advisory engine, simulated';
+const ADVISORY_SOURCE = 'rule-based advisory engine';
