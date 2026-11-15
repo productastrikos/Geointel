@@ -34,7 +34,8 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 's-rain-1', kind: 'rain', name: 'Pasighat rain gauge', pos: [28.07, 95.33], status: 'live', reading: '134 mm/24h' },
     { id: 's-rain-2', kind: 'rain', name: 'Roing rain gauge', pos: [28.14, 95.84], status: 'live', reading: '98 mm/24h' },
     { id: 's-aws-1', kind: 'rain', name: 'Automatic weather station — Yingkiong', pos: [28.63, 95.05], status: 'live', reading: 'Gusts 48 km/h' },
-    { id: 's-cctv-1', kind: 'cctv', name: 'Bridge-level sensor — Likabali bridge', pos: [27.95, 94.6], status: 'live' },
+    { id: 's-cctv-1', kind: 'cctv', name: 'Pasighat — Siang bridge camera', pos: [28.07, 95.33], status: 'live' },
+    { id: 's-cctv-2', kind: 'cctv', name: 'Subansiri crossing camera', pos: [27.55, 93.83], status: 'offline' },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — Pasighat ghat sweep', pos: [28.065, 95.33], status: 'live', reading: 'Sweep in progress' },
   ],
   settlements: [
