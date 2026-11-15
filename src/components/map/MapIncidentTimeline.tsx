@@ -78,7 +78,7 @@ export function MapIncidentTimeline({
           <span className="map-timeline-dot" style={{ background: CATEGORY_TONE[eventCategory(current)] }} />
           <div>
             <div className="map-timeline-label">{eventLabel(current)}</div>
-            <div className="map-timeline-time">{fmtDateTimeIST(current.at)} · tick {current.tick}</div>
+            <div className="map-timeline-time">{fmtDateTimeIST(current.at)}</div>
           </div>
         </div>
         <button type="button" className="icon-btn sm" aria-label="Next event" disabled={clamped === events.length - 1} onClick={() => select(clamped + 1)}>

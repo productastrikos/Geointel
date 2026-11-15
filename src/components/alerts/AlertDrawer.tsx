@@ -185,7 +185,7 @@ export function AlertDrawer() {
             <ul className="list-plain">
               {alert.history.slice().reverse().map((h, i) => (
                 <li key={i} style={{ fontSize: 11.5, padding: '4px 0', color: 'var(--app-text-faint)' }}>
-                  <span style={{ textTransform: 'capitalize', color: 'var(--app-text)' }}>{h.kind.replace('_', ' ')}</span> — tick {h.tick}
+                  <span style={{ textTransform: 'capitalize', color: 'var(--app-text)' }}>{h.kind.replace('_', ' ')}</span> — {fmtDateTimeIST(h.at)}
                   {h.note ? ` · ${h.note}` : ''}
                 </li>
               ))}

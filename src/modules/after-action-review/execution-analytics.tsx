@@ -9,6 +9,7 @@ import { OperationalInsightsTable } from '../../components/tables/OperationalIns
 import { useScenario, useModuleKpis, useAfterActionReplay } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 import { useTokens } from '../../lib/tokens';
+import { fmtSimTime, fmtDateTimeIST } from '../../lib/format';
 
 const EVENT_LABEL: Record<string, string> = {
   'hazard.onset': 'Hazard onset', main_shock: 'Main shock', warning: 'Early warning issued',
@@ -45,6 +46,14 @@ export default function Execution() {
     () => visibleEvents.filter((e) => e.kind === 'team.rescue').reduce((sum, e) => sum + (Number(e.data.give) || 0), 0),
     [visibleEvents],
   );
+  // Scrub position is a tick internally, but operators should only ever see the simulated clock time
+  // it corresponds to — found via the nearest recorded event at or before that tick.
+  const atForTick = (t: number): string | null => {
+    const upTo = (replay?.events ?? []).filter((e) => e.tick <= t);
+    return upTo.length ? upTo[upTo.length - 1].at : replay?.onsetAt ?? null;
+  };
+  const effectiveAt = atForTick(effectiveTick);
+  const lastAt = replay ? atForTick(replay.lastTick) : null;
 
   return (
     <>
@@ -59,8 +68,8 @@ export default function Execution() {
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--app-text-faint)', marginTop: 4, marginBottom: 14 }}>
             <span>Onset</span>
-            <span style={{ fontWeight: 700, color: 'var(--app-accent)' }}>Tick {effectiveTick}</span>
-            <span>Tick {replay.lastTick}</span>
+            <span style={{ fontWeight: 700, color: 'var(--app-accent)' }}>{effectiveAt ? fmtSimTime(effectiveAt) : 'Onset'}</span>
+            <span>{lastAt ? fmtSimTime(lastAt) : ''}</span>
           </div>
           <div className="kv">
             <dt>Time to first rescue</dt><dd>{replay.firstRescueMinutes !== null ? `${replay.firstRescueMinutes} min` : '—'}</dd>
@@ -74,7 +83,7 @@ export default function Execution() {
                 <span className="tl-dot" />
                 <div>
                   <div className="tl-text">{EVENT_LABEL[e.kind] ?? e.kind}</div>
-                  <div className="tl-meta">Tick {e.tick}</div>
+                  <div className="tl-meta">{fmtDateTimeIST(e.at)}</div>
                 </div>
               </li>
             ))}

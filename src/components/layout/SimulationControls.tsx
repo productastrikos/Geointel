@@ -66,7 +66,7 @@ export function SimulationControls() {
       <span className="sim-phase-badge" title="Current exercise phase">PHASE: {phase}</span>
       <span className="sim-badge" title="Exercise clock — scenario time, IST">
         {!connected && <span className="sim-reconnecting">Reconnecting…</span>}
-        {connected && <>{presenterMode && <>Tick {tick} · </>}{timeLabel}{demoMode && ' · Demo mode'}</>}
+        {connected && <>{timeLabel}{demoMode && ' · Demo mode'}</>}
       </span>
 
       {presenterMode && (

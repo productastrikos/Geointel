@@ -17,6 +17,13 @@ const MODULE_LABEL: Record<KpiModule, string> = {
   operations: 'Operations & Logistics', after_action: 'After-Action Review',
 };
 
+function ageFromTicks(raisedAtTick: number, nowTick: number): string {
+  const seconds = Math.max(0, nowTick - raisedAtTick);
+  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ago`;
+}
+
 /** "View All" — every alert for this hazard, filterable by severity/module/status/agency, opened
  * from the bell or the banner. Clicking a row closes this and opens that alert's drill-down. */
 export function AlertsOverviewPanel() {
@@ -157,7 +164,7 @@ export function AlertsOverviewPanel() {
                     <td>{MODULE_LABEL[a.module]}</td>
                     <td style={{ textTransform: 'capitalize' }}>{a.status}</td>
                     <td style={{ fontSize: 11, color: 'var(--app-text-faint)' }} title={fmtDateTimeIST(a.raisedAt)}>
-                      tick {a.raisedAtTick} ({Math.max(0, tick - a.raisedAtTick)}s ago)
+                      {ageFromTicks(a.raisedAtTick, tick)}
                     </td>
                   </tr>
                 ))}
