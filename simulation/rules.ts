@@ -669,6 +669,13 @@ const NDRF_TEAM_RETURN_COOLDOWN_TICKS = Math.round(2 * TICKS_PER_SIMULATED_HOUR)
 /** Sends a team that's finished its stand-down back to base and onto standby ("Assigned") — see the
  * `completedAtTick`/`totalMissionsCompleted` doc comments on `LiveNdrfTeam` for why this exists. */
 function advanceNdrfTeamReturns(state: SimulationState) {
+  // A team snapping straight to `basePos` is itself ground movement — same "respects blocked roads"
+  // rule `advanceNdrfPositions` already enforces for a team actually marching toward a task. Became
+  // reachable (and caught by simulation.test.ts's blocked-road position invariant) once auto-dispatch
+  // started re-tasking/releasing teams far more often — before, a team rarely reached this path at all
+  // while a road happened to be blocked.
+  const anyBlocked = state.roads.some((r) => r.status === 'blocked');
+  if (anyBlocked) return;
   for (const team of state.ndrfTeams) {
     if (team.status === 'Completed' && team.completedAtTick !== undefined) {
       if (state.tick - team.completedAtTick < NDRF_TEAM_RETURN_COOLDOWN_TICKS) continue;

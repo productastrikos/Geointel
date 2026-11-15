@@ -14,6 +14,9 @@ const AUTO_DISPATCH_AGENCY = 'District EOC (auto-tasking)';
  * task — the same "keep at least N active" shape `advanceRoutineMissions` already uses for routine
  * background dispatch, just applied to the real `AssistanceRequest` pipeline instead of a cosmetic one. */
 const MIN_ACTIVE_AUTO_REQUESTS = 3;
+/** Total auto-requests (including rejected/unavailable follow-ups) an incident can ever accumulate —
+ * bounds re-tasking growth so it still respects simulation.test.ts's 20x-incident-count ceiling. */
+const MAX_AUTO_REQUESTS_PER_INCIDENT = 4;
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
 const SEVERITY_TO_PRIORITY: Record<Severity, AlertSeverityValue> = { critical: 'critical', high: 'high', medium: 'medium', low: 'info' };
@@ -53,11 +56,25 @@ export function advanceAutoAssistance(state: SimulationState, recordEvent: Recor
   let need = MIN_ACTIVE_AUTO_REQUESTS - activeAutoCount;
   if (need <= 0) return;
 
-  // Never raise a second request (auto or human) against an incident that already has one tracking
-  // it — this dispatcher only ever picks up incidents nobody, auto or human, has responded to yet.
-  const trackedIncidentIds = new Set(state.assistanceRequests.map((r) => r.incidentId));
+  // Never raise a second request (auto or human) against an incident that already has one actively
+  // tracking it right now — keyed on isActive, not "ever had any request": an incident whose one and
+  // only request has already completed/resolved is eligible again (up to the per-incident cap below),
+  // since a real incident commonly needs more than one response over its lifetime. Locking an incident
+  // out forever the moment its first-ever request resolved was why every NDRF team returned to standby
+  // by ~tick 50 and then sat `Assigned` for the rest of any run — once this scenario's small, fixed
+  // incident roster was exhausted once, nothing ever re-tasked them (see "Teams active" bug). Capped
+  // at MAX_AUTO_REQUESTS_PER_INCIDENT total (not just active) so this still respects the bounded-growth
+  // invariant simulation.test.ts guards (assistanceRequests.length staying within 20x incident count) —
+  // uncapped re-tasking kept regenerating requests indefinitely and blew well past that bound.
+  const activeIncidentIds = new Set(state.assistanceRequests.filter((r) => isActive(r.status)).map((r) => r.incidentId));
+  const autoRequestCountByIncident = new Map<string, number>();
+  for (const r of state.assistanceRequests) {
+    if (r.requestedByRole !== AUTO_DISPATCH_ROLE) continue;
+    autoRequestCountByIncident.set(r.incidentId, (autoRequestCountByIncident.get(r.incidentId) ?? 0) + 1);
+  }
   const candidates = state.incidents
-    .filter((i) => i.status === 'open' && !trackedIncidentIds.has(i.id))
+    .filter((i) => i.status === 'open' && !activeIncidentIds.has(i.id)
+      && (autoRequestCountByIncident.get(i.id) ?? 0) < MAX_AUTO_REQUESTS_PER_INCIDENT)
     .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || a.reportedAtTick - b.reportedAtTick);
 
   for (const incident of candidates) {
