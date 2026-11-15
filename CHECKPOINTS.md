@@ -1,0 +1,26 @@
+# CHECKPOINTS
+
+Tracks the master demo-polish/hardening task. Format per entry: item, commit id, tag, exact click path, status, known issues, gate used.
+
+## Pre-Phase-1 (items 1,3,4,5,6,7 of the hardening prompt, merged before this log started)
+
+| Item | Commit | Status | Click path |
+|---|---|---|---|
+| 1 — wording sweep | `d706968` | done | Any KPI/incident/alert drawer → Data Provenance/Verification/Source fields read "Internal"/"Unverified"/"Rule engine". Login screen subtitle. Any export → watermark "INTERNAL — FOR OFFICIAL USE ONLY". |
+| 3 — CCTV fixture fix | `7ac64ab` | done, needs `db:seed` | Flood hazard → map → "CCTV cameras" layer → camera marker. Fixed data not visible until reseeded (not run, flagged to user). |
+| 4 — place names on asset card | `9289b1f` | done | Any hazard → map → click moving asset → card shows "Near <place>" for origin/destination. |
+| 5 — remove raw tick | `b1f03b1` | done | Presenter header badge, incident timeline, alert drawer history, Alerts overview "Raised" column, AAR replay scrubber — all real IST time, no "Tick N". |
+| 6 — fix "0 teams active" | `57c41d2` | done | Situational Awareness → National Situation Summary "Teams active"; NDRF module team roster cycles over a long run. |
+| 7 — header clock/phase | `ebe300d` | done | Presenter mode → Jump to phase → Recovery → clock shows day count matching phase. |
+
+Known issue carried forward: `server/test/kpiConsistency.test.ts` landslide/cyclone `humanitarian_needs at Peak response boot` is seed-dependent flaky (0 on some random seeds) — root cause + fix is Phase 1 item A1 below.
+
+## Phase 1 — Hardening
+
+| Item | Commit | Tag | Status | Click path | Known issues | Gate |
+|---|---|---|---|---|---|---|
+| A1 | `7a8b927` | `cp-01` | done | Restart at Peak response (any hazard) → "Villages Cut Off"/"Humanitarian Needs" KPI tiles always non-zero now; same engine seed every restart. | None open. Fixed demo seeds in `server/simulation/engine.ts` (`DEMO_SEED`); change by editing that string then rerunning `npx tsx scripts/seed-sweep.ts` to confirm clean. | full (simulation/ 173/173, server/test 95/95, validate:kpis, tsc, eslint, build) |
+| A2 | `fe9d7e9` | `cp-02` | partly (8/9) | Any hazard → map loads with incidents/settlements/hospitals/roads/footprint ON, ports/sensors/CCTV OFF; CCTV layer checkbox shows real "CCTV cameras (N)"; briefing card no longer covers layer controls (moved top-left, dismissible); "Reset view" + per-hazard quick-zoom buttons on map toolbar. | Not done: marker clustering for villages/shelters/incidents (still plain dots); sub-item 9 (map-vs-drawer story-order check) explicitly skipped, out of scope this pass. Not visually verified — no browser tool available. | fast (tsc, eslint, build; no simulation/server files touched) |
+| B1 | pending | pending | not started | — | — | — |
+| B2 | pending | pending | not started | — | — | — |
+| B3 | pending | pending | not started | — | — | — |
