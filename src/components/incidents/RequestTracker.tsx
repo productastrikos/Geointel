@@ -2,7 +2,7 @@ import { CheckCircle2, Clock, XCircle, RefreshCw } from 'lucide-react';
 import { useStore } from '../../store/uiStore';
 import { useApproveAssistanceRequest, useRequestAlternative } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
-import { fmtDateTimeIST } from '../../lib/format';
+import { fmtSimTime } from '../../lib/format';
 import type { AssistanceRequest, AssistanceRequestStatus } from '@shared';
 
 const STEPS: AssistanceRequestStatus[] = ['requested', 'approved', 'mobilising', 'deployed', 'completed'];
@@ -38,7 +38,7 @@ export function RequestTracker({ request }: { request: AssistanceRequest }) {
             const done = i <= stepIdx;
             const h = historyByStatus.get(step);
             return (
-              <div key={step} className={`status-chip status-chip-${done ? 'success' : 'neutral'}`} title={h ? fmtDateTimeIST(h.at) : undefined}>
+              <div key={step} className={`status-chip status-chip-${done ? 'success' : 'neutral'}`} title={h ? fmtSimTime(h.at) : undefined}>
                 {done ? <CheckCircle2 size={10} /> : <Clock size={10} />} {STEP_LABEL[step]}
               </div>
             );
@@ -60,7 +60,7 @@ export function RequestTracker({ request }: { request: AssistanceRequest }) {
 
       <div style={{ fontSize: 10.5, color: 'var(--app-text-faint)', marginTop: 4 }}>
         {request.history.map((h, i) => (
-          <div key={i}>{fmtDateTimeIST(h.at)} — {STEP_LABEL[h.status]}{h.note ? ` · ${h.note}` : ''}</div>
+          <div key={i}>{fmtSimTime(h.at)} — {STEP_LABEL[h.status]}{h.note ? ` · ${h.note}` : ''}</div>
         ))}
       </div>
 

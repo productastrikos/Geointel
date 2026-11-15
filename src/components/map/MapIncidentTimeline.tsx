@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, History, RotateCcw } from 'lucide-react';
 import { useAfterActionReplay, type ReplayEvent } from '../../api/queries';
 import { eventLabel, eventCategory, isTimelineEvent, type EventCategory } from '../../lib/eventLabels';
-import { fmtDateTimeIST } from '../../lib/format';
+import { fmtSimTime } from '../../lib/format';
 import type { HazardMode } from '@shared';
 
 const CATEGORY_TONE: Record<EventCategory, string> = {
@@ -78,7 +78,7 @@ export function MapIncidentTimeline({
           <span className="map-timeline-dot" style={{ background: CATEGORY_TONE[eventCategory(current)] }} />
           <div>
             <div className="map-timeline-label">{eventLabel(current)}</div>
-            <div className="map-timeline-time">{fmtDateTimeIST(current.at)}</div>
+            <div className="map-timeline-time">{fmtSimTime(current.at)}</div>
           </div>
         </div>
         <button type="button" className="icon-btn sm" aria-label="Next event" disabled={clamped === events.length - 1} onClick={() => select(clamped + 1)}>
@@ -90,7 +90,7 @@ export function MapIncidentTimeline({
           <button
             key={`${e.kind}-${e.tick}-${i}`}
             type="button"
-            title={`${eventLabel(e)} — ${fmtDateTimeIST(e.at)}`}
+            title={`${eventLabel(e)} — ${fmtSimTime(e.at)}`}
             className={`map-timeline-tick ${i === clamped ? 'is-current' : ''}`}
             style={{ '--tick-color': CATEGORY_TONE[eventCategory(e)] } as React.CSSProperties}
             onClick={() => select(i)}

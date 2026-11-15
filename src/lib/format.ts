@@ -86,17 +86,31 @@ export function isIsoLike(v: unknown): v is string {
  * duplicated here per this codebase's convention of a tiny shared constant over a cross-package
  * import), used only to turn a sim timestamp into a "Day N" count for display. */
 const SIM_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+const IST_OFFSET_MS = 5.5 * 3_600_000;
+
+/** Splits elapsed ms (since `SIM_EPOCH_MS`, a UTC instant) into a day count and clock digits that
+ * are BOTH computed in the same IST-shifted frame — the bug this replaces computed `day` by flooring
+ * the raw UTC ms while computing `hh:mm` via a `timeZone: 'Asia/Kolkata'` conversion, two different
+ * reference frames that disagree for ~5.5h around every UTC day boundary: IST has already wrapped to
+ * the next day's 00:xx-05:xx while the UTC-floored day count hasn't incremented yet, so a strictly
+ * later tick could print an earlier-looking "D+N HH:MM" (confirmed on flood: Impact's elapsed time
+ * printed before Warning's). Flooring `istElapsed` for both `day` and the intra-day remainder keeps
+ * the two parts consistent, so the printed value is monotonic in elapsed time for every hazard. */
+function simDayAndClock(ms: number): { day: number; hhmm: string } {
+  const istElapsed = ms - SIM_EPOCH_MS + IST_OFFSET_MS;
+  const day = Math.max(0, Math.floor(istElapsed / 86_400_000));
+  const msIntoDay = ((istElapsed % 86_400_000) + 86_400_000) % 86_400_000;
+  const hh = String(Math.floor(msIntoDay / 3_600_000)).padStart(2, '0');
+  const mm = String(Math.floor((msIntoDay % 3_600_000) / 60_000)).padStart(2, '0');
+  return { day, hhmm: `${hh}${mm}` };
+}
 
 /** The operational-clock display for any timestamp this app produces — "D+1 0532 IST", the
  * standard exercise-day-relative, 24-hour, IST convention — never a raw ISO string (what an
  * operational-insight table cell or drawer field used to show verbatim for every "Requested at" /
  * "Dispatched at" / "Started at" style field), and never the viewer's own local timezone. */
 export function fmtSimTime(iso: string): string {
-  const ms = new Date(iso).getTime();
-  const day = Math.max(0, Math.floor((ms - SIM_EPOCH_MS) / 86_400_000));
-  const hhmm = new Date(ms)
-    .toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
-    .replace(/\D/g, '');
+  const { day, hhmm } = simDayAndClock(new Date(iso).getTime());
   return `D+${day} ${hhmm} IST`;
 }
 

@@ -3,7 +3,7 @@ import { Search, ChevronUp, ChevronDown, Download, MapPin } from 'lucide-react';
 import { useOperationalInsights, downloadExport } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 import { StatusChip, EmptyState } from '../ui/Primitives';
-import { fmtDateTime, fmtSimTime, isIsoLike } from '../../lib/format';
+import { fmtSimTime, isIsoLike } from '../../lib/format';
 
 function cell(v: string | number): string | number {
   return isIsoLike(v) ? fmtSimTime(v) : v;
@@ -58,7 +58,7 @@ export function OperationalInsightsTable({
           title, subtitle: `Operational insight · ${data.rows.length} rows`,
           sections: [{
             type: 'table', title,
-            data: { cols: [...columns, 'Reporting agency', 'Last updated'], rows: data.rows.map((r) => [...columns.map((c) => r.fields[c] ?? ''), r.reportingAgency, fmtDateTime(r.lastUpdatedAt)]) },
+            data: { cols: [...columns, 'Reporting agency', 'Last updated'], rows: data.rows.map((r) => [...columns.map((c) => r.fields[c] ?? ''), r.reportingAgency, fmtSimTime(r.lastUpdatedAt)]) },
           }],
         },
         format, hazard,
@@ -111,7 +111,7 @@ export function OperationalInsightsTable({
                         <Fragment key={k}><dt>{k}</dt><dd>{isIsoLike(v) ? fmtSimTime(v) : String(v)}</dd></Fragment>
                       ))}
                       <dt>Reporting agency</dt><dd>{r.reportingAgency}</dd>
-                      <dt>Last updated</dt><dd>{fmtDateTime(r.lastUpdatedAt)}</dd>
+                      <dt>Last updated</dt><dd>{fmtSimTime(r.lastUpdatedAt)}</dd>
                     </div>
                   ),
                 }) : undefined}

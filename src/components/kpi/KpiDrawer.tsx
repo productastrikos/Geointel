@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Download, X, Info, ArrowRight, Sparkles, Check, ShieldCheck, Clock } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { useKpiInsight, useApplyAdvisory, useKpiAdvisory } from '../../api/queries';
-import { fmtOf, fmtDateTimeIST, fmtUnit, fmtTrendPct } from '../../lib/format';
+import { fmtOf, fmtSimTime, fmtUnit, fmtTrendPct } from '../../lib/format';
 import { TrendChart } from './TrendChart';
 import { BreakdownChart } from './BreakdownChart';
 import { KpiStatusBadge } from './badges';
@@ -53,7 +53,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
       { label: 'Source / dataset', value: data.provenanceBlock.sourceDocument },
       { label: 'Method', value: data.provenanceBlock.provenance === 'derived' ? 'Derived (platform-calculated)' : 'Internal' },
       { label: 'Reporting area', value: data.provenanceBlock.reportingArea },
-      { label: 'Last updated', value: fmtDateTimeIST(data.provenanceBlock.lastUpdatedAt) },
+      { label: 'Last updated', value: fmtSimTime(data.provenanceBlock.lastUpdatedAt) },
       { label: 'Licence', value: data.provenanceBlock.licence },
       { label: 'Verification status', value: 'Not an official live feed' },
     ];
@@ -232,7 +232,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                       <dt>Source / dataset</dt><dd>{data.provenanceBlock.sourceDocument}</dd>
                       <dt>Method</dt><dd>{data.provenanceBlock.provenance === 'derived' ? 'Derived — platform-calculated from internal inputs' : 'Internal'}</dd>
                       <dt>Reporting area</dt><dd>{data.provenanceBlock.reportingArea}</dd>
-                      <dt>Last updated</dt><dd><Clock size={11} style={{ verticalAlign: -1, marginRight: 3 }} />{fmtDateTimeIST(data.provenanceBlock.lastUpdatedAt)}</dd>
+                      <dt>Last updated</dt><dd><Clock size={11} style={{ verticalAlign: -1, marginRight: 3 }} />{fmtSimTime(data.provenanceBlock.lastUpdatedAt)}</dd>
                       <dt>Licence</dt><dd>{data.provenanceBlock.licence}</dd>
                       <dt>Verification status</dt><dd>Not an official live feed. Source reference: {data.provenanceBlock.sourceDocument}.</dd>
                       {data.provenanceBlock.derivedFrom && (

@@ -9,7 +9,7 @@ import { useSimIncidents, useSimAssistanceRequests } from '../../store/simulatio
 import { MapPanel } from '../map/MapPanel';
 import { getMapRegion } from '../../lib/mapRegions';
 import { ProvenanceChip } from '../kpi/badges';
-import { fmtDateTimeIST } from '../../lib/format';
+import { fmtSimTime } from '../../lib/format';
 import { RequestTracker } from './RequestTracker';
 import { ResponseProgressBar } from './ResponseProgressBar';
 import { accessibilityFor, situationSummary, incidentAdvisory, responseStages } from '../../lib/incidentAdvisory';
@@ -56,7 +56,7 @@ export function IncidentDrawer() {
             cols: ['Field', 'Value'],
             rows: [
               ['Incident ID', incident.id], ['Type', incident.typeLabel], ['Location', incident.location.placeName],
-              ['Severity', incident.severity], ['Reported at', fmtDateTimeIST(incident.reportedAt)],
+              ['Severity', incident.severity], ['Reported at', fmtSimTime(incident.reportedAt)],
               ['Reporting agency', incident.reportingAgency], ['Verification status', incident.verificationStatus],
               ['Status', incident.status], ['Data provenance', 'Internal'],
             ],
@@ -67,7 +67,7 @@ export function IncidentDrawer() {
           data: {
             cols: ['Request ID', 'Type', 'Status', 'Agency', 'Requested at', 'Outcome', 'Source entity', 'Provenance'],
             rows: linkedRequests.map((r) => [
-              r.id, r.assistanceTypeLabel, r.status, r.requestingAgency, fmtDateTimeIST(r.requestedAt),
+              r.id, r.assistanceTypeLabel, r.status, r.requestingAgency, fmtSimTime(r.requestedAt),
               r.outcome ?? '—', 'Rule engine', 'Internal',
             ]),
           },
@@ -104,7 +104,7 @@ export function IncidentDrawer() {
               <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{incident.status}</dd>
               <dt>Verification</dt><dd style={{ textTransform: 'capitalize' }}>{incident.verificationStatus}</dd>
               <dt>Reporting agency</dt><dd>{incident.reportingAgency}</dd>
-              <dt>Reported</dt><dd>{fmtDateTimeIST(incident.reportedAt)}</dd>
+              <dt>Reported</dt><dd>{fmtSimTime(incident.reportedAt)}</dd>
               <dt>Accessibility</dt><dd><span className={`status-chip status-chip-${access.tone}`}>{access.label}</span></dd>
               <dt>Affected</dt><dd>{incident.counts.affected.toLocaleString('en-IN')}</dd>
               <dt>Stranded</dt><dd>{incident.counts.stranded.toLocaleString('en-IN')}</dd>

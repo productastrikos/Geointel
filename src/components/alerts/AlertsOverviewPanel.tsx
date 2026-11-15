@@ -5,7 +5,7 @@ import { useStore } from '../../store/uiStore';
 import { useSimAlerts, useSimTick } from '../../store/simulationStore';
 import { useAcknowledgeAlert } from '../../api/queries';
 import { StatusChip } from '../ui/Primitives';
-import { fmtDateTimeIST } from '../../lib/format';
+import { fmtSimTime } from '../../lib/format';
 import type { AlertRecord, AlertSeverityValue, AlertStatusValue, KpiModule } from '@shared';
 
 const SEVERITY_TONE: Record<AlertSeverityValue, 'danger' | 'warning' | 'info' | 'neutral'> = {
@@ -163,7 +163,7 @@ export function AlertsOverviewPanel() {
                     </td>
                     <td>{MODULE_LABEL[a.module]}</td>
                     <td style={{ textTransform: 'capitalize' }}>{a.status}</td>
-                    <td style={{ fontSize: 11, color: 'var(--app-text-faint)' }} title={fmtDateTimeIST(a.raisedAt)}>
+                    <td style={{ fontSize: 11, color: 'var(--app-text-faint)' }} title={fmtSimTime(a.raisedAt)}>
                       {ageFromTicks(a.raisedAtTick, tick)}
                     </td>
                   </tr>

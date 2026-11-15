@@ -9,7 +9,7 @@ import { OperationalInsightsTable } from '../../components/tables/OperationalIns
 import { useScenario, useModuleKpis, useAfterActionReplay } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
 import { useTokens } from '../../lib/tokens';
-import { fmtSimTime, fmtDateTimeIST } from '../../lib/format';
+import { fmtSimTime } from '../../lib/format';
 
 const EVENT_LABEL: Record<string, string> = {
   'hazard.onset': 'Hazard onset', main_shock: 'Main shock', warning: 'Early warning issued',
@@ -83,7 +83,7 @@ export default function Execution() {
                 <span className="tl-dot" />
                 <div>
                   <div className="tl-text">{EVENT_LABEL[e.kind] ?? e.kind}</div>
-                  <div className="tl-meta">{fmtDateTimeIST(e.at)}</div>
+                  <div className="tl-meta">{fmtSimTime(e.at)}</div>
                 </div>
               </li>
             ))}

@@ -12,7 +12,7 @@ import { MapPanel } from '../map/MapPanel';
 import { getMapRegion } from '../../lib/mapRegions';
 import { TrendChart } from '../kpi/TrendChart';
 import { ProvenanceChip } from '../kpi/badges';
-import { fmtDateTimeIST } from '../../lib/format';
+import { fmtSimTime } from '../../lib/format';
 import { ALERT_ACTION_TEMPLATES } from './alertActionTemplates';
 import type { KpiModule } from '@shared';
 
@@ -85,7 +85,7 @@ export function AlertDrawer() {
               <dt>Module</dt><dd>{MODULE_LABEL[alert.module]}</dd>
               <dt>Hazard</dt><dd style={{ textTransform: 'capitalize' }}>{alert.hazard}</dd>
               {alert.place && <><dt>Location</dt><dd>{alert.place}</dd></>}
-              <dt>Raised</dt><dd>{fmtDateTimeIST(alert.raisedAt)} · {ageFromTicks(alert.raisedAtTick, tick)}</dd>
+              <dt>Raised</dt><dd>{fmtSimTime(alert.raisedAt)} · {ageFromTicks(alert.raisedAtTick, tick)}</dd>
               <dt>Source</dt><dd>Rule engine &ldquo;{alert.rule}&rdquo;</dd>
               {alert.peopleAffected !== undefined && <><dt>People affected</dt><dd>{alert.peopleAffected.toLocaleString('en-IN')}</dd></>}
               {alert.assetsAffected !== undefined && <><dt>Assets affected</dt><dd>{alert.assetsAffected}</dd></>}
@@ -185,7 +185,7 @@ export function AlertDrawer() {
             <ul className="list-plain">
               {alert.history.slice().reverse().map((h, i) => (
                 <li key={i} style={{ fontSize: 11.5, padding: '4px 0', color: 'var(--app-text-faint)' }}>
-                  <span style={{ textTransform: 'capitalize', color: 'var(--app-text)' }}>{h.kind.replace('_', ' ')}</span> — {fmtDateTimeIST(h.at)}
+                  <span style={{ textTransform: 'capitalize', color: 'var(--app-text)' }}>{h.kind.replace('_', ' ')}</span> — {fmtSimTime(h.at)}
                   {h.note ? ` · ${h.note}` : ''}
                 </li>
               ))}
@@ -231,7 +231,7 @@ export function AlertDrawer() {
             </>
           )}
           {alert.status === 'resolved' && (
-            <span style={{ fontSize: 11, color: 'var(--app-text-faint)' }}><Clock size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />Resolved {alert.resolvedAt ? fmtDateTimeIST(alert.resolvedAt) : ''}</span>
+            <span style={{ fontSize: 11, color: 'var(--app-text-faint)' }}><Clock size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />Resolved {alert.resolvedAt ? fmtSimTime(alert.resolvedAt) : ''}</span>
           )}
         </footer>
       </aside>

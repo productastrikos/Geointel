@@ -51,4 +51,24 @@ describe('fmtSimTime', () => {
     const iso = new Date(SIM_EPOCH_MS + 86_400_000 + 2 * 3600 * 1000).toISOString(); // +1 day, 02:00 UTC = 07:30 IST
     expect(fmtSimTime(iso)).toBe('D+1 0730 IST');
   });
+
+  /** The bug this guards: `day` used to be floored from raw UTC elapsed ms while `hh:mm` came from a
+   * separate IST `Intl` conversion — two different reference frames that disagree for ~5.5h around
+   * every UTC day boundary, so a strictly later instant could print an earlier-looking "D+N HH:MM"
+   * (confirmed on flood: Impact's displayed time printed before Warning's own). */
+  it('never prints an earlier D+N/HH:MM for a later instant, across a UTC day boundary', () => {
+    const toMinutes = (label: string) => {
+      const m = /^D\+(\d+) (\d{2})(\d{2}) IST$/.exec(label);
+      if (!m) throw new Error(`unexpected format: ${label}`);
+      return Number(m[1]) * 1440 + Number(m[2]) * 60 + Number(m[3]);
+    };
+    let prev = -Infinity;
+    // Sweep every 5 minutes across 3 full days — crosses the UTC day boundary (and the ~5.5h IST-vs-UTC
+    // skew window around it) many times over.
+    for (let ms = SIM_EPOCH_MS; ms < SIM_EPOCH_MS + 3 * 86_400_000; ms += 5 * 60_000) {
+      const minutes = toMinutes(fmtSimTime(new Date(ms).toISOString()));
+      expect(minutes, `at ms=${ms}`).toBeGreaterThanOrEqual(prev);
+      prev = minutes;
+    }
+  });
 });
