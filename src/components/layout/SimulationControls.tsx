@@ -1,10 +1,9 @@
 import { Pause, Play, RotateCcw, Snowflake, Theater, XCircle, LogOut } from 'lucide-react';
 import { useStore } from '../../store/uiStore';
-import { useSimControls, useSimTick, useSimAt, useSimIncidents } from '../../store/simulationStore';
+import { useSimControls, useSimTick, useSimIncidents } from '../../store/simulationStore';
 import { useSimulationControl, useDemoShowRejectedPath } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
-import { fmtSimTime } from '../../lib/format';
-import { phaseForTick, PHASE_LABEL } from '../../lib/phase';
+import { phaseForTick, PHASE_LABEL, displaySimClock } from '../../lib/phase';
 
 const SPEEDS: (1 | 10 | 60)[] = [1, 10, 60];
 type Phase = 'warning' | 'impact' | 'peak_response' | 'recovery';
@@ -24,7 +23,6 @@ export function SimulationControls() {
   const hazardMode = useStore((s) => s.hazardMode);
   const { paused, frozen, speed, connected, demoMode } = useSimControls(hazardMode);
   const tick = useSimTick(hazardMode);
-  const at = useSimAt(hazardMode);
   const control = useSimulationControl();
   const canControl = useCan('controlSimulation');
   const incidents = useSimIncidents(hazardMode);
@@ -58,7 +56,7 @@ export function SimulationControls() {
     );
   }
 
-  const timeLabel = at ? fmtSimTime(at) : 'D+0 ---- IST';
+  const timeLabel = displaySimClock(tick);
   const phase = PHASE_LABEL[phaseForTick(hazardMode, tick)];
 
   return (
