@@ -8,7 +8,7 @@ import { advanceAutoAssistance } from './autoAssistance.js';
 import { advanceRoutineMissions } from './routineMissions.js';
 import {
   chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter,
-  cycloneWindSpeedKmh, WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS,
+  cycloneWindSpeedKmh, WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS, scenarioPhase,
 } from './realism.js';
 import { roadClearanceHoursRemaining } from './roadClearance.js';
 import { deriveHumanitarianNeeds } from './humanitarianNeeds.js';
@@ -62,6 +62,35 @@ function recomputeCampOccupancy(state: SimulationState) {
   for (const camp of state.reliefCamps) {
     camp.occupancy = Object.values(camp.assignedFrom).reduce((sum, n) => sum + n, 0);
   }
+}
+
+/** Camp occupancy only ever climbed (`assignEvacueesToCamps` below is the one way in, and nothing
+ * released anyone) — flat-pinned at a ceiling once full, never easing even deep into a 24h+ run. This
+ * is the one way out: a small per-tick chance some of a village's sheltered people resettle home once
+ * it's genuinely safe to, modelled on the same "own independently-seeded stream" convention as the
+ * other probabilistic rules above. Deliberately does NOT touch `village.evacuated` (several other rules
+ * rely on it only ever rising — see `applyFreshWaveToVillages`'s own comment); it only reduces how many
+ * of those already-evacuated people are still actually in a camp right now. */
+function advanceShelterResettlement(state: SimulationState) {
+  if (state.reliefCamps.length === 0) return;
+  // Not while the risk itself is still rising/landfall is ongoing (warning/impact) — only once the
+  // scenario is at least at Peak response, matching "don't release people mid-peak-response from a
+  // cyclone shelter while landfall is still ongoing" as the floor, not the ceiling, of when it's safe.
+  const phase = scenarioPhase(state);
+  if (phase === 'warning' || phase === 'impact') return;
+  const rng = createRng(`${state.seed}:${state.tick}:shelter-resettlement`);
+  let changed = false;
+  for (const camp of state.reliefCamps) {
+    for (const villageId of Object.keys(camp.assignedFrom)) {
+      const have = camp.assignedFrom[villageId];
+      if (have <= 0) continue;
+      if (rng() >= 0.01) continue;
+      const release = Math.max(1, Math.round(have * 0.05));
+      camp.assignedFrom[villageId] = Math.max(0, have - release);
+      changed = true;
+    }
+  }
+  if (changed) recomputeCampOccupancy(state);
 }
 
 /** `state.cutoffVillages` (the table/map/NDRF-routing list) is derived fresh from `state.villages`'
@@ -778,7 +807,11 @@ function advanceLandslideRainfall(state: SimulationState) {
 function advanceLandslideDynamics(state: SimulationState, rng: Rng) {
   if (state.tick >= LANDSLIDE_CLEARANCE_START_TICK) {
     for (const r of state.roads) {
-      if (r.status === 'blocked' && rng() < 0.006) setRoadStatus(state, r.id, 'open', state.tick);
+      // Gated on the same clearance countdown the card/table display (roadClearanceHoursRemaining),
+      // not an independent roll — previously a road could show "0h remaining" for many ticks while
+      // this separate ~0.6%/tick chance hadn't yet fired, the identical ETA/status desync already
+      // fixed for movers. Once the countdown reaches 0, reopening fires on the very next check.
+      if (r.status === 'blocked' && roadClearanceHoursRemaining(state, r) <= 0) setRoadStatus(state, r.id, 'open', state.tick);
     }
   }
   const anyBlocked = state.roads.some((r) => r.status === 'blocked');
@@ -830,7 +863,8 @@ function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (
   // the same "falls gradually toward Recovery" shape every other hazard already has.
   if (state.tick >= 400) {
     for (const r of state.roads) {
-      if (r.status === 'blocked' && rng() < 0.004) setRoadStatus(state, r.id, 'open', state.tick);
+      // Same countdown-gated reopen as landslide's clearance above, not an independent roll.
+      if (r.status === 'blocked' && roadClearanceHoursRemaining(state, r) <= 0) setRoadStatus(state, r.id, 'open', state.tick);
     }
   }
 }
@@ -841,7 +875,12 @@ function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (
  * 0 available, permanently. This is the one place a `Deployed` asset recovers: after a plausible
  * mission duration since `deployedAtTick`, it returns to `Available` — the same "every deployment
  * eventually releases" invariant the assistance flow already holds, extended to this older flow too. */
-const LEGACY_ASSET_RETURN_TICKS = 2400;
+// A round trip (mobilisation + on-task + return) in the 4-16h range — the same order of magnitude as
+// `assistance.ts`'s own mobilisationHrs+travelHrs for a comparable asset-backed mission — rather than
+// the old flat 2400-tick (432 simulated hour / 18-day) threshold, which never fired within any run a
+// demo or the audit's 24h window could reach, reading as "every asset deployed forever, none recycle."
+const LEGACY_ASSET_RETURN_MIN_TICKS = Math.round(4 * TICKS_PER_SIMULATED_HOUR);
+const LEGACY_ASSET_RETURN_SPAN_TICKS = Math.round(12 * TICKS_PER_SIMULATED_HOUR);
 function advanceLegacyAssetReturns(state: SimulationState) {
   for (const a of state.assets) {
     if (a.status !== 'Deployed' && a.status !== 'En-route') continue;
@@ -853,7 +892,12 @@ function advanceLegacyAssetReturns(state: SimulationState) {
     // A seed-time Deployed/En-route asset (the fixture's own starting snapshot) has no `deployedAtTick`
     // at all — treat it as deployed since tick 0, otherwise it would never be eligible to return either.
     const since = a.deployedAtTick ?? 0;
-    if (state.tick - since >= LEGACY_ASSET_RETURN_TICKS) {
+    // Stable per-asset duration (not redrawn every tick) so a given deployment's return time doesn't
+    // wobble from one tick to the next — hashed from id+since rather than a per-tick rng() call.
+    let h = 0;
+    for (const ch of `${a.id}:${since}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const duration = LEGACY_ASSET_RETURN_MIN_TICKS + (h % LEGACY_ASSET_RETURN_SPAN_TICKS);
+    if (state.tick - since >= duration) {
       a.status = 'Available';
       a.deployedAtTick = undefined;
     }
@@ -943,6 +987,7 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   if (state.hazard === 'seismic') advanceSeismicDynamics(state, rng, recordEvent);
   advanceFreshWave(state, rng, recordEvent);
   assignEvacueesToCamps(state);
+  advanceShelterResettlement(state);
   advanceMovers(state);
   advanceNdrfPositions(state);
   advanceNdrfTeamReturns(state);
