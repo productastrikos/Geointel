@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Polyline, Polygon, Circle, CircleMarker, Tooltip } from 'react-leaflet';
+import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip } from 'react-leaflet';
+import L from 'leaflet';
 import { Globe2, ArrowLeft, Presentation } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/ui/Primitives';
@@ -8,7 +9,7 @@ import { HazardHeaderCard } from '../../components/kpi/HazardHeaderCard';
 import { OverviewAdvisoryPanel } from '../../components/advisory/OverviewAdvisoryPanel';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { AlertsSummaryCard } from '../../components/alerts/AlertsSummaryCard';
-import { MapPanel, LegendRow, LayerToggle } from '../../components/map/MapPanel';
+import { MapPanel, LegendRow, LayerToggle, QuickZoomBar, type MapBasemap } from '../../components/map/MapPanel';
 import { MoversLayer, AssetLayerPanel } from '../../components/map/MoversLayer';
 import { SelectedAssetCard } from '../../components/map/SelectedAssetCard';
 import { CctvFeedPanel } from '../../components/map/CctvFeedPanel';
@@ -24,7 +25,7 @@ import { getMapRegion } from '../../lib/mapRegions';
 import { locateEvent } from '../../lib/eventLocation';
 import { buildBriefingSteps } from '../../lib/briefingSteps';
 import { useStore } from '../../store/uiStore';
-import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt } from '../../store/simulationStore';
+import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 import { fmtSimTime } from '../../lib/format';
 import type { HazardMode, MovingAsset } from '@shared';
@@ -56,6 +57,39 @@ const INFRA_LABEL: Record<HazardMode, string> = {
   flood: 'Critical infrastructure', cyclone: 'Ports & maritime infrastructure',
   landslide: 'Critical infrastructure', seismic: 'Critical infrastructure',
 };
+// Clearest default basemap per hazard (brief A2 §3) — Satellite's own labels layer already carries
+// place/boundary names (see MapPanel's ESRI_IMAGERY_LABELS), so this is a readability choice, not a
+// labels-vs-no-labels one: Terrain's shaded relief is what actually matters for a hazard where slope
+// or elevation drives the story (river valleys for flood, hillslope for landslide); Satellite's real
+// imagery best shows coastline/ports (cyclone) and the built-up urban fabric relevant to collapsed
+// structures (seismic). The viewer's own saved choice (if any) still overrides this on return visits.
+const BASEMAP_BY_HAZARD: Record<HazardMode, MapBasemap> = {
+  flood: 'terrain', cyclone: 'satellite', landslide: 'terrain', seismic: 'satellite',
+};
+// Quick-zoom targets (brief A2 §8) — real coordinates taken from each hazard's own fixture data
+// (settlement/sensor positions), not invented.
+const QUICK_ZOOM_BY_HAZARD: Record<HazardMode, { label: string; pos: [number, number]; zoom: number }[]> = {
+  flood: [{ label: 'Pasighat', pos: [28.07, 95.33], zoom: 12 }],
+  cyclone: [{ label: 'Dwarka', pos: [22.24, 68.97], zoom: 12 }, { label: 'Porbandar', pos: [21.64, 69.6], zoom: 12 }],
+  landslide: [{ label: 'Tawang', pos: [27.59, 91.86], zoom: 12 }, { label: 'NH 13', pos: [27.5, 92.11], zoom: 12 }],
+  seismic: [{ label: 'Itanagar–Naharlagun', pos: [27.1, 93.68], zoom: 12 }],
+};
+
+// A camera glyph, not a plain dot (brief A2 §2) — colour still carries online/offline the same way
+// every other status marker on this map does, so the legend stays consistent.
+const cctvIconCache = new Map<string, L.DivIcon>();
+function cctvIcon(online: boolean): L.DivIcon {
+  const key = online ? 'on' : 'off';
+  let icon = cctvIconCache.get(key);
+  if (!icon) {
+    icon = L.divIcon({
+      className: 'map-cctv-marker-icon', html: `<div class="map-cctv-marker-glyph ${online ? 'is-online' : 'is-offline'}">📷</div>`,
+      iconSize: [24, 24], iconAnchor: [12, 12],
+    });
+    cctvIconCache.set(key, icon);
+  }
+  return icon;
+}
 
 
 export default function SituationalAwareness() {
@@ -75,13 +109,15 @@ export default function SituationalAwareness() {
   const coreTiles = useCoreTiles(hazardMode);
   const hazardTiles = useHazardTiles(hazardMode);
 
-  // Only the essentials are on by default (brief §6: "do not display every layer simultaneously") —
-  // the national/state overview should read clearly in seconds, with everything else a deliberate
-  // opt-in via the toggles below, not a pre-loaded wall of markers.
-  const [layers, setLayers] = useState({
+  // Default layers per the hardening pass: incidents/requests, affected settlements, hospitals &
+  // evacuation centres, road status and the hazard footprint are all ON by default — a first-time
+  // viewer needs to see the response, not an empty map. Sensors, infra/ports and CCTV stay a
+  // deliberate opt-in (raw sensor feeds and camera/port detail are secondary to the response picture).
+  const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: false, roads: false, infra: false, cctv: false,
-  });
+    sensors: false, shelters: true, roads: true, infra: false, cctv: false,
+  };
+  const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
   // Every asset-type layer visible by default — this is the one map whose whole point is showing
   // rescue/relief activity, so movers start on rather than behind an extra opt-in click.
@@ -101,6 +137,17 @@ export default function SituationalAwareness() {
   const selectedAssetRecord = selectedAsset ? scenario.assets.find((a) => a.moverId === selectedAsset.id) : undefined;
   const selectedAssetRequest = selectedAsset ? liveAssistanceRequests.find((r) => r.moverId === selectedAsset.id) : undefined;
   const liveAt = useSimAt(hazardMode);
+  // "Restart at Peak response" (and jumping to an earlier phase) snaps the engine's tick backward —
+  // a real re-run of the scenario, so the map's layer toggles should snap back to their defaults
+  // with it, rather than carrying over whatever a presenter had opened/closed in the prior run.
+  // A small backward step doesn't count (ordinary tick jitter never happens, but stay conservative).
+  const tick = useSimTick(hazardMode);
+  const prevTickRef = useRef(tick);
+  useEffect(() => {
+    if (tick < prevTickRef.current - 5) setLayers(DEFAULT_LAYERS);
+    prevTickRef.current = tick;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick]);
 
   function toggleMoverKind(kind: MovingAsset['kind'], on: boolean) {
     setVisibleMoverKinds((prev) => {
@@ -256,7 +303,7 @@ export default function SituationalAwareness() {
               <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
               <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
               <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} />
-              <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label="CCTV cameras" />
+              <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV cameras (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} />
             </>
           )
         }
@@ -264,7 +311,7 @@ export default function SituationalAwareness() {
         {mapView === 'india' ? (
           <IndiaOverviewMap
             arunachalSummary={arunachalSummary} gujaratSummary={gujaratSummary} onSelectState={openState}
-            overlay={briefingActive && <BriefingStepCard title={currentBriefingStep.title} summary={currentBriefingStep.summary} />}
+            overlay={briefingActive && <BriefingStepCard title={currentBriefingStep.title} summary={currentBriefingStep.summary} onClose={exitBriefing} />}
           />
         ) : (
         <MapPanel
@@ -275,7 +322,7 @@ export default function SituationalAwareness() {
           fitTargets={fitTargets}
           height={540}
           titleText={scenario.region}
-          defaultBasemap="satellite"
+          defaultBasemap={BASEMAP_BY_HAZARD[hazardMode]}
           overlay={(
             <>
               {selectedAsset && (
@@ -301,6 +348,7 @@ export default function SituationalAwareness() {
                 <BriefingStepCard
                   title={currentBriefingStep.title} summary={currentBriefingStep.summary}
                   liveIncidents={liveIncidents} liveAssistanceRequests={liveAssistanceRequests}
+                  onClose={exitBriefing}
                 />
               )}
             </>
@@ -312,9 +360,11 @@ export default function SituationalAwareness() {
               <LegendRow color={mt.success} label="Open / live" />
               <LegendRow color={mt.faint} label="Offline" />
               <LegendRow color={mt.accent} label="Teams / vehicles" shape="dot" />
+              {layers.cctv && <LegendRow color={mt.success} label="CCTV camera (online / offline)" shape="dot" />}
             </>
           }
         >
+          <QuickZoomBar resetTo={{ center: scenario.center, zoom: scenario.zoom }} buttons={QUICK_ZOOM_BY_HAZARD[hazardMode]} />
           {layers.footprint && scenario.footprint.track && (
             <Polyline positions={scenario.footprint.track as any} pathOptions={{ color: mt.danger, weight: 3, dashArray: '6 6' }} />
           )}
@@ -339,18 +389,14 @@ export default function SituationalAwareness() {
             );
           })}
 
-          {layers.cctv && scenario.sensors.filter((s) => s.kind === 'cctv').map((s) => {
-            const c = s.status === 'live' ? mt.success : mt.faint;
-            return (
-              <CircleMarker
-                key={s.id} center={s.pos as any} radius={6}
-                pathOptions={{ color: c, fillColor: c, fillOpacity: 0.9, weight: 2 }}
-                eventHandlers={{ click: () => setSelectedCameraId(s.id) }}
-              >
-                <Tooltip>{s.name} — {s.status === 'live' ? 'Online' : 'Offline'}</Tooltip>
-              </CircleMarker>
-            );
-          })}
+          {layers.cctv && scenario.sensors.filter((s) => s.kind === 'cctv').map((s) => (
+            <Marker
+              key={s.id} position={s.pos as any} icon={cctvIcon(s.status === 'live')}
+              eventHandlers={{ click: () => setSelectedCameraId(s.id) }}
+            >
+              <Tooltip>{s.name} — {s.status === 'live' ? 'Online' : 'Offline'} · click for feed</Tooltip>
+            </Marker>
+          ))}
 
           {scenario.settlements.filter((s) => s.kind === 'village' || s.kind === 'town').map((s) => (
             layers.villages && (

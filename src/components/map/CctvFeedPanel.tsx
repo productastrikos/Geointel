@@ -44,7 +44,7 @@ export function CctvFeedPanel({
         )}
         {!clipMissing && (
           <div className="map-cctv-overlay">
-            <span>EXERCISE FOOTAGE · NOT LIVE</span>
+            <span>Recorded footage</span>
             <span>{lastFrameAt}</span>
           </div>
         )}

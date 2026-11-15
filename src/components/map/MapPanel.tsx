@@ -143,6 +143,28 @@ function useFitAll(targets: LatLng[]) {
   return fitNow;
 }
 
+/** "Reset view" + per-hazard quick-zoom buttons to a named place (brief A2 §8) — rendered inside
+ * `MapContainer`'s own children (like `FitAllButton`) so it can call `useMap()` directly rather than
+ * needing the parent to hold a Leaflet map ref. */
+export function QuickZoomBar({ resetTo, buttons }: {
+  resetTo: { center: LatLng; zoom: number };
+  buttons: { label: string; pos: LatLng; zoom: number }[];
+}) {
+  const map = useMap();
+  return (
+    <div className="map-quickzoom-bar">
+      <button type="button" className="map-quickzoom-btn" onClick={() => map.setView(resetTo.center as any, resetTo.zoom)}>
+        Reset view
+      </button>
+      {buttons.map((b) => (
+        <button key={b.label} type="button" className="map-quickzoom-btn" onClick={() => map.setView(b.pos as any, b.zoom)}>
+          {b.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function FitAllButton({ targets }: { targets: LatLng[] }) {
   const fitNow = useFitAll(targets);
   if (targets.length === 0) return null;
