@@ -20,14 +20,19 @@ export function AppRoutes() {
           </RequireAuth>
         }
       >
-        <Route path="/" element={<Navigate to="/situational-awareness" replace />} />
-        <Route path="/situational-awareness" element={<SituationalAwareness />} />
-        <Route path="/resources" element={<Resources />} />
-        <Route path="/ndrf" element={<Ndrf />} />
-        <Route path="/operations" element={<Operations />} />
-        <Route path="/after-action" element={<AfterAction />} />
+        <Route path="/" element={<Navigate to="/situational-awareness/overview" replace />} />
+        <Route path="/situational-awareness" element={<Navigate to="/situational-awareness/overview" replace />} />
+        <Route path="/situational-awareness/:section" element={<SituationalAwareness />} />
+        <Route path="/resources" element={<Navigate to="/resources/assets" replace />} />
+        <Route path="/resources/:section" element={<Resources />} />
+        <Route path="/ndrf" element={<Navigate to="/ndrf/teams" replace />} />
+        <Route path="/ndrf/:section" element={<Ndrf />} />
+        <Route path="/operations" element={<Navigate to="/operations/plans" replace />} />
+        <Route path="/operations/:section" element={<Operations />} />
+        <Route path="/after-action" element={<Navigate to="/after-action/analytics" replace />} />
+        <Route path="/after-action/:tab" element={<AfterAction />} />
         <Route path="/sources" element={<Sources />} />
-        <Route path="*" element={<Navigate to="/situational-awareness" replace />} />
+        <Route path="*" element={<Navigate to="/situational-awareness/overview" replace />} />
       </Route>
     </Routes>
   );

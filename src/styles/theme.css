@@ -514,6 +514,20 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .nav-item svg          { flex-shrink:0; transition:color .15s ease, transform .2s ease; }
 .nav-item:hover svg    { transform:translateX(1px); }
 
+.nav-group { display:flex; flex-direction:column; }
+.nav-group-toggle { justify-content:flex-start; }
+.nav-item-label { flex:1; }
+.nav-group-chevron { transition:transform .18s ease; flex-shrink:0; }
+.nav-group-chevron.is-open { transform:rotate(180deg); }
+.nav-sublist { display:flex; flex-direction:column; gap:1px; padding:2px 0 4px 34px; }
+.nav-subitem {
+  display:block; padding:7px 10px; border-radius:7px; text-decoration:none;
+  font-family:'Lato',sans-serif; font-size:12.5px; font-weight:500; line-height:1.3;
+  color:var(--app-text-faint); transition:color .15s ease, background .15s ease;
+}
+.nav-subitem:hover  { background:var(--app-accent-bg); color:var(--app-text); }
+.nav-subitem.active { background:var(--app-accent-bg); color:var(--app-accent); font-weight:600; }
+
 .nav-count {
   margin-left:auto; min-width:20px; height:18px; padding:0 6px; border-radius:999px;
   background:var(--app-accent-bg); color:var(--app-accent); font-size:11px; font-weight:700;
