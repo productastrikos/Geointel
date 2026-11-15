@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import type { LatLng } from '@shared';
+import type { LatLng, ScenarioData } from '@shared';
 
 export type MoverKind = 'team' | 'vehicle' | 'boat' | 'helicopter';
 
@@ -66,6 +66,26 @@ export function pathLengthKm(path: LatLng[]): number {
   let total = 0;
   for (let i = 1; i < path.length; i += 1) total += haversineKm(path[i - 1], path[i]);
   return total;
+}
+
+const NEAREST_PLACE_RADIUS_KM = 5;
+
+/** Engine positions are raw lat/lng, not a place name — there is no reverse-geocoder here, only the
+ * scenario's own named settlements/infra points. This finds the closest one and reports it honestly
+ * as "near <name>" rather than claiming an exact match; outside `NEAREST_PLACE_RADIUS_KM` nothing is
+ * named and the caller falls back to coordinates, since inventing a place that far off would mislead. */
+export function nearestNamedPlace(pos: LatLng, scenario: Pick<ScenarioData, 'settlements' | 'infraPoints'>): string | null {
+  let bestName: string | null = null;
+  let bestKm = NEAREST_PLACE_RADIUS_KM;
+  for (const s of scenario.settlements) {
+    const d = haversineKm(pos, s.pos);
+    if (d < bestKm) { bestKm = d; bestName = s.name; }
+  }
+  for (const p of scenario.infraPoints) {
+    const d = haversineKm(pos, p.pos);
+    if (d < bestKm) { bestKm = d; bestName = p.name; }
+  }
+  return bestName;
 }
 
 /** Bearing in degrees (0 = north, clockwise) from `a` to `b` — used to rotate the marker icon so it

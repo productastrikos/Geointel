@@ -287,6 +287,7 @@ export default function SituationalAwareness() {
                   following={followingId === selectedAsset.id}
                   onToggleFollow={() => setFollowingId((f) => (f === selectedAsset.id ? null : selectedAsset.id))}
                   onClose={() => { setSelectedAssetId(null); setFollowingId(null); }}
+                  scenario={scenario}
                 />
               )}
               {selectedCameraId && (() => {
