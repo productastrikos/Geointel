@@ -108,6 +108,7 @@ export async function loadModuleKpis(scenarioId: string, moduleDb: KpiModuleKey,
       displayType: k.displayType.toLowerCase() as KpiTileDef['displayType'], insightKind: k.insightKind ?? undefined,
       polarity, thresholdWarning: k.thresholdWarning ?? undefined, thresholdCritical: k.thresholdCritical ?? undefined,
       comparisonPeriodLabel: k.comparisonPeriodLabel,
+      sourceEntity: k.sourceEntity, sourceDocument: k.sourceDocument,
     });
   }
   return out;

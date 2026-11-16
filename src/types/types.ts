@@ -137,6 +137,11 @@ export interface KpiTileDef {
   thresholdWarning?: number;
   thresholdCritical?: number;
   comparisonPeriodLabel: string;
+  /** Same two columns the drawer's provenanceBlock already shows (brief Phase 6: ⓘ popover on every
+   * KPI tile must agree with the drawer and the Sources page) — cheap to add here since the row that
+   * builds this tile already has them loaded. */
+  sourceEntity: string;
+  sourceDocument: string;
 }
 
 // ---- Alert engine (rule-generated, stateful, lives on SimulationState — see simulation/alerts.ts) ----

@@ -34,6 +34,7 @@ function LiveKpiCard({ k, icons, defaultIcon: DefaultIcon, liveValue, kpiHistory
       description={k.description} rawValue={displayed} target={k.target} polarity={k.polarity}
       thresholdWarning={k.thresholdWarning} thresholdCritical={k.thresholdCritical}
       comparisonPeriodLabel={liveTrend ? `~60 ticks ago` : k.comparisonPeriodLabel} fmt={k.fmt}
+      sourceEntity={k.sourceEntity} sourceDocument={k.sourceDocument}
     />
   );
 }

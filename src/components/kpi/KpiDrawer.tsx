@@ -6,6 +6,7 @@ import { useStore, type KpiOpen } from '../../store/uiStore';
 import { useKpiInsight, useApplyAdvisory, useKpiAdvisory } from '../../api/queries';
 import { fmtOf, fmtSimTime, fmtUnit, fmtTrendPct } from '../../lib/format';
 import { TrendChart } from './TrendChart';
+import { SourcePopover } from '../ui/SourcePopover';
 import { BreakdownChart } from './BreakdownChart';
 import { KpiStatusBadge } from './badges';
 import { OperationalInsightsTable } from '../tables/OperationalInsightsTable';
@@ -178,7 +179,13 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                       {/* Trend */}
                       <section className="kpi-well">
                         <div className="kpi-well-head">
-                          <h3 className="kpi-sec-title">Trend &amp; prediction</h3>
+                          <h3 className="kpi-sec-title">
+                            Trend &amp; prediction
+                            <SourcePopover
+                              entity={data.provenanceBlock.sourceEntity} document={data.provenanceBlock.sourceDocument}
+                              provenance={data.provenanceBlock.provenance} label={`${k.label} trend`}
+                            />
+                          </h3>
                           <div className="chart-legend">
                             <span><span className="sw-dot" style={{ background: 'var(--app-series-1)' }} /> Actual</span>
                             {showCompare && <span><span className="sw-line is-dotted" style={{ borderColor: 'var(--app-chart-ref)' }} /> Previous</span>}

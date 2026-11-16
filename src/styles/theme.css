@@ -1006,6 +1006,18 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .search-dropdown-item .sdi-desc  { font-size:10px; color:var(--app-text-faint); margin-top:1px; }
 .search-dropdown-empty { padding:14px; text-align:center; font-size:11px; color:var(--app-text-faint); }
 
+.map-checkbox-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.source-popover-anchor { position:relative; display:inline-flex; vertical-align:middle; }
+.source-info-btn { opacity:.7; }
+.source-info-btn:hover { opacity:1; }
+.source-popover { min-width:260px; max-width:320px; padding:10px; display:flex; flex-direction:column; gap:10px; }
+.source-popover-item + .source-popover-item { border-top:1px solid var(--app-border-soft); padding-top:8px; }
+.source-popover-name { font-size:12px; font-weight:700; color:var(--app-text); margin-bottom:4px; }
+.source-popover-row { display:flex; justify-content:space-between; gap:10px; font-size:11px; color:var(--app-text-faint); line-height:1.4; }
+.source-popover-row span:first-child { flex-shrink:0; color:var(--app-text-faint); }
+.source-popover-row span:last-child { text-align:right; }
+.source-popover-link { display:inline-flex; align-items:center; gap:4px; font-size:11px; margin-top:4px; color:var(--app-accent); }
+
 /* 7.16 Profile menu, notifications menu, avatar */
 .profile-menu {
   position:absolute; top:calc(100% + 10px); right:0; min-width:236px; z-index:2000; overflow:hidden;
@@ -1337,7 +1349,7 @@ body[data-theme='light'] .app-tchip.is-on .app-tchip-box { background:var(--app-
 .kpi-well-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
 .kpi-sec-title {
   font-family:'Lexend Deca',sans-serif; font-size:10px; font-weight:600; letter-spacing:.12em; text-transform:uppercase;
-  color:var(--app-text-muted); margin:0;
+  color:var(--app-text-muted); margin:0; display:flex; align-items:center; gap:6px;
 }
 .kpi-note { font-size:11px; color:var(--app-text-faint); margin:6px 0 0; }
 .chart-legend { display:flex; align-items:center; gap:14px; flex-wrap:wrap; font-size:10.5px; font-weight:700; color:var(--app-text-muted); }

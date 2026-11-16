@@ -5,6 +5,7 @@ import { Maximize } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import type { LatLng } from '@shared';
 import { useStore } from '../../store/uiStore';
+import { SourcePopover } from '../ui/SourcePopover';
 
 /**
  * Esri's free, no-API-key basemap services — English place-name labels everywhere, including India
@@ -244,12 +245,17 @@ export function LegendRow({ color, label, shape = 'dot' }: { color: string; labe
   );
 }
 
-export function LayerToggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function LayerToggle({
+  checked, onChange, label, sourceNames,
+}: { checked: boolean; onChange: (v: boolean) => void; label: string; sourceNames?: string[] }) {
   return (
-    <label className="map-checkbox">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      {label}
-    </label>
+    <span className="map-checkbox-row">
+      <label className="map-checkbox">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        {label}
+      </label>
+      {sourceNames && <SourcePopover sourceNames={sourceNames} label={label} />}
+    </span>
   );
 }
 

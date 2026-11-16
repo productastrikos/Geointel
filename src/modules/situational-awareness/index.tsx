@@ -4,6 +4,7 @@ import L from 'leaflet';
 import { Globe2, ArrowLeft, Presentation } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel } from '../../components/ui/Primitives';
+import { SourcePopover } from '../../components/ui/SourcePopover';
 import { CoreTileRow } from '../../components/kpi/CoreTileRow';
 import { HazardHeaderCard } from '../../components/kpi/HazardHeaderCard';
 import { OverviewAdvisoryPanel } from '../../components/advisory/OverviewAdvisoryPanel';
@@ -59,6 +60,26 @@ const INFRA_LABEL: Record<HazardMode, string> = {
   flood: 'Critical infrastructure', cyclone: 'Ports & maritime infrastructure',
   landslide: 'Critical infrastructure', seismic: 'Critical infrastructure',
 };
+/** Real cataloged Sources-page entries each layer draws from (brief Phase 6: every map layer gets a
+ * ⓘ popover that must agree with the Sources page — these names are matched against that same list,
+ * never a separate description of the same dataset). */
+const FOOTPRINT_SOURCES: Record<HazardMode, string[]> = {
+  flood: ['Central Water Commission (CWC)', 'NRSC / ISRO flood monitoring'],
+  cyclone: ['India Meteorological Department (IMD)', 'NRSC / ISRO'],
+  landslide: ['Arunachal Pradesh State Centre on Climate Change (APSAC) / SILAAS', 'Bhuvan Landslide Portal'],
+  seismic: ['National Centre for Seismology (NCS)'],
+};
+const SENSOR_SOURCES: Record<HazardMode, string[]> = {
+  flood: ['Central Water Commission (CWC)'],
+  cyclone: ['India Meteorological Department (IMD)'],
+  landslide: ['Arunachal Pradesh State Centre on Climate Change (APSAC) / SILAAS'],
+  seismic: ['National Centre for Seismology (NCS)'],
+};
+const INCIDENTS_SOURCES = ['NDRF', 'District Disaster Management Authority (DDMA)'];
+const VILLAGES_SOURCES = ['District Disaster Management Authority (DDMA)'];
+const SHELTERS_SOURCES = ['District Disaster Management Authority (DDMA)', 'State Health Department'];
+const ROADS_SOURCES = ['PWD / Border Roads Organisation (BRO)'];
+const CCTV_SOURCES = ['CCTV camera network'];
 // Clearest default basemap per hazard (brief A2 §3) — Satellite's own labels layer already carries
 // place/boundary names (see MapPanel's ESRI_IMAGERY_LABELS), so this is a readability choice, not a
 // labels-vs-no-labels one: Terrain's shaded relief is what actually matters for a hazard where slope
@@ -289,6 +310,7 @@ export default function SituationalAwareness() {
       <PageHeader
         title="Situational Awareness Command Center"
         subtitle={<>{scenario.title} · {hazardLabels[hazardMode]} scenario · {scenario.region}</>}
+        actions={<SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)', 'NDMA SACHET']} label="Situational Awareness" />}
       />
 
       <AttentionBanner />
@@ -324,15 +346,15 @@ export default function SituationalAwareness() {
               <button type="button" className="app-control-btn btn-sm" onClick={() => setMapView('india')}>
                 <Globe2 size={13} /> National overview
               </button>
-              <LayerToggle checked={layers.footprint} onChange={(v) => setLayers((l) => ({ ...l, footprint: v }))} label={FOOTPRINT_LABEL[hazardMode]} />
-              <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" />
-              <LayerToggle checked={layers.villages} onChange={(v) => setLayers((l) => ({ ...l, villages: v }))} label={VILLAGES_LABEL[hazardMode]} />
-              <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label="Hospitals & evacuation centres" />
-              <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
-              <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
-              <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} />
-              <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV cameras (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} />
-              <LayerToggle checked={layers.demographics} onChange={(v) => setLayers((l) => ({ ...l, demographics: v }))} label="Demographics" />
+              <LayerToggle checked={layers.footprint} onChange={(v) => setLayers((l) => ({ ...l, footprint: v }))} label={FOOTPRINT_LABEL[hazardMode]} sourceNames={FOOTPRINT_SOURCES[hazardMode]} />
+              <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" sourceNames={INCIDENTS_SOURCES} />
+              <LayerToggle checked={layers.villages} onChange={(v) => setLayers((l) => ({ ...l, villages: v }))} label={VILLAGES_LABEL[hazardMode]} sourceNames={VILLAGES_SOURCES} />
+              <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label="Hospitals & evacuation centres" sourceNames={SHELTERS_SOURCES} />
+              <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} sourceNames={SENSOR_SOURCES[hazardMode]} />
+              <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} sourceNames={ROADS_SOURCES} />
+              <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} sourceNames={['India Disaster Resource Network (IDRN)']} />
+              <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV cameras (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} sourceNames={CCTV_SOURCES} />
+              <LayerToggle checked={layers.demographics} onChange={(v) => setLayers((l) => ({ ...l, demographics: v }))} label="Demographics" sourceNames={['Census of India 2011']} />
             </>
           )
         }

@@ -3,6 +3,7 @@ import { CircleMarker, Polyline, Tooltip } from 'react-leaflet';
 import { Package, ArrowRight, Check, X as XIcon, Boxes, Truck, Car, Pill, UtensilsCrossed, Home, Wrench, AlertCircle, BedDouble, Fuel, ShowerHead } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel, StatusChip, ProgressBar, Kv, EmptyState } from '../../components/ui/Primitives';
+import { SourcePopover } from '../../components/ui/SourcePopover';
 import { Modal } from '../../components/ui/Modal';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
@@ -116,8 +117,13 @@ export default function Resources() {
       <PageHeader
         title="Resources & Asset Management"
         subtitle="Boats, pumps, cutters, rescue kits, medical teams, vehicles, stock and supplies"
-        actions={canRequest && (
-          <button className="app-primary-btn btn-md" onClick={() => { setApprovalStage('idle'); setRequestOpen(true); }} type="button">Request / allocate</button>
+        actions={(
+          <>
+            <SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'State Health Department']} label="Resources & Assets" />
+            {canRequest && (
+              <button className="app-primary-btn btn-md" onClick={() => { setApprovalStage('idle'); setRequestOpen(true); }} type="button">Request / allocate</button>
+            )}
+          </>
         )}
       />
 

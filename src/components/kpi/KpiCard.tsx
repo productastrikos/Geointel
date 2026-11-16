@@ -2,6 +2,7 @@ import { ChevronRight, Info, Table2 } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { KpiStatusBadge, TrendArrow } from './badges';
 import { fmtOf, fmtUnit } from '../../lib/format';
+import { SourcePopover } from '../ui/SourcePopover';
 import type { KpiPolarity } from '@shared';
 
 interface ThresholdSegment {
@@ -77,6 +78,9 @@ export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode })
         <span className="kpi-label">{p.label}</span>
         {p.description && (
           <span className="kpi-info-icon" title={p.description}><Info size={12} aria-hidden="true" /></span>
+        )}
+        {p.sourceEntity && p.sourceDocument && (
+          <SourcePopover entity={p.sourceEntity} document={p.sourceDocument} provenance={p.provenance ?? 'derived'} label={p.label} />
         )}
         {p.trend ?? (p.trendDirection && (
           <TrendArrow

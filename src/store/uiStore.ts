@@ -31,6 +31,8 @@ export interface KpiOpen {
   thresholdCritical?: number;
   comparisonPeriodLabel?: string;
   fmt?: 'count' | 'pct' | 'full';
+  sourceEntity?: string;
+  sourceDocument?: string;
 }
 
 export interface DocSection {

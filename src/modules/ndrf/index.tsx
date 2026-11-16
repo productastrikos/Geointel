@@ -3,6 +3,7 @@ import { Circle, CircleMarker, Tooltip } from 'react-leaflet';
 import { ShieldCheck, Users2, UserRound, Siren, LifeBuoy, UserCheck, ListTodo, Timer, Gauge, Hourglass, HeartPulse, Clock, Mountain } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel, StatusChip } from '../../components/ui/Primitives';
+import { SourcePopover } from '../../components/ui/SourcePopover';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
@@ -64,7 +65,10 @@ export default function Ndrf() {
 
   return (
     <div className="page">
-      <PageHeader title="NDRF" subtitle="National Disaster Response Force — pre-positioned teams and tri-service coordination" />
+      <PageHeader
+        title="NDRF" subtitle="National Disaster Response Force — pre-positioned teams and tri-service coordination"
+        actions={<SourcePopover sourceNames={['NDRF']} label="NDRF" />}
+      />
 
       <AttentionBanner module="ndrf" />
       <AdvisoryStrip pageId="ndrf" module="ndrf" />

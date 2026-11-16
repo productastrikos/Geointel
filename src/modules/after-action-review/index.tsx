@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { SourcePopover } from '../../components/ui/SourcePopover';
 import { Tabs } from '../../components/ui/Primitives';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
@@ -20,7 +21,10 @@ export default function AfterAction() {
 
   return (
     <div className="page">
-      <PageHeader title="After-Action Review" subtitle="Report · Analytics · Lessons & training" />
+      <PageHeader
+        title="After-Action Review" subtitle="Report · Analytics · Lessons & training"
+        actions={<SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)']} label="After-Action Review" />}
+      />
       <AttentionBanner module="after_action" />
       <AdvisoryStrip pageId="after-action" module="after_action" />
       <Tabs

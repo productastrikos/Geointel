@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Polyline, CircleMarker, Tooltip } from 'react-leaflet';
 import { InterAgencyPanel } from '../../components/operations/InterAgencyPanel';
+import { SourcePopover } from '../../components/ui/SourcePopover';
 import { Send, Check, Radio, Plane, Boxes, CheckCheck, ListChecks, CheckCircle2, Gauge, Truck, Clock3, Route as RouteIcon, Ban, Stethoscope, HeartHandshake, MapPinOff, PlaneTakeoff, Home, Zap, Handshake, MessageSquare, Construction } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel, ProgressBar, StatusChip, EmptyState } from '../../components/ui/Primitives';
@@ -77,7 +78,10 @@ export default function Operations() {
   if (section === 'inter-agency') {
     return (
       <div className="page">
-        <PageHeader title="Inter-agency" subtitle="Who does what, the real inter-agency message log, and reporting requirements" />
+        <PageHeader
+          title="Inter-agency" subtitle="Who does what, the real inter-agency message log, and reporting requirements"
+          actions={<SourcePopover sourceNames={['NDRF', 'State Emergency Operations Centre (SEOC)']} label="Inter-agency" />}
+        />
         <InterAgencyPanel />
       </div>
     );
@@ -85,7 +89,10 @@ export default function Operations() {
 
   return (
     <div className="page">
-      <PageHeader title="Operations & Logistics Planning" subtitle="Inter-agency communication, supply routes, last-mile relief and operational tempo" />
+      <PageHeader
+        title="Operations & Logistics Planning" subtitle="Inter-agency communication, supply routes, last-mile relief and operational tempo"
+        actions={<SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'PWD / Border Roads Organisation (BRO)']} label="Operations & Logistics" />}
+      />
 
       <AttentionBanner module="operations" />
       <AdvisoryStrip pageId="operations" module="operations" />
