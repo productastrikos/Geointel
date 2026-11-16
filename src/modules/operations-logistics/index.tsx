@@ -18,6 +18,7 @@ import { useStore } from '../../store/uiStore';
 import { useMapTokens } from '../../components/map/useMapTokens';
 import { useCan } from '../../auth/authStore';
 import { getMapRegion } from '../../lib/mapRegions';
+import { fmtSimTime } from '../../lib/format';
 
 const FALLBACK_ICON: Record<string, any> = { VHF: Radio, Satellite: Plane, HAM: Radio, Mobile: Radio };
 const KPI_ICON: Record<string, any> = {
@@ -223,7 +224,7 @@ export default function Operations() {
                   <button className={`row-btn ${selectedConvoy === c.id ? 'is-active' : ''}`} onClick={() => setSelectedConvoy(c.id)} type="button">
                     <div className="grow">
                       <div className="t">{c.origin} → {c.destination}</div>
-                      <div className="m">{c.load} · ETA {new Date(c.eta).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
+                      <div className="m">{c.load} · ETA {fmtSimTime(c.eta)}</div>
                     </div>
                   </button>
                 </li>
