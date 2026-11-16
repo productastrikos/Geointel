@@ -18,6 +18,7 @@ import { exportRoutes } from './modules/exports/routes.js';
 import { healthRoutes } from './health.js';
 import { adminRoutes } from './modules/auth/admin.routes.js';
 import { operationalInsightRoutes } from './modules/kpis/operationalInsights.routes.js';
+import { areaBriefRoutes } from './modules/areaBrief/routes.js';
 import { sourceRoutes } from './modules/kpis/sources.routes.js';
 import { simulationRoutes } from './modules/simulation/routes.js';
 import { alertRoutes } from './modules/alerts/routes.js';
@@ -69,6 +70,7 @@ export async function buildApp() {
   app.register(simulationRoutes, { prefix: '/simulation' });
   app.register(alertRoutes, { prefix: '/alerts' });
   app.register(assistanceRoutes, { prefix: '/assistance' });
+  app.register(areaBriefRoutes, { prefix: '/area-brief' });
   app.register(wsRoutes, { prefix: '/ws' });
 
   return app;

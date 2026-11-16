@@ -18,8 +18,10 @@ export { reportIncident, recomputeIncidents } from './incidents.js';
 export {
   ASSISTANCE_TYPES, ASSISTANCE_ALLOWED_TRANSITIONS, suggestedAssistanceType,
   createAssistanceRequest, approveAssistanceRequest, requestNextAlternative, advanceAssistanceRequests,
-  forceAssistanceOutcome,
+  forceAssistanceOutcome, buildRouteOptions,
 } from './assistance.js';
+export { buildAreaBrief, rankShelters, responseCycleCounts } from './areaBrief.js';
+export type { AreaBrief, AreaBriefEntityType, AreaBriefStep, AreaBriefPeople, AreaBriefTimelineEntry, RankedShelter, ResponseCycleCounts } from './areaBrief.js';
 export { PHASE_TICKS, DEFAULT_BOOT_PHASE, scenarioPhase } from './realism.js';
 export type { ScenarioPhase } from './realism.js';
 export { computeKpiStatus, trendDirection, trendPct } from './kpiStatus.js';

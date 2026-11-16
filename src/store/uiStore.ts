@@ -92,6 +92,10 @@ interface AppState {
   openIncident: (id: string) => void;
   closeIncident: () => void;
 
+  areaBriefOpen: { entityType: string; entityId: string } | null;
+  openAreaBrief: (entityType: string, entityId: string) => void;
+  closeAreaBrief: () => void;
+
   requestFormOpen: { incidentId: string; assistanceType?: string; reason?: string; priority?: AlertSeverityValue } | null;
   openRequestForm: (p: { incidentId: string; assistanceType?: string; reason?: string; priority?: AlertSeverityValue }) => void;
   closeRequestForm: () => void;
@@ -142,7 +146,7 @@ export const useStore = create<AppState>((set, get) => ({
     } catch {
       /* ignore */
     }
-    set({ hazardMode: m, kpiOpen: null, alertOpen: null, incidentOpen: null, tileOpen: null });
+    set({ hazardMode: m, kpiOpen: null, alertOpen: null, incidentOpen: null, tileOpen: null, areaBriefOpen: null });
   },
 
   theme: initTheme(),
@@ -159,11 +163,11 @@ export const useStore = create<AppState>((set, get) => ({
   setTimelineHour: (h) => set({ timelineHour: h }),
 
   kpiOpen: null,
-  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false, alertOpen: null, incidentOpen: null, tileOpen: null }),
+  openKpi: (k) => set({ kpiOpen: k, advisoryOpen: false, alertOpen: null, incidentOpen: null, tileOpen: null, areaBriefOpen: null }),
   closeKpi: () => set({ kpiOpen: null }),
 
   previewOpen: null,
-  openPreview: (p) => set({ previewOpen: p, kpiOpen: null, alertOpen: null, incidentOpen: null, tileOpen: null }),
+  openPreview: (p) => set({ previewOpen: p, kpiOpen: null, alertOpen: null, incidentOpen: null, tileOpen: null, areaBriefOpen: null }),
   closePreview: () => set({ previewOpen: null }),
 
   studioOpen: null,
@@ -171,16 +175,20 @@ export const useStore = create<AppState>((set, get) => ({
   closeStudio: () => set({ studioOpen: null }),
 
   alertOpen: null,
-  openAlert: (id) => set({ alertOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, incidentOpen: null, tileOpen: null }),
+  openAlert: (id) => set({ alertOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, incidentOpen: null, tileOpen: null, areaBriefOpen: null }),
   closeAlert: () => set({ alertOpen: null }),
 
   tileOpen: null,
-  openTile: (t) => set({ tileOpen: t, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null, incidentOpen: null }),
+  openTile: (t) => set({ tileOpen: t, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null, incidentOpen: null, areaBriefOpen: null }),
   closeTile: () => set({ tileOpen: null }),
 
   incidentOpen: null,
-  openIncident: (id) => set({ incidentOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null, tileOpen: null }),
+  openIncident: (id) => set({ incidentOpen: { id }, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null, tileOpen: null, areaBriefOpen: null }),
   closeIncident: () => set({ incidentOpen: null }),
+
+  areaBriefOpen: null,
+  openAreaBrief: (entityType, entityId) => set({ areaBriefOpen: { entityType, entityId }, kpiOpen: null, previewOpen: null, advisoryOpen: false, alertOpen: null, incidentOpen: null, tileOpen: null }),
+  closeAreaBrief: () => set({ areaBriefOpen: null }),
 
   requestFormOpen: null,
   openRequestForm: (p) => set({ requestFormOpen: p }),

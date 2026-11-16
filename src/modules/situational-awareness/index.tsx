@@ -17,9 +17,10 @@ import { EventFocusCard } from '../../components/map/EventFocusCard';
 import { IndiaOverviewMap, type StateSummary } from '../../components/map/IndiaOverviewMap';
 import { NationalSituationSummary } from '../../components/map/NationalSituationSummary';
 import { MapIncidentTimeline } from '../../components/map/MapIncidentTimeline';
+import { ResponseCycleBar, type ResponseCycleStage } from '../../components/map/ResponseCycleBar';
 import { BriefingBar } from '../../components/briefing/BriefingBar';
 import { BriefingStepCard } from '../../components/briefing/BriefingStepCard';
-import { useScenario, useAllHazardsSummary, useCoreTiles, useHazardTiles, type ReplayEvent } from '../../api/queries';
+import { useScenario, useAllHazardsSummary, useCoreTiles, useHazardTiles, useResponseCycleCounts, type ReplayEvent } from '../../api/queries';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { getMapRegion } from '../../lib/mapRegions';
 import { locateEvent } from '../../lib/eventLocation';
@@ -101,6 +102,7 @@ export default function SituationalAwareness() {
   const liveIncidents = useSimIncidents(hazardMode);
   const liveAssistanceRequests = useSimAssistanceRequests(hazardMode);
   const openIncident = useStore((s) => s.openIncident);
+  const openAreaBrief = useStore((s) => s.openAreaBrief);
   const openTile = useStore((s) => s.openTile);
   const timelineHour = useStore((s) => s.timelineHour);
   const setTimelineHour = useStore((s) => s.setTimelineHour);
@@ -179,16 +181,35 @@ export default function SituationalAwareness() {
   // hazard-specific kinds) varies by hazard.
   const allTiles = [...(coreTiles?.data ?? []), ...(hazardTiles?.data?.tiles ?? [])];
   const findTile = (ids: string[]) => allTiles.find((t) => ids.includes(t.id));
-  const villagesTile = findTile(['villages_awaiting_rescue', 'coastal_villages_awaiting_rescue']);
-  const sheltersTile = findTile(['shelter_occupancy']);
-  const roadsTile = findTile(['routes_open', 'road_clearance', 'key_corridors_open']);
   const infraTile = findTile(['infrastructure_lifelines', 'medical_capacity']);
   const openMapTile = (tile?: { drillDownKind: string; label: string }) => {
     if (tile) openTile({ kind: tile.drillDownKind, label: tile.label });
   };
 
   const visibleTimeline = scenario.timeline.filter((e) => e.hour <= timelineHour);
-  const visibleIncidents = scenario.incidents;
+  const { data: responseCycle } = useResponseCycleCounts(hazardMode);
+  const [cycleStage, setCycleStage] = useState<ResponseCycleStage | null>(null);
+  // Same mapping as simulation/areaBrief.ts's responseCycleCounts: survey/locate both read "no
+  // request raised yet" (the data model has no finer distinction); decide/dispatch/shelter+sustain/
+  // review read the matching real AssistanceRequestStatus values.
+  const stageIncidentIds = (() => {
+    if (!cycleStage) return null;
+    const byIncident = new Map<string, string>();
+    for (const r of liveAssistanceRequests) if (!byIncident.has(r.incidentId)) byIncident.set(r.incidentId, r.status);
+    if (cycleStage === 'survey' || cycleStage === 'locate') {
+      return new Set(liveIncidents.filter((i) => i.status === 'open' && !byIncident.has(i.id)).map((i) => i.id));
+    }
+    const statusMatch: Record<string, (s: string) => boolean> = {
+      decide: (s) => s === 'requested',
+      dispatch: (s) => s === 'approved' || s === 'mobilising',
+      shelter: (s) => s === 'deployed',
+      sustain: (s) => s === 'deployed',
+      review: (s) => s === 'completed',
+    };
+    const match = statusMatch[cycleStage];
+    return new Set([...byIncident.entries()].filter(([, s]) => match(s)).map(([id]) => id));
+  })();
+  const visibleIncidents = stageIncidentIds ? scenario.incidents.filter((i) => stageIncidentIds.has(i.id)) : scenario.incidents;
   const fitTargets = [...liveIncidents.map((i) => i.location.pos), ...scenario.movingAssets.flatMap((m) => m.path)];
 
   function openState(hazard: HazardMode) {
@@ -417,9 +438,9 @@ export default function SituationalAwareness() {
             layers.villages && (
               <CircleMarker
                 key={s.id} center={s.pos as any} radius={s.kind === 'town' ? 7 : 4} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.8, weight: 1 }}
-                eventHandlers={villagesTile ? { click: () => openMapTile(villagesTile) } : undefined}
+                eventHandlers={{ click: () => openAreaBrief('village', s.id) }}
               >
-                <Tooltip>{s.name} {s.population ? `· pop. ${s.population.toLocaleString('en-IN')}` : ''}{villagesTile ? ' · click for details' : ''}</Tooltip>
+                <Tooltip>{s.name} {s.population ? `· pop. ${s.population.toLocaleString('en-IN')}` : ''} · click for brief</Tooltip>
               </CircleMarker>
             )
           ))}
@@ -428,9 +449,9 @@ export default function SituationalAwareness() {
               <CircleMarker
                 key={s.id} center={s.pos as any} radius={5}
                 pathOptions={{ color: s.kind === 'hospital' ? mt.danger : mt.success, fillColor: s.kind === 'hospital' ? mt.danger : mt.success, fillOpacity: 0.85, weight: 1 }}
-                eventHandlers={sheltersTile ? { click: () => openMapTile(sheltersTile) } : undefined}
+                eventHandlers={{ click: () => openAreaBrief(s.kind === 'hospital' ? 'hospital' : 'camp', s.id) }}
               >
-                <Tooltip>{s.name} {s.occupancy !== undefined ? `· ${s.occupancy}% occupied` : ''}{sheltersTile ? ' · click for details' : ''}</Tooltip>
+                <Tooltip>{s.name} {s.occupancy !== undefined ? `· ${s.occupancy}% occupied` : ''} · click for brief</Tooltip>
               </CircleMarker>
             )
           ))}
@@ -438,9 +459,9 @@ export default function SituationalAwareness() {
           {layers.roads && scenario.roads.map((r) => (
             <Polyline
               key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined }}
-              eventHandlers={roadsTile ? { click: () => openMapTile(roadsTile) } : undefined}
+              eventHandlers={{ click: () => openAreaBrief('road', r.id) }}
             >
-              <Tooltip>{r.name} — {r.status}{roadsTile ? ' · click for details' : ''}</Tooltip>
+              <Tooltip>{r.name} — {r.status} · click for brief</Tooltip>
             </Polyline>
           ))}
 
@@ -526,6 +547,9 @@ export default function SituationalAwareness() {
           onTogglePlay={() => setBriefingPlaying((p) => !p)}
           onExit={exitBriefing}
         />
+      )}
+      {mapView === 'state' && !briefingActive && (
+        <ResponseCycleBar counts={responseCycle} active={cycleStage} onSelect={setCycleStage} />
       )}
       {mapView === 'state' && !briefingActive && (
         <MapIncidentTimeline hazard={hazardMode} focusedEvent={focusedEvent} onFocusEvent={setFocusedEvent} />

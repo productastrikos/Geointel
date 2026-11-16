@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
-import { queryOperationalInsights, deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles, deriveDrillDown, type CoreTile, type HazardHeaderTile, type DrillDownContent } from '@simulation';
+import {
+  queryOperationalInsights, deriveCoreTiles, deriveHazardHeaderTile, deriveHazardTiles, deriveDrillDown,
+  buildAreaBrief, responseCycleCounts, type CoreTile, type HazardHeaderTile, type DrillDownContent,
+  type AreaBrief, type AreaBriefEntityType, type ResponseCycleCounts,
+} from '@simulation';
 import { apiJson, apiFetch } from './client';
 import { useStore } from '../store/uiStore';
 import { useSimulationStore } from '../store/simulationStore';
@@ -197,6 +201,39 @@ export function useTileDrillDown(hazard: HazardMode, kind: string | undefined) {
     refetchInterval: staticState ? false : 3000,
   });
   const localResult = useMemo(() => (staticState && kind ? deriveDrillDown(staticState, kind) : null), [staticState, kind]);
+  if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
+  return query;
+}
+
+/** Phase 3 sub-item 1 — the generic Area Brief drawer for any clicked map entity that isn't an
+ * incident (incidents already have their own richer drawer). Same static-mode fallback convention as
+ * `useTileDrillDown` above. */
+export function useAreaBrief(hazard: HazardMode, entityType: AreaBriefEntityType | undefined, entityId: string | undefined) {
+  const staticState = useSimulationStore((s) => s.staticState[hazard]);
+  const query = useQuery({
+    queryKey: ['areaBrief', hazard, entityType, entityId],
+    queryFn: () => apiJson<AreaBrief>(`/area-brief/${entityType}/${entityId}?scenarioHazard=${hazard}`),
+    enabled: !!entityType && !!entityId && !staticState,
+    refetchInterval: staticState ? false : 5000,
+  });
+  const localResult = useMemo(
+    () => (staticState && entityType && entityId ? buildAreaBrief(staticState, entityType, entityId) : null),
+    [staticState, entityType, entityId],
+  );
+  if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
+  return query;
+}
+
+/** Phase 3 sub-item 2 — the Response Cycle bar's 7 stage counts. */
+export function useResponseCycleCounts(hazard: HazardMode) {
+  const staticState = useSimulationStore((s) => s.staticState[hazard]);
+  const query = useQuery({
+    queryKey: ['responseCycle', hazard],
+    queryFn: () => apiJson<ResponseCycleCounts>(`/area-brief/response-cycle?scenarioHazard=${hazard}`),
+    enabled: !staticState,
+    refetchInterval: staticState ? false : 5000,
+  });
+  const localResult = useMemo(() => (staticState ? responseCycleCounts(staticState) : null), [staticState]);
   if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
   return query;
 }

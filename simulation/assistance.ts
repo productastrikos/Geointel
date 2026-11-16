@@ -96,8 +96,9 @@ function speedKmH(resourceKind: 'asset' | 'ndrf_team', category?: string): numbe
 /** The request's own route comparison — real candidate assets/NDRF teams, by real distance from the
  * incident, each with a mobilisation + travel estimate and whether it is actually available right now.
  * Excludes any resource id already offered to an earlier attempt for the same incident (see
- * `requestNextAlternative`), so a rejected/unavailable resource is never suggested twice. */
-function buildRouteOptions(
+ * `requestNextAlternative`), so a rejected/unavailable resource is never suggested twice. Exported for
+ * reuse by areaBrief.ts's read-only "Decide" step preview — same ranking, no state mutation either way. */
+export function buildRouteOptions(
   state: SimulationState, originPos: [number, number], assistanceType: string, excludeIds: string[],
 ): AssistanceRouteOption[] {
   const tmpl = ASSISTANCE_TYPES[assistanceType];

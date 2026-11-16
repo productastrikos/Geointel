@@ -12,6 +12,7 @@ import { DocumentStudio } from '../studio/DocumentStudio';
 import { AlertDrawer } from '../alerts/AlertDrawer';
 import { AlertsOverviewPanel } from '../alerts/AlertsOverviewPanel';
 import { IncidentDrawer } from '../incidents/IncidentDrawer';
+import { AreaBriefDrawer } from '../map/AreaBriefDrawer';
 import { RequestAssistanceForm } from '../incidents/RequestAssistanceForm';
 import { PresentationOverlay } from './PresentationMode';
 import { ScenarioBoundary } from './ScenarioBoundary';
@@ -64,6 +65,7 @@ export function Shell() {
         <TileDrawer />
         <AlertsOverviewPanel />
         <IncidentDrawer />
+        <AreaBriefDrawer />
         <RequestAssistanceForm />
         {presentationMode && <PresentationOverlay />}
       </ScenarioBoundary>
