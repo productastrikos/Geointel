@@ -213,6 +213,11 @@ export default function SituationalAwareness() {
   };
 
   const visibleTimeline = scenario.timeline.filter((e) => e.hour <= timelineHour);
+  const [incidentFilter, setIncidentFilter] = useState<'all' | 'open' | 'closed'>('all');
+  const liveIncidentStatusById = new Map(liveIncidents.map((i) => [i.id, i.status]));
+  const filteredIncidents = scenario.incidents.filter(
+    (i) => incidentFilter === 'all' || liveIncidentStatusById.get(i.id) === incidentFilter,
+  );
   const { data: responseCycle } = useResponseCycleCounts(hazardMode);
   const [cycleStage, setCycleStage] = useState<ResponseCycleStage | null>(null);
   // Same mapping as simulation/areaBrief.ts's responseCycleCounts: survey/locate both read "no
@@ -235,7 +240,6 @@ export default function SituationalAwareness() {
     const match = statusMatch[cycleStage];
     return new Set([...byIncident.entries()].filter(([, s]) => match(s)).map(([id]) => id));
   })();
-  const visibleIncidents = stageIncidentIds ? scenario.incidents.filter((i) => stageIncidentIds.has(i.id)) : scenario.incidents;
   const fitTargets = [...liveIncidents.map((i) => i.location.pos), ...scenario.movingAssets.flatMap((m) => m.path)];
 
   function openState(hazard: HazardMode) {
@@ -323,6 +327,67 @@ export default function SituationalAwareness() {
 
       {section === 'advisories' ? (
         <AdvisoriesList />
+      ) : section === 'incidents' ? (
+        <>
+          <Panel
+            title="Incident feed" eyebrow="Field reports" flush
+            actions={(
+              <div style={{ display: 'flex', gap: 6 }}>
+                {(['all', 'open', 'closed'] as const).map((f) => (
+                  <button
+                    key={f} type="button"
+                    className={`app-control-btn btn-sm ${incidentFilter === f ? 'is-active' : ''}`}
+                    onClick={() => setIncidentFilter(f)}
+                  >
+                    {f === 'all' ? 'All' : f === 'open' ? 'Active' : 'Resolved'}
+                  </button>
+                ))}
+              </div>
+            )}
+          >
+            <ul className="list-plain">
+              {filteredIncidents.length === 0 && (
+                <li style={{ padding: '10px 14px' }}><span className="kpi-note">No incidents match this filter.</span></li>
+              )}
+              {filteredIncidents.map((i) => (
+                <li key={i.id} style={{ padding: '10px 14px' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700 }}>{i.location}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--app-text-muted)' }}>{i.text}</div>
+                  <div style={{ fontSize: 10, color: 'var(--app-text-faint)', marginTop: 2 }}>{new Date(i.time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+
+          <Panel title="Emergency call log" eyebrow="Call-by-call record">
+            <p className="kpi-note">Call log not yet available — this build does not track individual emergency calls as distinct records yet. It will appear here once that data exists, with no further code changes needed on this screen.</p>
+          </Panel>
+
+          <Panel title="Timeline" eyebrow="Replay the situation on the map">
+            <input
+              type="range"
+              min={-24}
+              max={72}
+              value={timelineHour}
+              onChange={(e) => setTimelineHour(Number(e.target.value))}
+              style={{ width: '100%' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--app-text-faint)', marginTop: 4 }}>
+              <span>T-24h</span><span style={{ fontWeight: 700, color: 'var(--app-accent)' }}>T{timelineHour >= 0 ? '+' : ''}{timelineHour}h</span><span>T+72h</span>
+            </div>
+            <ul className="timeline" style={{ padding: '14px 0 0', maxHeight: 260 }}>
+              {visibleTimeline.slice().reverse().map((e, i) => (
+                <li key={i}>
+                  <span className="tl-dot" />
+                  <div>
+                    <div className="tl-text">{e.text}</div>
+                    <div className="tl-meta">T{e.hour >= 0 ? '+' : ''}{e.hour}h</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </>
       ) : (
         <>
       {hazardTiles?.data?.header && <HazardHeaderCard header={hazardTiles.data.header} />}
@@ -550,7 +615,7 @@ export default function SituationalAwareness() {
               pathOptions={{ color: mt.accent, weight: 2, fillColor: mt.accent, fillOpacity: 0.12, className: 'map-event-pulse' }}
             />
           )}
-          {layers.incidents && liveIncidents.map((inc) => {
+          {layers.incidents && liveIncidents.filter((inc) => !stageIncidentIds || stageIncidentIds.has(inc.id)).map((inc) => {
             const color = inc.status === 'closed' ? mt.faint : inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
             const activeRequests = liveAssistanceRequests.filter((r) => r.incidentId === inc.id && r.status !== 'rejected' && r.status !== 'unavailable');
             return (
@@ -590,47 +655,8 @@ export default function SituationalAwareness() {
         <WhatIsHappeningPanel hazard={hazardMode} onFocusEvent={setFocusedEvent} />
       )}
 
-      <div className="split-wide">
-        <Panel title="Alerts" eyebrow="Rule-generated, live — click one for the full drill-down" flush>
-          <AlertsSummaryCard />
-        </Panel>
-
-        <Panel title="Incident feed" eyebrow="Field reports" flush>
-          <ul className="list-plain">
-            {visibleIncidents.map((i) => (
-              <li key={i.id} style={{ padding: '10px 14px' }}>
-                <div style={{ fontSize: 12, fontWeight: 700 }}>{i.location}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--app-text-muted)' }}>{i.text}</div>
-                <div style={{ fontSize: 10, color: 'var(--app-text-faint)', marginTop: 2 }}>{new Date(i.time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
-
-      <Panel title="Timeline" eyebrow="Replay the situation on the map">
-        <input
-          type="range"
-          min={-24}
-          max={72}
-          value={timelineHour}
-          onChange={(e) => setTimelineHour(Number(e.target.value))}
-          style={{ width: '100%' }}
-        />
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--app-text-faint)', marginTop: 4 }}>
-          <span>T-24h</span><span style={{ fontWeight: 700, color: 'var(--app-accent)' }}>T{timelineHour >= 0 ? '+' : ''}{timelineHour}h</span><span>T+72h</span>
-        </div>
-        <ul className="timeline" style={{ padding: '14px 0 0', maxHeight: 260 }}>
-          {visibleTimeline.slice().reverse().map((e, i) => (
-            <li key={i}>
-              <span className="tl-dot" />
-              <div>
-                <div className="tl-text">{e.text}</div>
-                <div className="tl-meta">T{e.hour >= 0 ? '+' : ''}{e.hour}h</div>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <Panel title="Alerts" eyebrow="Rule-generated, live — click one for the full drill-down" flush>
+        <AlertsSummaryCard />
       </Panel>
         </>
       )}

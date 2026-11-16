@@ -99,6 +99,7 @@ export default function Operations() {
 
       <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={ListChecks} />
 
+      {section === 'routes-deliveries' && (
       <div className="split-wide">
         <Panel title="Inter-agency communication" flush>
           <div className="panel-pad" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
@@ -165,7 +166,9 @@ export default function Operations() {
           </ul>
         </Panel>
       </div>
+      )}
 
+      {section === 'routes-deliveries' && (
       <div className="map-grid">
         <Panel flush title="Supply routes & staging">
           <MapPanel
@@ -242,8 +245,9 @@ export default function Operations() {
           </Panel>
         </div>
       </div>
+      )}
 
-      {canPlan && (
+      {section === 'plans' && canPlan && (
         <Panel title="Plan builder" eyebrow="Choose a need — the server proposes the nearest available resource by real distance, plus a route and ETA">
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: plan ? 14 : 0 }}>
             <label className="app-field" style={{ flex: '1 1 320px' }}>
@@ -278,6 +282,7 @@ export default function Operations() {
         </Panel>
       )}
 
+      {section === 'plans' && (
       <Panel title="Daily operational tempo" eyebrow="Search & Rescue → Relief → Restoration → Recovery">
         {scenario.tempo.map((item) => (
           <div className="gantt-row" key={item.phase}>
@@ -291,7 +296,10 @@ export default function Operations() {
           <span>T-24h</span><span>T0</span><span>T+24h</span><span>T+48h</span><span>T+72h</span>
         </div>
       </Panel>
+      )}
 
+      {section === 'routes-deliveries' && (
+      <>
       <Panel title="Relief tracking" eyebrow="Families reached vs. identified">
         <div className="stack">
           {scenario.reliefProgress.map((r) => (
@@ -333,6 +341,8 @@ export default function Operations() {
         <div className="sub-h">Unmet relief requirements</div>
         <OperationalInsightsTable hazard={hazardMode} kind="unmet_requirement" title="Unmet Relief Requirements" compact />
       </Panel>
+      </>
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Circle, CircleMarker, Tooltip } from 'react-leaflet';
 import { ShieldCheck, Users2, UserRound, Siren, LifeBuoy, UserCheck, ListTodo, Timer, Gauge, Hourglass, HeartPulse, Clock, Mountain } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -43,6 +44,7 @@ const KPI_ICON: Record<string, any> = {
 };
 
 export default function Ndrf() {
+  const { section = 'teams' } = useParams<{ section: string }>();
   const scenario = useScenario();
   const theme = useStore((s) => s.theme);
   const mt = useMapTokens(theme);
@@ -75,6 +77,7 @@ export default function Ndrf() {
 
       <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Users2} />
 
+      {section === 'teams' && (
       <Panel title="NDRF deployment map" flush>
         <MapPanel
           center={scenario.center}
@@ -99,7 +102,9 @@ export default function Ndrf() {
           ))}
         </MapPanel>
       </Panel>
+      )}
 
+      {section === 'teams' && (
       <Panel title="Team cards" eyebrow="Composition, equipment and current task">
         <div className="grid-2">
           {teams.map((t) => (
@@ -124,7 +129,9 @@ export default function Ndrf() {
           ))}
         </div>
       </Panel>
+      )}
 
+      {section === 'deployments' && (
       <Panel
         title="Task assignment board"
         eyebrow={canDrag ? 'Drag a card to another column, or click to advance' : 'Read-only — your role cannot update team tasks'}
@@ -163,7 +170,9 @@ export default function Ndrf() {
           ))}
         </div>
       </Panel>
+      )}
 
+      {section === 'teams' && (
       <Panel title="Tri-service HADR coordination" eyebrow="Army · Navy · Air Force · Coast Guard · SDRF · Police · Home Guards · Fire · Health · Civil Admin" flush>
         <div className="table-wrap">
           <table className="app-table">
@@ -181,10 +190,11 @@ export default function Ndrf() {
           </table>
         </div>
       </Panel>
+      )}
 
-      <Panel title="Operational insights" eyebrow="Team roster and pending rescue missions">
-        <div className="sub-h">Team roster</div>
-        <div className="table-wrap" style={{ marginBottom: 18 }}>
+      {section === 'teams' && (
+      <Panel title="Team roster" eyebrow="Every battalion, its current task and status">
+        <div className="table-wrap">
           <table className="app-table compact">
             <thead>
               <tr>
@@ -208,6 +218,11 @@ export default function Ndrf() {
             </tbody>
           </table>
         </div>
+      </Panel>
+      )}
+
+      {section === 'deployments' && (
+      <Panel title="Active deployments" eyebrow="Pending rescue missions, routine dispatches and tasked assistance requests">
         <div className="sub-h">Rescue missions pending</div>
         <OperationalInsightsTable hazard={hazardMode} kind="pending_rescue_mission" title="Rescue Missions Pending" />
         <div className="sub-h">Active routine dispatch missions</div>
@@ -215,6 +230,7 @@ export default function Ndrf() {
         <div className="sub-h">Assistance requests tasked to NDRF/SDRF &amp; assets</div>
         <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Assistance Requests" />
       </Panel>
+      )}
     </div>
   );
 }

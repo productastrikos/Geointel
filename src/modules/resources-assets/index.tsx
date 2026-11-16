@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { CircleMarker, Polyline, Tooltip } from 'react-leaflet';
 import { Package, ArrowRight, Check, X as XIcon, Boxes, Truck, Car, Pill, UtensilsCrossed, Home, Wrench, AlertCircle, BedDouble, Fuel, ShowerHead } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -50,6 +51,7 @@ const KPI_ICON: Record<string, any> = {
 };
 
 export default function Resources() {
+  const { section = 'assets' } = useParams<{ section: string }>();
   const scenario = useScenario();
   const theme = useStore((s) => s.theme);
   const mt = useMapTokens(theme);
@@ -120,7 +122,7 @@ export default function Resources() {
         actions={(
           <>
             <SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'State Health Department']} label="Resources & Assets" />
-            {canRequest && (
+            {section === 'assets' && canRequest && (
               <button className="app-primary-btn btn-md" onClick={() => { setApprovalStage('idle'); setRequestOpen(true); }} type="button">Request / allocate</button>
             )}
           </>
@@ -130,8 +132,9 @@ export default function Resources() {
       <AttentionBanner module="resources" />
       <AdvisoryStrip pageId="resources" module="resources" />
 
-      <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Boxes} />
+      {section === 'assets' && <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Boxes} />}
 
+      {section === 'stock-shortages' && (
       <Panel title="Stock levels">
         <div className="grid-2">
           {scenario.stock.map((s) => (
@@ -146,8 +149,9 @@ export default function Resources() {
           ))}
         </div>
       </Panel>
+      )}
 
-      {(canApprove ? requests : pendingRequests) && (canApprove ? requests!.length > 0 : pendingRequests.length > 0) && (
+      {section === 'assets' && (canApprove ? requests : pendingRequests) && (canApprove ? requests!.length > 0 : pendingRequests.length > 0) && (
         <Panel title={canApprove ? 'Asset requests' : 'Your requests'} eyebrow={canApprove ? 'Approve or reject pending requests' : 'Status of resources you have requested'}>
           <div className="table-wrap">
             <table className="app-table compact">
@@ -183,6 +187,7 @@ export default function Resources() {
         </Panel>
       )}
 
+      {section === 'assets' && (
       <div className="map-grid">
         <Panel flush title="Asset locations" eyebrow="Marker colour always matches the table's Status column — a dot glides along its real route only while truly deployed on a tracked mission">
           <MapPanel
@@ -267,16 +272,19 @@ export default function Resources() {
           )}
         </Panel>
       </div>
+      )}
 
+      {section === 'stock-shortages' && (
       <Panel title="Operational insights" eyebrow="Resource shortages — sortable, searchable, with map drill-down">
         <OperationalInsightsTable hazard={hazardMode} kind="resource_shortage" title="Resource Shortages" />
       </Panel>
+      )}
 
-      {humanitarianNeeds && (
+      {section === 'humanitarian-needs' && humanitarianNeeds && (
         <HumanitarianNeedsPanel needs={humanitarianNeeds.needs} assumptions={humanitarianNeeds.assumptions} />
       )}
 
-      {requestOpen && (
+      {section === 'assets' && requestOpen && (
         <Modal
           title="Request / allocate a resource"
           onClose={() => setRequestOpen(false)}
