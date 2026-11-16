@@ -50,8 +50,11 @@ function emergencyCallsDrillDown(state: SimulationState): DrillDownContent {
     byType.set(c.type, (byType.get(c.type) ?? 0) + 1);
   }
   const unanswered = state.emergencyCalls.filter((c) => !c.answered).sort((a, b) => a.receivedAtTick - b.receivedAtTick);
-  // Top 3 categories only (brief §2: "the top 3 call categories e.g. rescue, medical, food/water").
-  const topTypes = [...byType.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  // Every category, not just the top 3 (Fix Round F item 3) — a top-3-only cut made this section's
+  // own displayed sum fall short of the district breakdown's sum (both count the same tracked calls,
+  // so they must agree exactly); there are only 4 call types total, so showing all of them costs
+  // nothing and removes the mismatch at its root rather than re-labelling it as "top 3 of N".
+  const allTypes = [...byType.entries()].sort((a, b) => b[1] - a[1]);
 
   return {
     kind: 'emergency_calls', title: 'Emergency Calls Received',
@@ -60,8 +63,8 @@ function emergencyCallsDrillDown(state: SimulationState): DrillDownContent {
       section('Calls by district/block', ['District/Block', 'Calls'],
         [...byDistrict.entries()].sort((a, b) => b[1] - a[1]).map(([district, n]) => ({ cells: [district, String(n)] })),
         'No calls logged yet.'),
-      section('Top 3 call categories', ['Category', 'Calls'],
-        topTypes.map(([t, n]) => ({ cells: [t.replace('_', ' '), String(n)] })),
+      section('Calls by category', ['Category', 'Calls'],
+        allTypes.map(([t, n]) => ({ cells: [t.replace('_', ' '), String(n)] })),
         'No calls logged yet.'),
       section('Unanswered queue', ['Area', 'Type', 'Waiting'],
         unanswered.map((c) => ({
@@ -106,7 +109,9 @@ function avgResponseTimeDrillDown(state: SimulationState): DrillDownContent {
   });
   return {
     kind: 'avg_response_time', title: 'Average Response Time',
-    summary: `Median dispatch time ${medianHr.toFixed(1)}h (${deployed.length} ever deployed); longest current wait ${longestOpenHr.toFixed(1)}h; ${open.length} request${open.length === 1 ? '' : 's'} currently open.`,
+    summary: open.length > 0
+      ? `Historical median dispatch time ${medianHr.toFixed(1)}h (${deployed.length} ever deployed). Separately, right now: ${open.length} request${open.length === 1 ? '' : 's'} still open, longest waiting ${longestOpenHr.toFixed(1)}h.`
+      : `Historical median dispatch time ${medianHr.toFixed(1)}h (${deployed.length} ever deployed). No requests are currently open — nothing is waiting right now.`,
     sections: [
       section('Open requests by district', ['District', 'Open requests'], [...byDistrict.entries()].sort((a, b) => b[1] - a[1]).map(([d, n]) => ({ cells: [d, String(n)] })), 'No open requests by district.'),
       section('Every open request', ['Assistance type', 'Requesting agency', 'Waiting', 'Capability gap'], rows, 'No open requests — every assistance request has been deployed or closed.'),

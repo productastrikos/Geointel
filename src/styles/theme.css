@@ -975,6 +975,10 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .app-table tbody tr:last-child td { border-bottom:none; }
 .app-table td.numeric, .app-table th.numeric { text-align:right; font-variant-numeric:tabular-nums lining-nums; }
 .app-table.compact td, .app-table.compact th { padding:6px 8px; font-size:11px; }
+/* Fix Round F item 4 — without this, a wide section (e.g. Shelter Occupancy's 7 columns) wrapped
+   cell text onto multiple lines and squeezed itself into the drawer's fixed width instead of
+   scrolling via the .table-wrap ancestor now wrapping every drilldown table. */
+.table-wrap .app-table td, .table-wrap .app-table th { white-space:nowrap; }
 .app-table tr.is-clickable { cursor:pointer; }
 .app-table tr.is-selected td { background:var(--app-surface-raised); }
 .app-table tr.row-urgent td:first-child { box-shadow:inset 3px 0 0 var(--app-danger); }

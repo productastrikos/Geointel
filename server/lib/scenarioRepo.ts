@@ -5,7 +5,7 @@ import { computeKpiStatus, trendDirection, trendPct as computeTrendPct } from '.
 import { getEngine } from '../simulation/engine.js';
 import {
   sensorsToWire, roadsToWire, infraPointsToWire, assetsToWire, stockToWire, ndrfTeamsToWire,
-  convoysToWire, cutoffVillagesToWire, settlementsToWire, moversToWire,
+  convoysToWire, cutoffVillagesToWire, settlementsToWire, moversToWire, emergencyCallsToWire,
 } from '../simulation/mappers.js';
 import { deriveReliefProgress, deriveKpis, PHASE_TICKS, DEFAULT_BOOT_PHASE } from '@simulation';
 import type {
@@ -331,6 +331,7 @@ export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData 
     roads: roadsToWire(state), infraPoints: infraPointsToWire(state), utilities: baseline.utilities,
     movingAssets: moversToWire(state), alerts: baseline.alerts, liveAlerts: state.alerts, kpiThresholds: state.kpiThresholds,
     timeline: baseline.timeline, incidents: baseline.incidents, liveIncidents: state.incidents, assistanceRequests: state.assistanceRequests,
+    emergencyCalls: emergencyCallsToWire(state), emergencyCallsTotal: state.emergencyCallsTotal,
     kpis, assets: assetsToWire(state), stock: stockToWire(state), ndrfTeams: ndrfTeamsToWire(state), agencies: baseline.agencies,
     commsChannels: baseline.commsChannels, commsMessages, supplyRoutes: baseline.supplyRoutes,
     stagingAreas: baseline.stagingAreas, convoys: convoysToWire(state), cutoffVillages: cutoffVillagesToWire(state),

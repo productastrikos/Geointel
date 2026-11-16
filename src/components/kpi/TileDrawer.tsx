@@ -15,18 +15,24 @@ function DrillDownTable({ section }: { section: DrillDownSection }) {
       {section.rows.length === 0 ? (
         <div className="app-empty" style={{ fontSize: 12, color: 'var(--app-text-faint)' }}>{section.emptyText}</div>
       ) : (
-        <table className="app-table compact">
-          <thead>
-            <tr>{section.columns.map((c) => <th key={c}>{c}</th>)}</tr>
-          </thead>
-          <tbody>
-            {section.rows.map((r, i) => (
-              <tr key={i} className={r.status ? STATUS_ROW_CLASS[r.status] : undefined}>
-                {r.cells.map((cell, j) => <td key={j}>{cell}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        // Fix Round F item 4 — this table had no horizontal-scroll wrapper, so a wide section (e.g.
+        // Shelter Occupancy's 7 columns) genuinely got squeezed/cut off in the narrow fixed-width
+        // drawer instead of scrolling. `.table-wrap` (already used by every other scrollable table in
+        // this app, e.g. the KPI drawer's own records table) provides `overflow-x:auto`.
+        <div className="table-wrap">
+          <table className="app-table compact">
+            <thead>
+              <tr>{section.columns.map((c) => <th key={c}>{c}</th>)}</tr>
+            </thead>
+            <tbody>
+              {section.rows.map((r, i) => (
+                <tr key={i} className={r.status ? STATUS_ROW_CLASS[r.status] : undefined}>
+                  {r.cells.map((cell, j) => <td key={j}>{cell}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

@@ -352,15 +352,21 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
   return undefined;
 }
 
-/** Phase 3 sub-item 2 — the Response Cycle bar's 7 stages, each with a live count of open
- * AssistanceRequests in that stage. The real pipeline (`AssistanceRequestStatus`) only has 5
- * meaningful active stages (requested/approved/mobilising/deployed/completed) plus 2 terminal-failure
- * ones (rejected/unavailable, excluded here — they're not "in the cycle" any more, they're done); the
- * 7-stage Survey..Review bar the brief calls for is a coarser read of the same pipeline, not a second
- * independent one. Survey/Locate/Decide read PRE-request state (open incidents with no request yet,
- * split by whether a request has been recommended) since nothing in the real pipeline tracks those
- * two sub-steps separately — documented here rather than inventing a fake distinction with real-looking
- * numbers behind it. */
+/** Phase 3 sub-item 2, fixed in Fix Round F item 6 — the Response Cycle bar's 7 stages, each with a
+ * live count of open incidents currently at that stage. The original version summed
+ * `AssistanceRequests` directly, which double-counted: an incident re-tasked after its first request
+ * resolved (see `autoAssistance.ts`'s re-tasking cap) racks up several `completed`/`rejected` requests
+ * over its lifetime while still open, and `incidentHasRequest` treated ANY historical request — even
+ * one resolved hundreds of ticks ago — as "still has a request," so by Peak response almost every open
+ * incident's ONLY requests had already terminated, landing the whole bar in a single lopsided "Review"
+ * bucket that didn't even sum to the incident count. Fixed by making each OPEN incident contribute to
+ * exactly ONE bucket, chosen from its own MOST RECENT request (by `requestedAtTick`) — so the bar's
+ * total always equals the open-incident count, same number the incident list itself shows. An
+ * incident whose latest request already failed (rejected/unavailable) re-enters Survey/Locate, since
+ * it is still genuinely unserved, not done. Survey/Locate split (no request yet, or the latest one
+ * failed) by recency as a stand-in for "just noticed" vs "located, not yet decided," since nothing in
+ * the real pipeline tracks those two sub-steps separately — documented here rather than inventing a
+ * fake distinction with real-looking numbers behind it. */
 export interface ResponseCycleCounts {
   survey: number;
   locate: number;
@@ -373,20 +379,39 @@ export interface ResponseCycleCounts {
 
 export function responseCycleCounts(state: SimulationState): ResponseCycleCounts {
   const openIncidents = state.incidents.filter((i) => i.status === 'open');
-  const incidentHasRequest = new Set(state.assistanceRequests.map((r) => r.incidentId));
-  const withoutRequest = openIncidents.filter((i) => !incidentHasRequest.has(i.id));
-  // Split the "no request yet" pile roughly in half by recency as a stand-in for Survey vs Locate —
-  // there's no real field distinguishing "just noticed" from "located, not yet decided" in this data
-  // model; see the module doc comment above.
-  const half = Math.ceil(withoutRequest.length / 2);
-  const active = state.assistanceRequests;
+  const latestRequestByIncident = new Map<string, (typeof state.assistanceRequests)[number]>();
+  for (const r of state.assistanceRequests) {
+    const prev = latestRequestByIncident.get(r.incidentId);
+    if (!prev || r.requestedAtTick > prev.requestedAtTick) latestRequestByIncident.set(r.incidentId, r);
+  }
+
+  const unserved: typeof openIncidents = [];
+  let decide = 0;
+  let dispatch = 0;
+  let shelter = 0;
+  let sustain = 0;
+  let review = 0;
+  for (const incident of openIncidents) {
+    const latest = latestRequestByIncident.get(incident.id);
+    if (!latest || latest.status === 'rejected' || latest.status === 'unavailable') {
+      unserved.push(incident);
+    } else if (latest.status === 'requested') {
+      decide += 1;
+    } else if (latest.status === 'approved' || latest.status === 'mobilising') {
+      dispatch += 1;
+    } else if (latest.status === 'deployed') {
+      if (latest.assistanceType === 'medical_team') sustain += 1; else shelter += 1;
+    } else if (latest.status === 'completed') {
+      review += 1;
+    }
+  }
+  // Split the unserved pile roughly in half by recency (most recently reported first) as a stand-in
+  // for Survey vs Locate — see the module doc comment above.
+  const sortedUnserved = [...unserved].sort((a, b) => (b.reportedAtTick ?? 0) - (a.reportedAtTick ?? 0));
+  const half = Math.ceil(sortedUnserved.length / 2);
   return {
     survey: half,
-    locate: withoutRequest.length - half,
-    decide: active.filter((r) => r.status === 'requested').length,
-    dispatch: active.filter((r) => r.status === 'approved' || r.status === 'mobilising').length,
-    shelter: active.filter((r) => r.status === 'deployed' && r.assistanceType !== 'medical_team').length,
-    sustain: active.filter((r) => r.status === 'deployed' && r.assistanceType === 'medical_team').length,
-    review: active.filter((r) => r.status === 'completed').length,
+    locate: sortedUnserved.length - half,
+    decide, dispatch, shelter, sustain, review,
   };
 }

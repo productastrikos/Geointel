@@ -261,6 +261,22 @@ export interface IncidentNearbyResource {
   distanceKm: number;
 }
 
+export type EmergencyCallType = 'rescue' | 'medical' | 'food_water' | 'shelter';
+
+/** A single real emergency/SOS call record — the wire mirror of `simulation/types.ts`'s
+ * `LiveEmergencyCall`, with no `assignedAgency` field: the engine does not route individual calls to
+ * a specific agency (only the incidents/requests they may later become do), so the call log shows
+ * status only and never invents a per-call assignment. */
+export interface EmergencyCallRecord {
+  id: string;
+  area: string;
+  type: EmergencyCallType;
+  pos: LatLng;
+  receivedAtTick: number;
+  answered: boolean;
+  answeredAtTick?: number;
+}
+
 /** A single shared incident record. Created and updated by the simulation engine from its own
  * scenario timeline and rules (a blocked bridge cutting off villages, a collapsed structure after a
  * shock, a stranded-people report in a flood, …) — never hand-entered, never duplicated per module. */
@@ -529,6 +545,15 @@ export interface ScenarioData {
    * `liveAlerts`: the hand-authored seed baseline never sets them. */
   liveIncidents?: IncidentRecord[];
   assistanceRequests?: AssistanceRequest[];
+  /** Individual emergency-call records (Fix Round F item 3) — the single real source every consumer
+   * (core tile, drilldown, map layer, Incidents call log, Area Brief) must read from, instead of each
+   * computing its own partial aggregate. `emergencyCalls` is a rolling, retention-pruned window (see
+   * `simulation/rules.ts`'s `advanceEmergencyCalls`); `emergencyCallsTotal` is the true monotonic
+   * "since scenario start" count, intentionally a different, larger number — labelled as such
+   * everywhere it's shown, never silently conflated with the tracked-window length. Optional for the
+   * same reason as `liveIncidents`: the hand-authored seed baseline never sets it. */
+  emergencyCalls?: EmergencyCallRecord[];
+  emergencyCallsTotal?: number;
   kpiThresholds?: Record<string, KpiThresholdInfo>;
   timeline: TimelineEvent[];
   incidents: IncidentReport[];

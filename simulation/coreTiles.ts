@@ -185,11 +185,20 @@ function avgResponseTimeTile(state: SimulationState): CoreTile {
   else if (medianHr > greenHr || longestWaitHr > greenHr) status = 'amber';
 
   const windowLabel = recentDeployed.length > 0 ? 'last 6h' : 'most recent on record';
+  // Fix Round F item 4 — "1.4h median" (a HISTORICAL figure from past deployments) sitting next to
+  // "Longest wait 0.0h" reads as contradictory, even though both were already correctly and
+  // identically computed (this tile's own `longestWaitHr` and the drilldown's `longestOpenHr` already
+  // matched exactly — not a data bug). The real gap was that nothing told the reader these are two
+  // DIFFERENT populations: historical deploys vs. requests open RIGHT NOW. Naming the open count
+  // explicitly makes "0.0h" read as "nothing is currently waiting" instead of looking impossible.
+  const waitSub = openWaits.length > 0
+    ? `Longest current wait ${longestWaitHr.toFixed(1)}h (${openWaits.length} request${openWaits.length === 1 ? '' : 's'} open now)`
+    : 'No requests currently waiting';
   return {
     id: 'avg_response_time', label: 'Average Response Time', status,
     reason: status === 'green' ? 'Teams reaching sites on target.' : `Longest current wait ${longestWaitHr.toFixed(1)}h.`,
-    value: `${medianHr.toFixed(1)}h median (${windowLabel})`,
-    sub: `Longest wait ${longestWaitHr.toFixed(1)}h`,
+    value: `${medianHr.toFixed(1)}h median deploy time (${windowLabel})`,
+    sub: waitSub,
     trend: trendFor(state, 'avg_response_time', medianHr),
     drillDownKind: 'avg_response_time',
   };
@@ -197,19 +206,36 @@ function avgResponseTimeTile(state: SimulationState): CoreTile {
 
 function shelterOccupancyTile(state: SimulationState): CoreTile {
   const { greenPct, amberPct } = CORE_TILE_THRESHOLDS.shelterOccupancy;
+  const { greenDays, amberDays } = CORE_TILE_THRESHOLDS.reliefSuppliesCover;
   const totalCap = state.reliefCamps.reduce((s, c) => s + c.capacity, 0);
   const totalOcc = state.reliefCamps.reduce((s, c) => s + c.occupancy, 0);
   const pct = totalCap > 0 ? Math.round((100 * totalOcc) / totalCap) : 0;
   const anyFull = state.reliefCamps.some((c) => c.occupancy >= c.capacity);
+  // Fix Round F item 4 — beds-only occupancy could read GREEN while the same camps' real supply
+  // cover (same pool `reliefSuppliesCoverTile` reads) was down to 0.0-0.4 days, since nothing here
+  // ever looked at supply. A camp with headroom but no food/water left is not actually "fine" —
+  // reuse the same consumable-stock days-of-cover thresholds this tile's sibling already uses, and
+  // let it pull status down (never up: full supply never excuses genuinely full beds).
+  const consumables = state.stock.filter((s) => CONSUMABLE_STOCK_PATTERN.test(s.name));
+  const worstSupplyDays = consumables.length > 0 ? Math.min(...consumables.map((s) => s.hoursLeft / 24)) : undefined;
+  const supplyStatus: TileStatus = worstSupplyDays === undefined ? 'green'
+    : worstSupplyDays < amberDays ? 'red' : worstSupplyDays < greenDays ? 'amber' : 'green';
 
   let status: TileStatus = 'green';
-  if (pct > amberPct || anyFull) status = 'red';
-  else if (pct >= greenPct) status = 'amber';
+  if (pct > amberPct || anyFull || supplyStatus === 'red') status = 'red';
+  else if (pct >= greenPct || supplyStatus === 'amber') status = 'amber';
+
+  const reason = anyFull ? 'At least one shelter is completely full.'
+    : supplyStatus === 'red' ? `Beds have headroom, but supply cover is down to ${worstSupplyDays!.toFixed(1)} days.`
+    : supplyStatus === 'amber' ? `Supply cover is getting tight (${worstSupplyDays!.toFixed(1)} days).`
+    : status === 'green' ? 'Headroom available across camps.' : 'Camps filling up.';
 
   return {
-    id: 'shelter_occupancy', label: 'Shelter Occupancy', status,
-    reason: anyFull ? 'At least one shelter is completely full.' : status === 'green' ? 'Headroom available across camps.' : 'Camps filling up.',
-    value: `${pct}% occupied`, sub: `${Math.max(0, totalCap - totalOcc).toLocaleString('en-IN')} headroom`,
+    id: 'shelter_occupancy', label: 'Shelter Occupancy', status, reason,
+    value: `${pct}% occupied`,
+    sub: worstSupplyDays !== undefined
+      ? `${Math.max(0, totalCap - totalOcc).toLocaleString('en-IN')} headroom · supply cover ${worstSupplyDays.toFixed(1)}d`
+      : `${Math.max(0, totalCap - totalOcc).toLocaleString('en-IN')} headroom`,
     trend: trendFor(state, 'shelter_occupancy', totalCap > 0 ? pct : NO_TREND_DATA),
     drillDownKind: 'shelter_occupancy',
   };
@@ -227,12 +253,22 @@ function responseCapacityTile(state: SimulationState): CoreTile {
   const readyCount = rescueAssets.filter((a) => a.status === 'Available').length;
   const totalCount = rescueAssets.length;
   const readyPct = totalCount > 0 ? Math.round((100 * readyCount) / totalCount) : 100;
+  // Fix Round F item 4 — two real bugs here: (1) `totalCount === 0` (no rescue-capable assets at all
+  // for this hazard) read GREEN, the same misleadingly-optimistic "nothing to judge" mistake Average
+  // Response Time already guards against with 'neutral' — fixed the same way. (2) a percentage-only
+  // threshold called "1 ready / 2 total" GREEN (50% clears the 40% bar) even though the ABSOLUTE
+  // margin is razor-thin — one asset going unavailable would leave zero spare capacity. GREEN now
+  // also requires at least 2 assets genuinely ready, not just a passing percentage of a tiny total.
+  const status: TileStatus = totalCount === 0 ? 'neutral'
+    : readyCount === 0 ? 'red'
+    : readyPct >= 40 && readyCount >= 2 ? 'green'
+    : 'amber';
 
   return {
-    id: 'response_capacity', label: 'Response Capacity (Asset Readiness)',
-    status: totalCount === 0 ? 'green' : readyPct >= 40 ? 'green' : readyCount > 0 ? 'amber' : 'red',
-    reason: `${readyCount} of ${totalCount} boats/helicopters/vehicles ready now.`,
-    value: `${readyCount} ready / ${totalCount} total`, sub: `${boats.length} boats · ${helis.length} helicopters · ${vehicles.length} vehicles`,
+    id: 'response_capacity', label: 'Response Capacity (Asset Readiness)', status,
+    reason: totalCount === 0 ? 'No boats/helicopters/vehicles tracked for this hazard.' : `${readyCount} of ${totalCount} boats/helicopters/vehicles ready now.`,
+    value: totalCount === 0 ? 'No data yet' : `${readyCount} ready / ${totalCount} total`,
+    sub: `${boats.length} boats · ${helis.length} helicopters · ${vehicles.length} vehicles`,
     trend: trendFor(state, 'response_capacity', totalCount > 0 ? readyPct : NO_TREND_DATA),
     drillDownKind: 'rescue_assets_ready',
   };

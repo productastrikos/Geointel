@@ -114,6 +114,17 @@ export function fmtSimTime(iso: string): string {
   return `D+${day} ${hhmm} IST`;
 }
 
+/** Same display convention as `fmtSimTime`, but for a record that only carries a raw tick (no `at`
+ * ISO string) — e.g. `EmergencyCallRecord`. Mirrors `simulation/rules.ts`'s private `istAt(tick)`
+ * formula (1 tick = 1 real second since `SIM_EPOCH_MS`) exactly, since that is what produces every
+ * OTHER real timestamp's `at` field in this app — this is not the separate
+ * `TICKS_PER_SIMULATED_HOUR`-scaled formula `phase.ts`'s `displaySimClock` uses for the header's
+ * phase clock, which is a different, deliberately isolated display concern. */
+export function fmtSimTimeFromTick(tick: number): string {
+  const { day, hhmm } = simDayAndClock(SIM_EPOCH_MS + tick * 1000 + IST_OFFSET_MS);
+  return `D+${day} ${hhmm} IST`;
+}
+
 export function slug(s: string): string {
   return s
     .toLowerCase()

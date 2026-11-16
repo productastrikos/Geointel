@@ -129,9 +129,17 @@ function assignEvacueesToCamps(state: SimulationState) {
     const alreadyAssigned = state.reliefCamps.reduce((sum, c) => sum + (c.assignedFrom[village.id] ?? 0), 0);
     const unassigned = village.evacuated - alreadyAssigned;
     if (unassigned <= 0) continue;
-    // Occupancy is recomputed after every single assignment (not just once at the end), so a camp's
-    // remaining room is always current even when several villages are assigned within the same tick.
-    const camp = [...state.reliefCamps].sort((a, b) => a.occupancy / a.capacity - b.occupancy / b.capacity)[0];
+    // Nearest under-capacity camp (Fix Round F item 4) — this used to sort by lowest occupancy
+    // RATIO instead, which always tops up whichever camp is most empty by percentage regardless of
+    // distance; repeated every tick, that's a water-levelling effect that drags every camp in a
+    // hazard toward the same fill ratio (confirmed: all 3 cyclone camps converging on 21%, all 3
+    // flood camps on 35%), the opposite of the "nearest under-capacity camp" this function's own doc
+    // comment already claimed. Occupancy is recomputed after every single assignment (not just once
+    // at the end), so a camp's remaining room is always current even when several villages are
+    // assigned within the same tick.
+    const withRoom = state.reliefCamps.filter((c) => c.occupancy < c.capacity);
+    const camp = (withRoom.length > 0 ? withRoom : state.reliefCamps)
+      .reduce((a, b) => (haversineKm(village.pos, b.pos) < haversineKm(village.pos, a.pos) ? b : a));
     const room = Math.max(0, camp.capacity - camp.occupancy);
     const give = Math.min(unassigned, room);
     if (give <= 0) continue;
@@ -262,8 +270,13 @@ function advanceStockReplenishment(state: SimulationState, rng: Rng) {
   const destination = state.villages[Math.floor(detailRng() * state.villages.length)]?.name ?? origin;
   const pos: [number, number] = state.districts[0]?.center ?? [0, 0];
   const etaHoursTotal = 2 + Math.floor(detailRng() * 6);
+  // A real arrival timestamp (same istAt scale every other convoy/seeded fixture uses), not a plain
+  // "Nh" string — the UI's `new Date(c.eta)` needs a parseable ISO string, and a bare "6h" here used
+  // to render as "Invalid Date" on every engine-created convoy (Operations & Logistics > Routes &
+  // deliveries' convoy list).
+  const resupplyEta = istAt(state.tick + Math.round(etaHoursTotal * TICKS_PER_SIMULATED_HOUR));
   state.convoys.push({
-    id: `convoy-resupply-${state.tick}-${Math.floor(detailRng() * 1e6)}`, origin, destination, eta: `${etaHoursTotal}h`, load: lowest.name,
+    id: `convoy-resupply-${state.tick}-${Math.floor(detailRng() * 1e6)}`, origin, destination, eta: resupplyEta, load: lowest.name,
     pos, progress: 0, delivered: false, stockId: lowest.id, quantity: rngInt(detailRng, 500, 4000), dispatchedAtTick: state.tick,
   });
 }
@@ -292,8 +305,10 @@ function advanceRoutineConvoys(state: SimulationState) {
   const destination = state.villages[Math.floor(rng() * state.villages.length)].name;
   const pos: [number, number] = state.districts[0]?.center ?? [0, 0];
   const etaHoursTotal = 2 + Math.floor(rng() * 10);
+  // Real arrival timestamp, same reasoning as advanceStockReplenishment's resupplyEta above.
+  const routineEta = istAt(state.tick + Math.round(etaHoursTotal * TICKS_PER_SIMULATED_HOUR));
   state.convoys.push({
-    id: `convoy-routine-${state.tick}-${Math.floor(rng() * 1e6)}`, origin, destination, eta: `${etaHoursTotal}h`,
+    id: `convoy-routine-${state.tick}-${Math.floor(rng() * 1e6)}`, origin, destination, eta: routineEta,
     load: stockItem.name, pos, progress: 0, delivered: false, stockId: stockItem.id,
     quantity: rngInt(rng, 200, 2500), dispatchedAtTick: state.tick, delayed: rng() < 0.15,
   });

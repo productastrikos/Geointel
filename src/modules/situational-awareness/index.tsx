@@ -33,7 +33,7 @@ import { buildBriefingSteps } from '../../lib/briefingSteps';
 import { useStore } from '../../store/uiStore';
 import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
-import { fmtSimTime } from '../../lib/format';
+import { fmtSimTime, fmtSimTimeFromTick } from '../../lib/format';
 import { fetchDemographicShares, applyDemographicShares, shareForDistrict, type DemographicShare } from '../../lib/demographics';
 import type { HazardMode, MovingAsset } from '@shared';
 
@@ -145,6 +145,7 @@ export default function SituationalAwareness() {
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
     sensors: false, shelters: true, roads: true, infra: false, cctv: false, demographics: false,
+    emergencyCalls: false,
   };
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   // Phase 3 sub-item 4: per-district women/children/elderly/pregnant/disability breakdown, applied
@@ -218,6 +219,7 @@ export default function SituationalAwareness() {
   const filteredIncidents = scenario.incidents.filter(
     (i) => incidentFilter === 'all' || liveIncidentStatusById.get(i.id) === incidentFilter,
   );
+  const emergencyCalls = scenario.emergencyCalls ?? [];
   const { data: responseCycle } = useResponseCycleCounts(hazardMode);
   const [cycleStage, setCycleStage] = useState<ResponseCycleStage | null>(null);
   // Same mapping as simulation/areaBrief.ts's responseCycleCounts: survey/locate both read "no
@@ -359,8 +361,29 @@ export default function SituationalAwareness() {
             </ul>
           </Panel>
 
-          <Panel title="Emergency call log" eyebrow="Call-by-call record">
-            <p className="kpi-note">Call log not yet available — this build does not track individual emergency calls as distinct records yet. It will appear here once that data exists, with no further code changes needed on this screen.</p>
+          <Panel title="Emergency call log" eyebrow="Call-by-call record — same records behind the Emergency Calls tile and map layer" flush>
+            {emergencyCalls.length === 0 ? (
+              <p className="kpi-note panel-pad">No calls logged yet.</p>
+            ) : (
+              <table className="app-table">
+                <thead>
+                  <tr><th>Time</th><th>Area</th><th>Category</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {[...emergencyCalls].sort((a, b) => b.receivedAtTick - a.receivedAtTick).slice(0, 50).map((c) => (
+                    <tr key={c.id}>
+                      <td>{fmtSimTimeFromTick(c.receivedAtTick)}</td>
+                      <td>{c.area}</td>
+                      <td style={{ textTransform: 'capitalize' }}>{c.type.replace('_', ' ')}</td>
+                      <td>{c.answered ? 'Answered' : 'Unanswered'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="kpi-note panel-pad" style={{ paddingTop: 0 }}>
+              Showing the {Math.min(50, emergencyCalls.length)} most recent of {emergencyCalls.length} currently-tracked calls ({(scenario.emergencyCallsTotal ?? 0).toLocaleString('en-IN')} received since scenario start). No agency is assigned to an individual call in this engine — only the incidents/requests a call may lead to are routed to an agency; see Inter-agency for those.
+            </p>
           </Panel>
 
           <Panel title="Timeline" eyebrow="Replay the situation on the map">
@@ -429,6 +452,7 @@ export default function SituationalAwareness() {
               <LayerToggle checked={layers.infra} onChange={(v) => setLayers((l) => ({ ...l, infra: v }))} label={INFRA_LABEL[hazardMode]} sourceNames={['India Disaster Resource Network (IDRN)']} />
               <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV cameras (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} sourceNames={CCTV_SOURCES} />
               <LayerToggle checked={layers.demographics} onChange={(v) => setLayers((l) => ({ ...l, demographics: v }))} label="Demographics" sourceNames={['Census of India 2011']} />
+              <LayerToggle checked={layers.emergencyCalls} onChange={(v) => setLayers((l) => ({ ...l, emergencyCalls: v }))} label={`Emergency calls (${emergencyCalls.length} tracked)`} sourceNames={['NDMA SACHET']} />
             </>
           )
         }
@@ -593,6 +617,36 @@ export default function SituationalAwareness() {
               </CircleMarker>
             );
           })}
+
+          {layers.emergencyCalls && (() => {
+            // Density by area (the call's own reported place, already a real field — finer-grained
+            // and more honest than inventing a nearest-district join the data model doesn't carry).
+            const byArea = new Map<string, typeof emergencyCalls>();
+            for (const c of emergencyCalls) byArea.set(c.area, [...(byArea.get(c.area) ?? []), c]);
+            return [...byArea.entries()].map(([area, calls]) => {
+              const unanswered = calls.filter((c) => !c.answered);
+              // 1 tick = 1 real second (same scale `istAt` and every other "received at"/"requested
+              // at" timestamp in this app already use) — minutes waiting = ticks elapsed / 60.
+              const oldestMin = unanswered.length > 0
+                ? Math.round(Math.max(...unanswered.map((c) => (tick - c.receivedAtTick) / 60)))
+                : 0;
+              const byType = new Map<string, number>();
+              for (const c of calls) byType.set(c.type, (byType.get(c.type) ?? 0) + 1);
+              return (
+                <CircleMarker
+                  key={`calls-${area}`} center={calls[0].pos as any}
+                  radius={Math.min(18, 5 + calls.length * 1.5)}
+                  pathOptions={{ color: mt.warning, fillColor: mt.warning, fillOpacity: unanswered.length > 0 ? 0.45 : 0.2, weight: 1 }}
+                >
+                  <Tooltip>
+                    {area}: {calls.length} call{calls.length === 1 ? '' : 's'} · {unanswered.length} unanswered
+                    {unanswered.length > 0 && ` · oldest waiting ${Math.round(oldestMin)} min`} ·{' '}
+                    {[...byType.entries()].map(([t, n]) => `${t.replace('_', ' ')} ${n}`).join(', ')}
+                  </Tooltip>
+                </CircleMarker>
+              );
+            });
+          })()}
 
           <MoversLayer
             movers={movers}

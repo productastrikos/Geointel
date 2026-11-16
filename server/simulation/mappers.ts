@@ -1,5 +1,6 @@
 import type {
   Sensor, InfraLink, InfraPoint, Asset, StockItem, NdrfTeam, Convoy, SettlementPoint, MovingAsset,
+  EmergencyCallRecord,
 } from '@shared';
 import type { SimulationState } from '@simulation';
 
@@ -43,6 +44,13 @@ export function moversToWire(state: SimulationState): MovingAsset[] {
   return state.movers.map((m) => ({
     id: m.id, kind: m.kind, name: m.name, path: m.path, pos: m.pos,
     destination: m.destination, legLabel: m.legLabel, stalled: m.stalled, etaMinutes: m.etaMinutes,
+  }));
+}
+
+export function emergencyCallsToWire(state: SimulationState): EmergencyCallRecord[] {
+  return state.emergencyCalls.map((c) => ({
+    id: c.id, area: c.area, type: c.type, pos: c.pos,
+    receivedAtTick: c.receivedAtTick, answered: c.answered, answeredAtTick: c.answeredAtTick,
   }));
 }
 

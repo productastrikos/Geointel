@@ -141,12 +141,25 @@ function cycloneHeaderTile(state: SimulationState): HazardHeaderTile {
   const surgeM = Math.round((windKmh / 160) * 3 * 10) / 10;
   const landfallPoint = state.districts[0]?.name ?? 'the coast';
 
+  // Fix Round F item 4 — a post-landfall weakened reading like "Deep Depression, 60 km/h" shown next
+  // to a still-high stranded-people count (accumulated impact from the storm's actual PEAK intensity,
+  // which this label never mentioned) read as an unexplained contradiction. `cycloneWindSpeedKmh`'s
+  // own gaussian-bump formula always peaks at exactly 160 km/h at the scripted landfall tick (see its
+  // doc comment) — computing that same peak here, generically rather than a hardcoded number, and
+  // showing the honest "Landfall: X → weakened to Y" progression once the storm has genuinely eased
+  // makes the severity history visible instead of only ever showing the instant reading.
+  const peakWindKmh = Math.round(cycloneWindSpeedKmh(CYCLONE_LANDFALL_TICK, CYCLONE_LANDFALL_TICK));
+  const peakCategory = windCategory(peakWindKmh);
+  const currentCategory = windCategory(windKmh);
+  const weakened = cyclonePhase(state) === 'post_landfall' && currentCategory !== peakCategory;
+  const categoryValue = weakened ? `Landfall: ${peakCategory} → weakened to ${currentCategory}` : currentCategory;
+
   const status: TileStatus = windKmh >= 166 ? 'red' : windKmh >= 118 ? 'amber' : 'green';
   return {
     id: 'cyclone_header', label: 'Storm', status,
-    reason: `${windCategory(windKmh)}, ${windKmh} km/h sustained winds.`,
+    reason: `${categoryValue}, ${windKmh} km/h sustained winds.`,
     fields: [
-      { label: 'Category', value: windCategory(windKmh) },
+      { label: 'Category', value: categoryValue },
       { label: 'Max sustained wind', value: `${windKmh} km/h` },
       { label: 'Distance to coast', value: cyclonePhase(state) === 'pre_landfall' ? `${distanceKm} km` : 'Made landfall' },
       { label: 'Hours to landfall', value: cyclonePhase(state) === 'pre_landfall' ? `${hoursToLandfall}h` : 'Landfall occurred' },
