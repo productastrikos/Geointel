@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
 import { Globe2, ArrowLeft, Presentation } from 'lucide-react';
@@ -18,7 +19,10 @@ import { EventFocusCard } from '../../components/map/EventFocusCard';
 import { IndiaOverviewMap, type StateSummary } from '../../components/map/IndiaOverviewMap';
 import { NationalSituationSummary } from '../../components/map/NationalSituationSummary';
 import { MapIncidentTimeline } from '../../components/map/MapIncidentTimeline';
+import { WhatIsHappeningPanel } from '../../components/map/WhatIsHappeningPanel';
+import { PhaseBar } from '../../components/map/PhaseBar';
 import { ResponseCycleBar, type ResponseCycleStage } from '../../components/map/ResponseCycleBar';
+import AdvisoriesList from './advisories';
 import { BriefingBar } from '../../components/briefing/BriefingBar';
 import { BriefingStepCard } from '../../components/briefing/BriefingStepCard';
 import { useScenario, useAllHazardsSummary, useCoreTiles, useHazardTiles, useResponseCycleCounts, type ReplayEvent } from '../../api/queries';
@@ -116,6 +120,7 @@ function cctvIcon(online: boolean): L.DivIcon {
 
 
 export default function SituationalAwareness() {
+  const { section } = useParams<{ section: string }>();
   const scenario = useScenario();
   const hazardMode = useStore((s) => s.hazardMode);
   const theme = useStore((s) => s.theme);
@@ -316,6 +321,10 @@ export default function SituationalAwareness() {
       <AttentionBanner />
       <OverviewAdvisoryPanel />
 
+      {section === 'advisories' ? (
+        <AdvisoriesList />
+      ) : (
+        <>
       {hazardTiles?.data?.header && <HazardHeaderCard header={hazardTiles.data.header} />}
       <CoreTileRow tiles={coreTiles?.data ?? []} />
       {hazardTiles?.data?.tiles && hazardTiles.data.tiles.length > 0 && <CoreTileRow tiles={hazardTiles.data.tiles} />}
@@ -573,8 +582,12 @@ export default function SituationalAwareness() {
       {mapView === 'state' && !briefingActive && (
         <ResponseCycleBar counts={responseCycle} active={cycleStage} onSelect={setCycleStage} />
       )}
+      {mapView === 'state' && !briefingActive && <PhaseBar hazard={hazardMode} tick={tick} />}
       {mapView === 'state' && !briefingActive && (
         <MapIncidentTimeline hazard={hazardMode} focusedEvent={focusedEvent} onFocusEvent={setFocusedEvent} />
+      )}
+      {mapView === 'state' && !briefingActive && (
+        <WhatIsHappeningPanel hazard={hazardMode} onFocusEvent={setFocusedEvent} />
       )}
 
       <div className="split-wide">
@@ -619,6 +632,8 @@ export default function SituationalAwareness() {
           ))}
         </ul>
       </Panel>
+        </>
+      )}
     </div>
   );
 }

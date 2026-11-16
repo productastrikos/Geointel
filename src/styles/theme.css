@@ -1020,6 +1020,24 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 
 .aar-report-toolbar { display:flex; justify-content:flex-end; margin-bottom:10px; }
 
+.map-whatshappening { border:1px solid var(--app-border-soft); border-radius:10px; padding:10px 0; margin-top:10px; background:var(--app-surface-raised); }
+.whatshappening-row {
+  display:flex; align-items:center; gap:8px; width:100%; padding:7px 12px; border:none; background:transparent;
+  cursor:pointer; text-align:left; font-size:12px;
+}
+.whatshappening-row:hover { background:var(--app-accent-bg); }
+.whatshappening-icon { display:flex; flex-shrink:0; }
+.whatshappening-label { flex:1; color:var(--app-text); }
+.whatshappening-time { color:var(--app-text-faint); font-size:10.5px; flex-shrink:0; }
+
+.map-phase-bar { display:flex; gap:4px; margin-top:8px; }
+.map-phase-seg {
+  flex:1; text-align:center; padding:5px 6px; border-radius:6px; font-size:10px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.04em; background:var(--app-surface-raised); color:var(--app-text-faint);
+}
+.map-phase-seg.is-past { background:var(--app-accent-bg); color:var(--app-accent); }
+.map-phase-seg.is-current { background:var(--app-accent); color:#fff; }
+
 /* Clean print stylesheet for the After-Action Report (brief Phase 7: "Print/export to PDF with a
    clean print stylesheet") — hides app chrome (sidebar, header, tabs, buttons) and lets the report's
    own panels flow as plain paper pages. Scoped to `.aar-report` so other screens are unaffected. */

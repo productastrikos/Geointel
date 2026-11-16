@@ -106,6 +106,17 @@ export function useModuleAdvisories(hazard: HazardMode, module: KpiModule) {
   });
 }
 
+/** Every structured, KPI-driven advisory for the scenario, ranked by severity — used by the full
+ * Situational Awareness > Advisories list (brief Phase 8a: top 3 live in the page-level strip, "the
+ * rest" live here), not just one module's top 3. */
+export function useAllAdvisories(hazard: HazardMode) {
+  return useQuery({
+    queryKey: ['advisories', 'detailed', hazard],
+    queryFn: () => apiJson<AdvisoryDetail[]>(`/advisories/detailed?scenarioHazard=${hazard}`),
+    staleTime: 15_000,
+  });
+}
+
 /** The structured advisory shown in a KPI's detail drawer. */
 export function useKpiAdvisory(hazard: HazardMode, kpiId: string, enabled: boolean) {
   return useQuery({
