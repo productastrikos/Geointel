@@ -8,7 +8,7 @@ export { deriveKpis } from './kpiDerive.js';
 export { haversineKm, interpolatePath, moveToward } from './geo.js';
 export { deriveReliefProgress, deriveReliefGapPoints } from './reliefGaps.js';
 export type { ReliefDistrictProgress, ReliefGapPoint } from './reliefGaps.js';
-export { deriveOperationalInsights, queryOperationalInsights } from './insightRows.js';
+export { deriveOperationalInsights, queryOperationalInsights, deriveAgencyWorkload } from './insightRows.js';
 export type { InsightRowSpec, OperationalInsightQuery } from './insightRows.js';
 export {
   advanceAlerts, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert, createFollowUpTask,

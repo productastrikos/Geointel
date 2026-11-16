@@ -292,3 +292,23 @@ export function queryOperationalInsights(
   const columns = rows.length > 0 ? Object.keys(rows[0].fields) : [];
   return { kind, columns, rows: result };
 }
+
+/**
+ * Fix Round F item 2: the After-Action "Agency workload" chart was still reading static seed JSON,
+ * never the live engine. The real signal for "who's carrying the most right now" is the generic
+ * inter-agency request flow's own `agency` field (`state.requests`, supply-gap requests from
+ * `rules.ts`'s sector aggregation — a real responsible agency per shortage, not invented) — every
+ * still-open one is live work that agency hasn't cleared yet. Returns the shape `execCharts.agencyWorkload`
+ * already uses ({label, value}[]), so the chart component needs no change beyond its data source.
+ */
+export function deriveAgencyWorkload(state: SimulationState): { label: string; value: number }[] {
+  const counts = new Map<string, number>();
+  for (const r of state.requests) {
+    if (r.fulfilled) continue;
+    counts.set(r.agency, (counts.get(r.agency) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 8);
+}

@@ -46,39 +46,42 @@ body[data-theme='dark'] {
   --app-advisory-panel:  #24478C;
   --app-advisory-border: rgba(47, 95, 184, 0.42);
 
-  --app-success:        #22B15C;
-  --app-success-strong: #1B9A4E;
-  --app-success-soft:   #4CC47E;
-  --app-success-bg:     rgba(34, 177, 92, 0.13);
-  --app-success-border: rgba(34, 177, 92, 0.30);
-  --app-warning:        #D99B3C;
-  --app-warning-soft:   #E5B060;
-  --app-warning-strong: #B8801F;
-  --app-warning-bg:     rgba(217, 155, 60, 0.13);
-  --app-warning-border: rgba(217, 155, 60, 0.30);
-  --app-danger:         #DC4A4A;
-  --app-danger-soft:    #E86D6D;
-  --app-danger-strong:  #B93535;
-  --app-danger-bg:      rgba(220, 74, 74, 0.13);
-  --app-danger-border:  rgba(220, 74, 74, 0.30);
-  --app-info:           #5E9BD1;
-  --app-info-soft:      #7FB2DF;
-  --app-info-strong:    #4179AE;
-  --app-info-bg:        rgba(94, 155, 209, 0.13);
-  --app-info-border:    rgba(94, 155, 209, 0.30);
+  /* Fix Round F item 2 — fixed-meaning design-token palette, same hex in both themes: red = critical,
+   * amber = warning/watch, green = on target, blue/teal = ordinary data, grey = baseline/target/planned,
+   * violet = an additional chart series. Blue is never reused as a status colour below. */
+  --app-success:        #668F78; /* Muted Green */
+  --app-success-strong: #436C55;
+  --app-success-soft:   #89B29B;
+  --app-success-bg:     rgba(102, 143, 120, 0.13);
+  --app-success-border: rgba(102, 143, 120, 0.30);
+  --app-warning:        #C49A55; /* Soft Amber */
+  --app-warning-soft:   #E7BD78;
+  --app-warning-strong: #A17732;
+  --app-warning-bg:     rgba(196, 154, 85, 0.13);
+  --app-warning-border: rgba(196, 154, 85, 0.30);
+  --app-danger:         #B96D6D; /* Dusty Red */
+  --app-danger-soft:    #DC9090;
+  --app-danger-strong:  #964A4A;
+  --app-danger-bg:      rgba(185, 109, 109, 0.13);
+  --app-danger-border:  rgba(185, 109, 109, 0.30);
+  --app-info:           #547A9E; /* Steel Blue — neutral/informational, never a pass/fail status */
+  --app-info-soft:      #779DC1;
+  --app-info-strong:    #31577B;
+  --app-info-bg:        rgba(84, 122, 158, 0.13);
+  --app-info-border:    rgba(84, 122, 158, 0.30);
 
-  --app-violet:      #2F5FB8;
-  --app-violet-bg:   rgba(47, 95, 184, 0.12);
-  --app-teal:        #3FB3A6;
-  --app-teal-strong: #2F9186;
-  --app-teal-bg:     rgba(63, 179, 166, 0.12);
+  --app-violet:      #8B7FA8; /* Soft Violet — additional chart series only, never a status */
+  --app-violet-bg:   rgba(139, 127, 168, 0.12);
+  --app-teal:        #579B96; /* Muted Teal — secondary data */
+  --app-teal-strong: #3E7B76;
+  --app-teal-bg:     rgba(87, 155, 150, 0.12);
 
   --app-chart-tooltip-bg:     #212121;
   --app-chart-tooltip-border: #3A3A3A;
   --app-chart-grid:           rgba(255, 255, 255, 0.055);
-  --app-success-bar:          rgba(34, 177, 92, 0.88);
-  --app-warning-bar:          rgba(217, 155, 60, 0.88);
-  --app-danger-bar:           rgba(220, 74, 74, 0.88);
+  --app-success-bar:          rgba(102, 143, 120, 0.88);
+  --app-warning-bar:          rgba(196, 154, 85, 0.88);
+  --app-danger-bar:           rgba(185, 109, 109, 0.88);
 
   --app-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.55);
   --app-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.42);
@@ -116,9 +119,12 @@ body[data-theme='dark'] {
   --app-pattern-stroke:  #4C8DFF;
 
   /* Colour-blind-safe categorical set (Okabe-Ito), same hue values in both themes — one hazard or
-   * agency always gets the same colour across every chart. */
-  --app-series-1:        #0072B2;
-  --app-series-1-fill:   rgba(0, 114, 178, 0.14);
+   * agency always gets the same colour across every chart. Series 1 is retargeted to the Fix Round F
+   * "Steel Blue = primary data" token (it already carries that exact role everywhere it's used —
+   * Response time by district, Evacuation progress, Agency workload, Supplies delivered); series 2-6
+   * stay on the original Okabe-Ito hues, which were never a semantic status colour to begin with. */
+  --app-series-1:        #547A9E;
+  --app-series-1-fill:   rgba(84, 122, 158, 0.14);
   --app-series-2:        #009E73;
   --app-series-2-fill:   rgba(0, 158, 115, 0.14);
   --app-series-3:        #D55E00;
@@ -129,7 +135,7 @@ body[data-theme='dark'] {
   --app-series-5-fill:   rgba(86, 180, 233, 0.14);
   --app-series-6:        #E69F00;
   --app-series-6-fill:   rgba(230, 159, 0, 0.14);
-  --app-chart-ref:       #787878;
+  --app-chart-ref:       #89939D; /* Slate Grey — baseline/reference/planned/target line */
   --app-forecast:        #2F5FB8;
   --app-forecast-band:   rgba(47, 95, 184, 0.16);
   --app-forecast-ghost:  rgba(47, 95, 184, 0.40);
@@ -183,39 +189,42 @@ body[data-theme='light'] {
   --app-advisory-panel:  #163B74;
   --app-advisory-border: rgba(31, 78, 150, 0.35);
 
-  --app-success:        #0A8F42;
-  --app-success-strong: #077535;
-  --app-success-soft:   #2FA45F;
-  --app-success-bg:     rgba(10, 143, 66, 0.09);
-  --app-success-border: rgba(10, 143, 66, 0.26);
-  --app-warning:        #9A6512;
-  --app-warning-soft:   #B8791A;
-  --app-warning-strong: #7A4F0C;
-  --app-warning-bg:     rgba(154, 101, 18, 0.09);
-  --app-warning-border: rgba(154, 101, 18, 0.26);
-  --app-danger:         #BE2E2E;
-  --app-danger-soft:    #D14545;
-  --app-danger-strong:  #9C2323;
-  --app-danger-bg:      rgba(190, 46, 46, 0.08);
-  --app-danger-border:  rgba(190, 46, 46, 0.24);
-  --app-info:           #2F6FBF;
-  --app-info-soft:      #4B87D1;
-  --app-info-strong:    #22558F;
-  --app-info-bg:        rgba(47, 111, 191, 0.08);
-  --app-info-border:    rgba(47, 111, 191, 0.24);
+  /* Same Fix Round F fixed-meaning palette as dark mode (see the dark block's comment) — identical
+   * base hex in both themes so a status colour means the same thing regardless of theme; only the
+   * strong/soft/bg/border derivatives are tuned for contrast on a light background. */
+  --app-success:        #668F78; /* Muted Green */
+  --app-success-strong: #3A5E49;
+  --app-success-soft:   #89B29B;
+  --app-success-bg:     rgba(102, 143, 120, 0.09);
+  --app-success-border: rgba(102, 143, 120, 0.26);
+  --app-warning:        #C49A55; /* Soft Amber */
+  --app-warning-soft:   #E7BD78;
+  --app-warning-strong: #8C6827;
+  --app-warning-bg:     rgba(196, 154, 85, 0.09);
+  --app-warning-border: rgba(196, 154, 85, 0.26);
+  --app-danger:         #B96D6D; /* Dusty Red */
+  --app-danger-soft:    #DC9090;
+  --app-danger-strong:  #823F3F;
+  --app-danger-bg:      rgba(185, 109, 109, 0.08);
+  --app-danger-border:  rgba(185, 109, 109, 0.24);
+  --app-info:           #547A9E; /* Steel Blue — neutral/informational, never a pass/fail status */
+  --app-info-soft:      #779DC1;
+  --app-info-strong:    #2B4863;
+  --app-info-bg:        rgba(84, 122, 158, 0.08);
+  --app-info-border:    rgba(84, 122, 158, 0.24);
 
-  --app-violet:      #1F4E96;
-  --app-violet-bg:   rgba(31, 78, 150, 0.08);
-  --app-teal:        #1F7F74;
-  --app-teal-strong: #166159;
-  --app-teal-bg:     rgba(31, 127, 116, 0.09);
+  --app-violet:      #8B7FA8; /* Soft Violet — additional chart series only, never a status */
+  --app-violet-bg:   rgba(139, 127, 168, 0.08);
+  --app-teal:        #579B96; /* Muted Teal — secondary data */
+  --app-teal-strong: #366863;
+  --app-teal-bg:     rgba(87, 155, 150, 0.09);
 
   --app-chart-tooltip-bg:     #FFFFFF;
   --app-chart-tooltip-border: #CBC6DD;
   --app-chart-grid:           rgba(53, 50, 72, 0.09);
-  --app-success-bar:          rgba(10, 143, 66, 0.85);
-  --app-warning-bar:          rgba(154, 101, 18, 0.85);
-  --app-danger-bar:           rgba(190, 46, 46, 0.85);
+  --app-success-bar:          rgba(102, 143, 120, 0.85);
+  --app-warning-bar:          rgba(196, 154, 85, 0.85);
+  --app-danger-bar:           rgba(185, 109, 109, 0.85);
 
   --app-shadow-xs: 0 1px 2px rgba(53, 50, 72, 0.06);
   --app-shadow-sm: 0 2px 8px rgba(53, 50, 72, 0.07);
@@ -252,9 +261,10 @@ body[data-theme='light'] {
   --app-pattern-opacity: 0.06;
   --app-pattern-stroke:  #3D6FD6;
 
-  /* Same Okabe-Ito hues as dark mode — a series keeps its identity across themes. */
-  --app-series-1:        #0072B2;
-  --app-series-1-fill:   rgba(0, 114, 178, 0.10);
+  /* Same Okabe-Ito hues as dark mode — a series keeps its identity across themes. Series 1 retargeted
+   * to Steel Blue, same reasoning as the dark block. */
+  --app-series-1:        #547A9E;
+  --app-series-1-fill:   rgba(84, 122, 158, 0.10);
   --app-series-2:        #009E73;
   --app-series-2-fill:   rgba(0, 158, 115, 0.10);
   --app-series-3:        #D55E00;
@@ -265,7 +275,7 @@ body[data-theme='light'] {
   --app-series-5-fill:   rgba(86, 180, 233, 0.10);
   --app-series-6:        #E69F00;
   --app-series-6-fill:   rgba(230, 159, 0, 0.10);
-  --app-chart-ref:       #7D7A91;
+  --app-chart-ref:       #89939D; /* Slate Grey — baseline/reference/planned/target line */
   --app-forecast:        #1F4E96;
   --app-forecast-band:   rgba(31, 78, 150, 0.10);
   --app-forecast-ghost:  rgba(31, 78, 150, 0.28);

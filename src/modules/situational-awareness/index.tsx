@@ -508,6 +508,9 @@ export default function SituationalAwareness() {
               <LegendRow color={mt.warning} label="Damaged / watch" />
               <LegendRow color={mt.success} label="Open / live" />
               <LegendRow color={mt.faint} label="Offline" />
+              <LegendRow color={mt.success} label="Route open" shape="line" />
+              <LegendRow color={mt.danger} label="Route blocked" shape="dashed" />
+              <LegendRow color={mt.accent} label="Mover trail" shape="dashed" />
               <LegendRow color={mt.accent} label="Teams / vehicles" shape="dot" />
               {layers.cctv && <LegendRow color={mt.success} label="CCTV camera (online / offline)" shape="dot" />}
               {layers.demographics && (
