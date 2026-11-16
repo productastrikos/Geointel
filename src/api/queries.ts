@@ -151,7 +151,7 @@ export function useSimulationControl() {
     mutationFn: (vars: {
       scenarioHazard: HazardMode;
       action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset' | 'jumpToPhase' | 'demoMode';
-      speed?: 1 | 10 | 60;
+      speed?: 0.1 | 0.25 | 1 | 4;
       phase?: 'warning' | 'impact' | 'peak_response' | 'recovery';
       on?: boolean;
     }) => apiJson('/simulation/control', { method: 'POST', body: JSON.stringify(vars) }),

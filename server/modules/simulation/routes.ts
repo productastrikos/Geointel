@@ -8,7 +8,7 @@ import {
   type EngineSpeed, type ScenarioPhase,
 } from '../../simulation/engine.js';
 
-const SPEEDS: EngineSpeed[] = [1, 10, 60];
+const SPEEDS: EngineSpeed[] = [0.1, 0.25, 1, 4];
 const PHASES: ScenarioPhase[] = ['warning', 'impact', 'peak_response', 'recovery'];
 
 function statusFor(hazard: ReturnType<typeof hazardModeSchema.parse>) {
@@ -55,7 +55,7 @@ export async function simulationRoutes(app: FastifyInstance) {
       case 'speed': {
         const speed = SPEEDS.includes(body.speed as EngineSpeed) ? (body.speed as EngineSpeed) : null;
         if (!speed) {
-          reply.code(400).send({ error: 'validation_error', message: 'speed must be 1, 10 or 60.' });
+          reply.code(400).send({ error: 'validation_error', message: 'speed must be 0.1, 0.25, 1 or 4.' });
           return;
         }
         setSpeed(hazard.data, speed);

@@ -5,7 +5,7 @@ import { useSimulationControl, useDemoShowRejectedPath } from '../../api/queries
 import { useCan } from '../../auth/authStore';
 import { phaseForTick, PHASE_LABEL, displaySimClock } from '../../lib/phase';
 
-const SPEEDS: (1 | 10 | 60)[] = [1, 10, 60];
+const SPEEDS: (0.1 | 0.25 | 1 | 4)[] = [0.1, 0.25, 1, 4];
 type Phase = 'warning' | 'impact' | 'peak_response' | 'recovery';
 const PHASES: { value: Phase; label: string }[] = [
   { value: 'warning', label: 'Warning' }, { value: 'impact', label: 'Impact' },
@@ -32,7 +32,7 @@ export function SimulationControls() {
   const presenterMode = useStore((s) => s.presenterMode);
   const setPresenterMode = useStore((s) => s.setPresenterMode);
 
-  function send(action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset', speedArg?: 1 | 10 | 60) {
+  function send(action: 'pause' | 'resume' | 'freeze' | 'unfreeze' | 'speed' | 'reset', speedArg?: 0.1 | 0.25 | 1 | 4) {
     control.mutate({ scenarioHazard: hazardMode, action, speed: speedArg });
   }
 

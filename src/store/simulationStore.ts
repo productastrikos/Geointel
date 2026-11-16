@@ -28,7 +28,7 @@ export interface HazardSimState {
   movers: MovingAsset[];
   paused: boolean;
   frozen: boolean;
-  speed: 1 | 10 | 60;
+  speed: 0.1 | 0.25 | 1 | 4;
   connected: boolean;
   events: SimEvent[];
   alerts: AlertRecord[];
@@ -182,7 +182,7 @@ export function useSimIncidents(hazard: HazardMode): IncidentRecord[] {
 export function useSimAssistanceRequests(hazard: HazardMode): AssistanceRequest[] {
   return useSimulationStore((s) => s.byHazard[hazard]?.assistanceRequests ?? []);
 }
-export function useSimControls(hazard: HazardMode): { paused: boolean; frozen: boolean; speed: 1 | 10 | 60; connected: boolean; demoMode: boolean } {
+export function useSimControls(hazard: HazardMode): { paused: boolean; frozen: boolean; speed: 0.1 | 0.25 | 1 | 4; connected: boolean; demoMode: boolean } {
   return useSimulationStore((s) => {
     const h = s.byHazard[hazard];
     return { paused: h?.paused ?? false, frozen: h?.frozen ?? false, speed: h?.speed ?? 1, connected: h?.connected ?? false, demoMode: h?.demoMode ?? false };

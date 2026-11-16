@@ -34,7 +34,22 @@ const DEMO_SEED: Record<HazardMode, string> = {
 
 const KPI_PERSIST_EVERY_TICKS = 10;
 const SNAPSHOT_PERSIST_EVERY_TICKS = 30;
-export type EngineSpeed = 1 | 10 | 60;
+/** Presenter playback-rate multiplier — how many sim ticks advance per real second. This is purely a
+ * PLAYBACK RATE: it changes how often `advanceTick` is called in real time, never what a tick means
+ * (`TICKS_PER_SIMULATED_HOUR`, `PHASE_TICKS`, KPI horizon windows in `kpiInsight.ts` are untouched).
+ *
+ * At `TICKS_PER_SIMULATED_HOUR = 400/72` (simulation/realism.ts), real seconds per simulated hour at
+ * each option — i.e. real time compressed by that many times:
+ *   0.1x  -> 55.6 real s / sim hour  (~64.8x real time)  <- new default on first boot
+ *   0.25x -> 22.2 real s / sim hour  (~162x real time)
+ *   1x    ->  5.6 real s / sim hour  (~648x real time)   <- old sole/default speed
+ *   4x    ->  1.4 real s / sim hour  (~2,592x real time)
+ * A 30-minute sortie (0.5 sim hour) takes ~27.8s at 0.1x, ~2.8s at 1x, ~0.7s at 4x. */
+export type EngineSpeed = 0.1 | 0.25 | 1 | 4;
+/** Real ms between timer firings. Smaller than 1000ms so sub-1x speeds (which advance less than one
+ * tick per second) can still be represented as a fractional accumulator rather than needing a tick to
+ * mean "more than one real second," which would be a much larger, riskier change. */
+const TICK_BASE_INTERVAL_MS = 250;
 export type { ScenarioPhase };
 
 export interface EngineInstance {
@@ -45,6 +60,9 @@ export interface EngineInstance {
   speed: EngineSpeed;
   paused: boolean;
   frozen: boolean;
+  /** Fractional tick progress carried between timer firings so sub-1x speeds advance less than one
+   * tick per firing without ever running a partial `advanceTick`. */
+  tickAccumulator: number;
 }
 
 const engines = new Map<HazardMode, EngineInstance>();
@@ -88,7 +106,8 @@ export async function ensureEngine(hazard: HazardMode): Promise<EngineInstance |
   const seed = `${hazard}-v1`;
   const state = createInitialState(hazard, loaded.baseline, seed);
   const instance: EngineInstance = {
-    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false,
+    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 0.1, paused: false, frozen: false,
+    tickAccumulator: 0,
   };
   engines.set(hazard, instance);
   // A fresh in-memory lifetime restarts tick numbering at 0 — any SimulationEvent/SimulationSnapshot
@@ -104,8 +123,12 @@ export async function jumpToPhase(hazard: HazardMode, phase: ScenarioPhase): Pro
   if (!loaded) return null;
   const seed = DEMO_SEED[hazard];
   const state = createInitialState(hazard, loaded.baseline, seed);
+  // Jump/Restart keeps whatever speed the presenter already had set, rather than resetting it — a
+  // speed change mid-demo shouldn't be silently undone by the next phase jump.
+  const previousSpeed = engines.get(hazard)?.speed ?? 0.1;
   const instance: EngineInstance = {
-    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: 1, paused: false, frozen: false,
+    hazard, scenarioId: loaded.scenarioId, baseline: loaded.baseline, state, speed: previousSpeed, paused: false, frozen: false,
+    tickAccumulator: 0,
   };
   engines.set(hazard, instance);
   await clearSimulationHistory(loaded.scenarioId).catch((err) => console.error('[engine] clearSimulationHistory', hazard, err));
@@ -146,8 +169,16 @@ function broadcastState(instance: EngineInstance, events: SimulationEventRecord[
 
 async function tickInstance(instance: EngineInstance) {
   if (instance.paused || instance.frozen) return;
+  instance.tickAccumulator += instance.speed * (TICK_BASE_INTERVAL_MS / 1000);
+  let ticksToRun = 0;
+  while (instance.tickAccumulator >= 1) {
+    instance.tickAccumulator -= 1;
+    ticksToRun++;
+  }
+  if (ticksToRun === 0) return; // sub-1x speed: not yet time for the next tick
+
   let tickEvents: SimulationEventRecord[] = [];
-  for (let i = 0; i < instance.speed; i++) {
+  for (let i = 0; i < ticksToRun; i++) {
     const result = advanceTick(instance.state);
     instance.state = result.state;
     tickEvents = tickEvents.concat(result.events);
@@ -170,7 +201,7 @@ export async function startAllEngines(): Promise<void> {
   for (const hazard of HAZARDS) await ensureEngine(hazard);
   timer = setInterval(() => {
     for (const instance of engines.values()) tickInstance(instance).catch((err) => console.error('[engine] tick', instance.hazard, err));
-  }, 1000);
+  }, TICK_BASE_INTERVAL_MS);
 }
 
 export function stopAllEngines(): void {
