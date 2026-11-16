@@ -1923,3 +1923,54 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .kanban-card { background:var(--app-surface); border:1px solid var(--app-border); border-radius:9px; padding:9px 10px; font-size:12px; cursor:pointer; transition:border-color .15s ease; }
 .kanban-card:hover { border-color:var(--app-accent-border); }
 @media (max-width: 1024px) { .kanban-cols { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+
+/* ============================================================
+   G2 — SA PAGE: CollapsibleSection, PrimaryIndicatorPanel, OutlookCard
+   ============================================================ */
+.collapsible-section {
+  background:var(--app-surface); border:1px solid var(--app-border); border-radius:12px;
+  margin-bottom:14px; overflow:hidden;
+}
+.collapsible-section-head {
+  display:flex; align-items:center; gap:8px; width:100%; padding:12px 16px;
+  background:transparent; border:none; cursor:pointer; text-align:left;
+  color:var(--app-text); font-family:'Lexend Deca',sans-serif;
+}
+.collapsible-section-head:hover { background:var(--app-surface-raised); }
+.collapsible-section-title { font-size:13px; font-weight:600; letter-spacing:.02em; flex:1; }
+.collapsible-section-count {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:20px; height:20px; padding:0 6px; border-radius:999px;
+  background:var(--app-surface-soft); border:1px solid var(--app-border-soft);
+  font-size:11px; font-weight:700; color:var(--app-text-muted);
+}
+.collapsible-section-body { padding:4px 0 8px; border-top:1px solid var(--app-border-soft); }
+
+.collapsible-adv-list { list-style:none; margin:0; padding:0; }
+.collapsible-adv-item { display:flex; align-items:center; gap:8px; padding:9px 16px; font-size:12px; border-bottom:1px solid var(--app-border-soft); }
+.collapsible-adv-item:last-child { border-bottom:none; }
+.collapsible-adv-title { flex:1; color:var(--app-text); font-weight:500; }
+.collapsible-adv-loc { font-size:11px; color:var(--app-text-faint); white-space:nowrap; }
+
+.primary-indicator-panel {
+  background:var(--app-surface); border:1px solid var(--app-border); border-radius:12px;
+  padding:16px 18px; margin-bottom:14px;
+}
+.primary-indicator-head { display:flex; align-items:baseline; gap:10px; margin-bottom:10px; }
+.primary-indicator-label { font-family:'Lexend Deca',sans-serif; font-size:13px; font-weight:600; color:var(--app-text); }
+.primary-indicator-unit { font-size:11px; color:var(--app-text-faint); }
+.primary-indicator-caption { margin:8px 0 0; font-size:12px; color:var(--app-text-muted); line-height:1.5; }
+
+.outlook-card {
+  background:var(--app-surface); border:1px solid var(--app-border); border-radius:12px;
+  padding:14px 18px; margin-bottom:14px;
+}
+.outlook-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.outlook-label { font-family:'Lexend Deca',sans-serif; font-size:13px; font-weight:600; color:var(--app-text); }
+.outlook-confidence {
+  display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px;
+  background:var(--app-surface-soft); border:1px solid var(--app-border-soft);
+  font-size:10.5px; font-weight:600; color:var(--app-text-faint);
+}
+.outlook-body { margin:0 0 6px; font-size:13px; color:var(--app-text); line-height:1.55; }
+.outlook-method { margin:0; font-size:11px; color:var(--app-text-faint); line-height:1.4; }
