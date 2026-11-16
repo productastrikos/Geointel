@@ -116,7 +116,7 @@ export default function Resources() {
     <div className="page">
       <PageHeader
         title="Resources & Asset Management"
-        subtitle="Boats, pumps, cutters, rescue kits, medical teams, vehicles, stock and supplies"
+        subtitle="What you are looking at: every boat, vehicle, team and stock item available for this response, and what still needs to be met"
         actions={(
           <>
             <SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'State Health Department']} label="Resources & Assets" />

@@ -21,7 +21,8 @@ export default function AfterAction() {
   return (
     <div className="page">
       <PageHeader
-        title="After-Action Review" subtitle="Report · Analytics · Lessons & training"
+        title="After-Action Review"
+        subtitle="What you are looking at: a plain-language review of how this response went, backed by the real response record — the Report tab for the full write-up, Analytics for the underlying charts, Lessons & training for what to do differently next time."
         actions={<SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)']} label="After-Action Review" />}
       />
       <AttentionBanner module="after_action" />

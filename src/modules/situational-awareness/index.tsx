@@ -314,7 +314,7 @@ export default function SituationalAwareness() {
     <div className="page">
       <PageHeader
         title="Situational Awareness Command Center"
-        subtitle={<>{scenario.title} · {hazardLabels[hazardMode]} scenario · {scenario.region}</>}
+        subtitle={<>What you are looking at: the live map and headline numbers for {scenario.title} · {hazardLabels[hazardMode]} scenario · {scenario.region}</>}
         actions={<SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)', 'NDMA SACHET']} label="Situational Awareness" />}
       />
 

@@ -49,7 +49,7 @@ export default function Sources() {
     <div className="page">
       <PageHeader
         title="Sources"
-        subtitle="Every reporting agency or system referenced by a KPI or table in this scenario, what it provides, and its data provenance"
+        subtitle="What you are looking at: every reporting agency or system this scenario references, what each one provides, and its data provenance"
       />
 
       <Panel title="Reference sources" eyebrow="Links are clickable only once npm run check:links has confirmed them from this network" flush>

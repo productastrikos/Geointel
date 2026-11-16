@@ -66,7 +66,7 @@ export default function Ndrf() {
   return (
     <div className="page">
       <PageHeader
-        title="NDRF" subtitle="National Disaster Response Force — pre-positioned teams and tri-service coordination"
+        title="NDRF" subtitle="What you are looking at: National Disaster Response Force teams, where they are, and how they're tasked"
         actions={<SourcePopover sourceNames={['NDRF']} label="NDRF" />}
       />
 

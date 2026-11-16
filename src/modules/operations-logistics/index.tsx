@@ -79,7 +79,7 @@ export default function Operations() {
     return (
       <div className="page">
         <PageHeader
-          title="Inter-agency" subtitle="Who does what, the real inter-agency message log, and reporting requirements"
+          title="Inter-agency" subtitle="What you are looking at: who does what across agencies, the real message log between them, and reporting requirements"
           actions={<SourcePopover sourceNames={['NDRF', 'State Emergency Operations Centre (SEOC)']} label="Inter-agency" />}
         />
         <InterAgencyPanel />
@@ -90,7 +90,7 @@ export default function Operations() {
   return (
     <div className="page">
       <PageHeader
-        title="Operations & Logistics Planning" subtitle="Inter-agency communication, supply routes, last-mile relief and operational tempo"
+        title="Operations & Logistics Planning" subtitle="What you are looking at: supply routes, last-mile relief deliveries, and the overall pace of operations"
         actions={<SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'PWD / Border Roads Organisation (BRO)']} label="Operations & Logistics" />}
       />
 

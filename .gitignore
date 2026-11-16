@@ -5,3 +5,11 @@ dist-server
 *.local
 tsconfig.tsbuildinfo
 .env
+
+# Raw real-world source datasets (brief Phase 9a: "do not commit large rasters") and any CCTV clips
+# the user supplies — real files a presenter drops in locally, never committed. See data/README.md
+# and public/cctv/README.md for exactly what goes here and where to get it.
+/data/raw/**
+!/data/raw/**/README.md
+/public/cctv/**
+!/public/cctv/README.md
