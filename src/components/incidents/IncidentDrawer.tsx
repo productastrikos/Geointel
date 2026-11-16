@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { CircleMarker } from 'react-leaflet';
 import { X, MapPin, PlusCircle, Download, Sparkles } from 'lucide-react';
-import { ASSISTANCE_TYPES, suggestedAssistanceType } from '@simulation';
+import { ASSISTANCE_TYPES, suggestedAssistanceType, functionForIncidentType, nextRecommendedAgency } from '@simulation';
 import { useStore } from '../../store/uiStore';
 import { useScenario } from '../../api/queries';
 import { useCan } from '../../auth/authStore';
@@ -43,6 +43,7 @@ export function IncidentDrawer() {
   const advisory = incidentAdvisory(incident);
   const stages = responseStages(incident, linkedRequests);
   const stateName = scenario.region.split('·')[0].trim();
+  const nextAgency = nextRecommendedAgency(functionForIncidentType(incident.type), incident.reportingAgency);
 
   function handleExport() {
     if (!incident) return;
@@ -104,6 +105,7 @@ export function IncidentDrawer() {
               <dt>Status</dt><dd style={{ textTransform: 'capitalize' }}>{incident.status}</dd>
               <dt>Verification</dt><dd style={{ textTransform: 'capitalize' }}>{incident.verificationStatus}</dd>
               <dt>Reporting agency</dt><dd>{incident.reportingAgency}</dd>
+              {nextAgency && <><dt>Next recommended agency</dt><dd>{nextAgency} <span style={{ color: 'var(--app-text-faint)', fontSize: 10.5 }}>(per standard doctrine)</span></dd></>}
               <dt>Reported</dt><dd>{fmtSimTime(incident.reportedAt)}</dd>
               <dt>Accessibility</dt><dd><span className={`status-chip status-chip-${access.tone}`}>{access.label}</span></dd>
               <dt>Affected</dt><dd>{incident.counts.affected.toLocaleString('en-IN')}</dd>

@@ -4,6 +4,7 @@ import { buildRouteOptions, suggestedAssistanceType } from './assistance.js';
 import { deriveHumanitarianNeeds, type SectorNeed } from './humanitarianNeeds.js';
 import { roadClearanceHoursRemaining } from './roadClearance.js';
 import type { SimulationState, LiveVillage, LiveReliefCamp, LiveHospital, LiveRoad, LiveSensor, LiveAsset } from './types.js';
+import { nextRecommendedAgency, type AgencyFunction } from './agencyRoles.js';
 
 /** Phase 3 sub-item 1 — the generic "click any map object, get a plain-language brief" drawer.
  * Deliberately NOT used for incidents: IncidentDrawer already shows this (and more, with its own
@@ -175,8 +176,12 @@ function sustainStep(needs: SectorNeed[]): AreaBriefStep {
   };
 }
 
-function reportStep(agency: string): AreaBriefStep {
-  return { id: 'report', label: 'Report', status: 'done', detail: `Report to: ${agency}.` };
+function reportStep(agency: string, fn: AgencyFunction = 'logistics_relief'): AreaBriefStep {
+  const next = nextRecommendedAgency(fn, agency);
+  const detail = next
+    ? `Report to: ${agency}. Next recommended agency (per standard doctrine): ${next}.`
+    : `Report to: ${agency}.`;
+  return { id: 'report', label: 'Report', status: 'done', detail };
 }
 
 function timelineFor(state: SimulationState, entityId: string): AreaBriefTimelineEntry[] {
@@ -217,7 +222,7 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
         dispatchStep(false),
         shelterStep(state, v.pos),
         sustainStep(needs),
-        reportStep(state.agencyNames[0] ?? 'District Administration'),
+        reportStep(state.agencyNames[0] ?? 'District Administration', 'search_rescue'),
       ],
       timeline: timelineFor(state, entityId),
     };
@@ -266,7 +271,7 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
         dispatchStep(false),
         { id: 'shelter', label: 'Shelter', status: 'not_applicable', detail: 'Not applicable to a hospital.' },
         { id: 'sustain', label: 'Sustain', status: 'not_applicable', detail: 'No linked medical-supply record for this facility.' },
-        reportStep(state.agencyNames.find((a) => /health/i.test(a)) ?? state.agencyNames[0] ?? 'District Administration'),
+        reportStep(state.agencyNames.find((a) => /health/i.test(a)) ?? state.agencyNames[0] ?? 'District Administration', 'medical_medevac'),
       ],
       timeline: timelineFor(state, entityId),
     };
@@ -292,7 +297,7 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
         dispatchStep(false),
         { id: 'shelter', label: 'Shelter', status: 'not_applicable', detail: 'Not applicable to a road.' },
         { id: 'sustain', label: 'Sustain', status: 'not_applicable', detail: 'Not applicable to a road.' },
-        reportStep(state.agencyNames.find((a) => /BRO|PWD|Border Roads/i.test(a)) ?? state.agencyNames[0] ?? 'District Administration'),
+        reportStep(state.agencyNames.find((a) => /BRO|PWD|Border Roads/i.test(a)) ?? state.agencyNames[0] ?? 'District Administration', 'engineering_road_clearance'),
       ],
       timeline: timelineFor(state, entityId),
     };

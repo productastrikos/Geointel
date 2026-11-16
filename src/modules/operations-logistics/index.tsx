@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Polyline, CircleMarker, Tooltip } from 'react-leaflet';
+import { InterAgencyPanel } from '../../components/operations/InterAgencyPanel';
 import { Send, Check, Radio, Plane, Boxes, CheckCheck, ListChecks, CheckCircle2, Gauge, Truck, Clock3, Route as RouteIcon, Ban, Stethoscope, HeartHandshake, MapPinOff, PlaneTakeoff, Home, Zap, Handshake, MessageSquare, Construction } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel, ProgressBar, StatusChip, EmptyState } from '../../components/ui/Primitives';
@@ -28,6 +30,7 @@ const KPI_ICON: Record<string, any> = {
 };
 
 export default function Operations() {
+  const { section } = useParams<{ section: string }>();
   const scenario = useScenario();
   const theme = useStore((s) => s.theme);
   const mt = useMapTokens(theme);
@@ -68,6 +71,15 @@ export default function Operations() {
         onSuccess: (data) => { setPlan(data); setAccepted(false); },
         onError: (err) => pushToast({ tone: 'warning', title: 'No match found', body: err instanceof Error ? err.message : 'Try a different need.' }),
       },
+    );
+  }
+
+  if (section === 'inter-agency') {
+    return (
+      <div className="page">
+        <PageHeader title="Inter-agency" subtitle="Who does what, the real inter-agency message log, and reporting requirements" />
+        <InterAgencyPanel />
+      </div>
     );
   }
 

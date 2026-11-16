@@ -32,6 +32,11 @@ export {
 } from './roadClearance.js';
 export { deriveHumanitarianNeeds, SPHERE_STANDARDS, statusToChip } from './humanitarianNeeds.js';
 export type { SectorNeed, NeedSector, SufficiencyStatus, NeedChip, IncomingDelivery } from './humanitarianNeeds.js';
+export {
+  AGENCY_DISCLAIMER, AGENCY_FUNCTIONS, AGENCY_FUNCTION_LABEL, AGENCIES, WHO_DOES_WHAT,
+  leadAgencyFor, functionForIncidentType, nextRecommendedAgency, REPORTING_SCHEDULE, INFO_REQUIREMENTS,
+} from './agencyRoles.js';
+export type { AgencyFunction, AgencyName, ReportingScheduleRow, InfoRequirementRow } from './agencyRoles.js';
 export { deriveCoreTiles, CORE_TILE_THRESHOLDS, recordCoreTileHistory } from './coreTiles.js';
 export type { CoreTile, TileStatus } from './coreTiles.js';
 export { deriveHazardHeaderTile, deriveHazardTiles, cyclonePhase, landslidePhase } from './hazardTiles.js';
