@@ -1018,6 +1018,19 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .source-popover-row span:last-child { text-align:right; }
 .source-popover-link { display:inline-flex; align-items:center; gap:4px; font-size:11px; margin-top:4px; color:var(--app-accent); }
 
+.aar-report-toolbar { display:flex; justify-content:flex-end; margin-bottom:10px; }
+
+/* Clean print stylesheet for the After-Action Report (brief Phase 7: "Print/export to PDF with a
+   clean print stylesheet") — hides app chrome (sidebar, header, tabs, buttons) and lets the report's
+   own panels flow as plain paper pages. Scoped to `.aar-report` so other screens are unaffected. */
+@media print {
+  .app-sidebar, .app-header, .app-tabs, .no-print, .attn-banner, .ax-strip { display:none !important; }
+  .app-shell, .app-main { display:block !important; }
+  .aar-report .astk-panel { break-inside:avoid; border:1px solid #999 !important; box-shadow:none !important; background:#fff !important; margin-bottom:14px; }
+  .aar-report, .aar-report * { color:#111 !important; background:transparent; }
+  .aar-report .panel-title, .aar-report .kpi-sec-title { color:#000 !important; }
+}
+
 /* 7.16 Profile menu, notifications menu, avatar */
 .profile-menu {
   position:absolute; top:calc(100% + 10px); right:0; min-width:236px; z-index:2000; overflow:hidden;

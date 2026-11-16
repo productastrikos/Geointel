@@ -5,12 +5,11 @@ import { Tabs } from '../../components/ui/Primitives';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import Execution from './execution-analytics';
-import Drawbacks from './drawbacks-gaps';
+import Report from './report';
 import Training from './training-readiness';
 
-// L2 route segment -> existing screen. "report" currently shows Drawbacks & Gaps content as the
-// nearest existing stand-in (brief Phase 7 builds the real structured report; that section's own
-// item 5 is "Gaps and drawbacks", the closest match available today) — not the final design.
+// L2 route segment -> screen. "report" is the real structured 8-section After-Action Report (brief
+// Phase 7), built from the same real data the Analytics/Lessons tabs already derive.
 const TAB_LABEL: Record<string, string> = {
   report: 'Report', analytics: 'Analytics', 'lessons-training': 'Lessons & training',
 };
@@ -36,7 +35,7 @@ export default function AfterAction() {
           { value: 'lessons-training', label: TAB_LABEL['lessons-training'] },
         ]}
       />
-      {tab === 'report' && <Drawbacks />}
+      {tab === 'report' && <Report />}
       {tab === 'analytics' && <Execution />}
       {tab === 'lessons-training' && <Training />}
     </div>
