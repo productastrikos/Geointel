@@ -432,6 +432,13 @@ export interface Convoy {
   eta: string;
   load: string;
   pos: LatLng;
+  /** These are always actually present on a serialized convoy (the engine only ever produces
+   * `LiveConvoy`, never a bare `Convoy`) — added here so client code can read them without a cast. */
+  delivered?: boolean;
+  progress?: number;
+  quantity?: number;
+  delayed?: boolean;
+  stockId?: string;
 }
 
 export interface CutoffVillage {

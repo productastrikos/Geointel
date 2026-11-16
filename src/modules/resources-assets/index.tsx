@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleMarker, Tooltip } from 'react-leaflet';
+import { CircleMarker, Polyline, Tooltip } from 'react-leaflet';
 import { Package, ArrowRight, Check, X as XIcon, Boxes, Truck, Car, Pill, UtensilsCrossed, Home, Wrench, AlertCircle, BedDouble, Fuel, ShowerHead } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel, StatusChip, ProgressBar, Kv, EmptyState } from '../../components/ui/Primitives';
@@ -193,6 +193,7 @@ export default function Resources() {
                 <LegendRow color={mt.info} label="Deployed" />
                 <LegendRow color={mt.warning} label="En-route" />
                 <LegendRow color={mt.danger} label="Under repair" />
+                <LegendRow color={mt.info} label="Resupply convoy → destination" shape="dashed" />
               </>
             }
           >
@@ -216,6 +217,20 @@ export default function Resources() {
                 </Tooltip>
               </CircleMarker>
             ))}
+            {/* Phase 4 item 3: lines from a real in-flight convoy's current position to its real
+               destination settlement — current position rather than a stored origin coordinate
+               (this data model doesn't keep one), so the line also shows live delivery progress. */}
+            {scenario.convoys.filter((c) => !c.delivered).map((c) => {
+              const dest = scenario.settlements.find((s) => s.name === c.destination);
+              if (!dest) return null;
+              return (
+                <Polyline
+                  key={`convoy-line-${c.id}`}
+                  positions={[c.pos as any, dest.pos as any]}
+                  pathOptions={{ color: mt.info, weight: 2, opacity: 0.6, dashArray: '4 5' }}
+                />
+              );
+            })}
           </MapPanel>
         </Panel>
 

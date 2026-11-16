@@ -1,8 +1,31 @@
 import type { SimulationState, LiveVillage, LiveReliefCamp } from './types.js';
 import type { LatLng } from '@shared';
+import { haversineKm } from './geo.js';
 
 export type NeedSector = 'food' | 'water' | 'shelter' | 'health' | 'sanitation' | 'nfi' | 'fuel' | 'communications' | 'evacuation_transport' | 'protection';
 export type SufficiencyStatus = 'sufficient' | 'marginal' | 'deficit' | 'critical';
+/** The 3-state chip the UI shows (brief: "Sufficient / Low / Critical") — a display simplification of
+ * the 4-state `SufficiencyStatus` above (marginal and deficit both read "Low"), kept as a separate type
+ * so the underlying status keeps its finer granularity for the %-based cell colouring and sort order. */
+export type NeedChip = 'Sufficient' | 'Low' | 'Critical';
+export function statusToChip(status: SufficiencyStatus): NeedChip {
+  return status === 'sufficient' ? 'Sufficient' : status === 'critical' ? 'Critical' : 'Low';
+}
+
+export interface IncomingDelivery {
+  source: string;
+  destination: string;
+  /** This engine only ever models road convoys for stock resupply — no air-delivery concept exists
+   * in the data, so this is always "Road convoy", not a per-delivery choice. */
+  mode: string;
+  etaHours: number;
+  quantity?: number;
+}
+
+function parseEtaHours(eta: string): number {
+  const m = /(\d+(?:\.\d+)?)/.exec(eta);
+  return m ? Number(m[1]) : 0;
+}
 
 export interface SectorNeed {
   sector: NeedSector;
@@ -20,6 +43,15 @@ export interface SectorNeed {
   status: SufficiencyStatus;
   responsibleAgency: string;
   nextResupplyEtaHours?: number;
+  /** Real in-flight convoys (`state.convoys`, not yet delivered) carrying this sector's linked stock
+   * item toward ANY destination — not filtered to this specific site, since convoys target one named
+   * village/depot rather than a sector-aggregate location, and the brief asks for a scenario-wide
+   * "what is coming" list, not a per-site one. Empty array, never fabricated, when nothing is in transit. */
+  incoming: IncomingDelivery[];
+  /** Nearest real district by distance from this site's own position (not a per-village stored field —
+   * none exists — so computed the same way `nearestDistrictFactor` in realism.ts already does), used
+   * to look up a real demographic breakdown if one has been loaded; see `src/lib/demographics.ts`. */
+  districtName?: string;
   /** The exact arithmetic behind `requirement`/`gap`, shown verbatim in the drill-down table. */
   formula: string;
 }
@@ -57,6 +89,31 @@ function statusFor(gap: number, requirement: number): SufficiencyStatus {
 
 function findStock(state: SimulationState, pattern: RegExp) {
   return state.stock.find((s) => pattern.test(s.name));
+}
+
+/** Real, in-flight convoys carrying this exact stock item right now — `advanceStockReplenishment`/
+ * `advanceRoutineConvoys` in rules.ts are the only things that create a `LiveConvoy`, so this is never
+ * invented, just read and sorted soonest-first. */
+function incomingFor(state: SimulationState, stockId: string | undefined): IncomingDelivery[] {
+  if (!stockId) return [];
+  return state.convoys
+    .filter((c) => !c.delivered && c.stockId === stockId)
+    .map((c) => ({ source: c.origin, destination: c.destination, mode: 'Road convoy', etaHours: parseEtaHours(c.eta), quantity: c.quantity }))
+    .sort((a, b) => a.etaHours - b.etaHours);
+}
+
+/** Nearest real district by distance — no per-village `district` field exists in this data model
+ * (same situation `nearestDistrictFactor` in realism.ts already handles for its own purpose), used
+ * only to look up a real demographic share if one has been loaded; never affects any derived count. */
+function nearestDistrictName(state: SimulationState, pos: LatLng | undefined): string | undefined {
+  if (!pos || state.districts.length === 0) return undefined;
+  let best = state.districts[0];
+  let bestD = haversineKm(pos, best.center);
+  for (const d of state.districts.slice(1)) {
+    const dist = haversineKm(pos, d.center);
+    if (dist < bestD) { best = d; bestD = dist; }
+  }
+  return best.name;
 }
 
 /** Every stock-linked sector (food/water/nfi/fuel) shares one assumption, stated here once: stock is
@@ -102,17 +159,19 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
 
   for (const site of sites) {
     if (site.population <= 0) continue;
+    const districtName = nearestDistrictName(state, site.pos);
 
     // --- Food (Sphere: 2,100 kcal/person/day) ---
     const foodReqKcal = site.population * SPHERE_STANDARDS.foodKcalPerPersonPerDay;
     if (foodStock) {
       const { onHand } = stockShare(foodStock.pct, site.population, totalPopulation, foodReqKcal);
       const gap = Math.max(0, foodReqKcal - onHand);
+      const incoming = incomingFor(state, foodStock.id);
       out.push({
         sector: 'food', locationId: site.id, locationName: site.name, locationKind: site.kind, pos: site.pos, population: site.population,
         requirement: Math.round(foodReqKcal), unit: 'kcal/day', stockOnHand: Math.round(onHand), inTransit: 0, gap: Math.round(gap),
         daysOfCover: Math.round((foodStock.hoursLeft / 24) * 10) / 10, status: statusFor(gap, foodReqKcal),
-        responsibleAgency: SECTOR_AGENCY.food,
+        responsibleAgency: SECTOR_AGENCY.food, incoming, nextResupplyEtaHours: incoming[0]?.etaHours, districtName,
         formula: `${site.population} people × ${SPHERE_STANDARDS.foodKcalPerPersonPerDay} kcal/person/day = ${Math.round(foodReqKcal).toLocaleString('en-IN')} kcal/day required; ${Math.round(onHand).toLocaleString('en-IN')} kcal on hand (population share of scenario-wide food stock at ${foodStock.pct}%)`,
       });
     }
@@ -122,11 +181,12 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
     if (waterStock) {
       const { onHand } = stockShare(waterStock.pct, site.population, totalPopulation, waterReqL);
       const gap = Math.max(0, waterReqL - onHand);
+      const incoming = incomingFor(state, waterStock.id);
       out.push({
         sector: 'water', locationId: site.id, locationName: site.name, locationKind: site.kind, pos: site.pos, population: site.population,
         requirement: Math.round(waterReqL), unit: 'L/day', stockOnHand: Math.round(onHand), inTransit: 0, gap: Math.round(gap),
         daysOfCover: Math.round((waterStock.hoursLeft / 24) * 10) / 10, status: statusFor(gap, waterReqL),
-        responsibleAgency: SECTOR_AGENCY.water,
+        responsibleAgency: SECTOR_AGENCY.water, incoming, nextResupplyEtaHours: incoming[0]?.etaHours, districtName,
         formula: `${site.population} people × ${SPHERE_STANDARDS.waterLitresPerPersonPerDay} L/person/day = ${Math.round(waterReqL).toLocaleString('en-IN')} L/day required; ${Math.round(onHand).toLocaleString('en-IN')} L on hand (population share of scenario-wide water stock at ${waterStock.pct}%)`,
       });
     }
@@ -142,7 +202,7 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
         sector: 'shelter', locationId: site.id, locationName: site.name, locationKind: site.kind, pos: site.pos, population: site.population,
         requirement: Math.round(shelterReqM2), unit: 'm²', stockOnHand: Math.round(availableM2), inTransit: 0, gap: Math.round(gap),
         daysOfCover: gap > 0 ? 0 : 999, status: statusFor(gap, shelterReqM2),
-        responsibleAgency: SECTOR_AGENCY.shelter,
+        responsibleAgency: SECTOR_AGENCY.shelter, incoming: [], districtName,
         formula: `${site.population} occupants × ${SPHERE_STANDARDS.shelterM2PerPerson} m²/person = ${Math.round(shelterReqM2)} m² required; camp capacity ${site.camp.capacity} × ${SPHERE_STANDARDS.shelterM2PerPerson} m² = ${Math.round(availableM2)} m² available`,
       });
     }
@@ -158,7 +218,7 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
         sector: 'sanitation', locationId: site.id, locationName: site.name, locationKind: site.kind, pos: site.pos, population: site.population,
         requirement: toiletsRequired, unit: 'toilets', stockOnHand: toiletsBuilt, inTransit: 0, gap,
         daysOfCover: gap > 0 ? 0 : 999, status: statusFor(gap, toiletsRequired),
-        responsibleAgency: SECTOR_AGENCY.sanitation,
+        responsibleAgency: SECTOR_AGENCY.sanitation, incoming: [], districtName,
         formula: `${site.population} occupants ÷ ${SPHERE_STANDARDS.maxPeoplePerToilet} people/toilet = ${toiletsRequired} toilets required; ${toiletsBuilt} built (WASH-compliant: ${site.camp.washCompliant ? 'yes' : 'no'})`,
       });
     }
@@ -168,11 +228,12 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
       const reqUnits = site.population; // one "unit" of medical coverage capacity per person at risk
       const { onHand } = stockShare(medicalStock.pct, site.population, totalPopulation, reqUnits);
       const gap = Math.max(0, reqUnits - onHand);
+      const incoming = incomingFor(state, medicalStock.id);
       out.push({
         sector: 'health', locationId: site.id, locationName: site.name, locationKind: site.kind, pos: site.pos, population: site.population,
         requirement: reqUnits, unit: 'person-coverage units', stockOnHand: Math.round(onHand), inTransit: 0, gap: Math.round(gap),
         daysOfCover: Math.round((medicalStock.hoursLeft / 24) * 10) / 10, status: statusFor(gap, reqUnits),
-        responsibleAgency: SECTOR_AGENCY.health,
+        responsibleAgency: SECTOR_AGENCY.health, incoming, nextResupplyEtaHours: incoming[0]?.etaHours, districtName,
         formula: `${site.population} people requiring medical coverage; ${Math.round(onHand)} covered (population share of scenario-wide medical stock at ${medicalStock.pct}%)${state.hospitalBeds ? `; district hospital beds ${state.hospitalBeds.occupied}/${state.hospitalBeds.total} occupied` : ''}`,
       });
     }
@@ -182,11 +243,12 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
       const reqKits = site.population;
       const { onHand } = stockShare(nfiStock.pct, site.population, totalPopulation, reqKits);
       const gap = Math.max(0, reqKits - onHand);
+      const incoming = incomingFor(state, nfiStock.id);
       out.push({
         sector: 'nfi', locationId: site.id, locationName: site.name, locationKind: site.kind, pos: site.pos, population: site.population,
         requirement: reqKits, unit: 'kits', stockOnHand: Math.round(onHand), inTransit: 0, gap: Math.round(gap),
         daysOfCover: Math.round((nfiStock.hoursLeft / 24) * 10) / 10, status: statusFor(gap, reqKits),
-        responsibleAgency: SECTOR_AGENCY.nfi,
+        responsibleAgency: SECTOR_AGENCY.nfi, incoming, nextResupplyEtaHours: incoming[0]?.etaHours, districtName,
         formula: `1 kit (blanket/tarpaulin/hygiene) assumed per person × ${site.population} = ${reqKits} kits required; ${Math.round(onHand)} on hand (population share of scenario-wide NFI stock at ${nfiStock.pct}%)`,
       });
     }
@@ -199,7 +261,7 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
         sector: 'protection', locationId: site.id, locationName: site.name, locationKind: site.kind, pos: site.pos, population: site.population,
         requirement: atRisk, unit: 'people', stockOnHand: 0, inTransit: 0, gap: atRisk,
         daysOfCover: 0, status: atRisk === 0 ? 'sufficient' : atRisk < site.village.vulnerable * 0.15 ? 'marginal' : atRisk < site.village.vulnerable * 0.5 ? 'deficit' : 'critical',
-        responsibleAgency: SECTOR_AGENCY.protection,
+        responsibleAgency: SECTOR_AGENCY.protection, incoming: [], districtName,
         formula: `${site.village.vulnerable} vulnerable (elderly/children/pregnant/disabled) − ${site.village.evacuated} evacuated = ${atRisk} still requiring protection support`,
       });
     }
@@ -213,11 +275,12 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
     if (fuelStock) {
       const reqDays = 1;
       const gap = Math.max(0, reqDays - fuelStock.hoursLeft / 24);
+      const incoming = incomingFor(state, fuelStock.id);
       out.push({
         sector: 'fuel', locationId: d.name, locationName: d.name, locationKind: 'district', pos: d.center, population: d.populationAffected,
         requirement: reqDays, unit: 'days of cover', stockOnHand: Math.round((fuelStock.hoursLeft / 24) * 10) / 10, inTransit: 0, gap: Math.round(gap * 10) / 10,
         daysOfCover: Math.round((fuelStock.hoursLeft / 24) * 10) / 10, status: statusFor(gap, reqDays),
-        responsibleAgency: SECTOR_AGENCY.fuel,
+        responsibleAgency: SECTOR_AGENCY.fuel, incoming, nextResupplyEtaHours: incoming[0]?.etaHours, districtName: d.name,
         formula: `Target ${reqDays} day of cover; fuel stock at ${fuelStock.pct}% = ${Math.round((fuelStock.hoursLeft / 24) * 10) / 10} days on hand`,
       });
     }
@@ -227,7 +290,7 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
       sector: 'communications', locationId: d.name, locationName: d.name, locationKind: 'district', pos: d.center, population: d.populationAffected,
       requirement: 100, unit: '% coverage', stockOnHand: Math.round(warnedShare), inTransit: 0, gap: Math.round(Math.max(0, 100 - warnedShare)),
       daysOfCover: avgRestored >= 90 ? 999 : 0, status: statusFor(100 - warnedShare, 100),
-      responsibleAgency: SECTOR_AGENCY.communications,
+      responsibleAgency: SECTOR_AGENCY.communications, incoming: [], districtName: d.name,
       formula: `${Math.round(warnedShare)}% of villages reached by early warning / alerting (proxy for comms coverage); target 100%`,
     });
     const transportRequests = state.assistanceRequests.filter((r) => /evacuat|transport/i.test(r.assistanceTypeLabel));
@@ -236,7 +299,7 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
       sector: 'evacuation_transport', locationId: d.name, locationName: d.name, locationKind: 'district', pos: d.center, population: d.populationAffected,
       requirement: transportRequests.length, unit: 'requests', stockOnHand: transportRequests.length - openTransport.length, inTransit: openTransport.length, gap: openTransport.length,
       daysOfCover: openTransport.length === 0 ? 999 : 0, status: statusFor(openTransport.length, Math.max(1, transportRequests.length)),
-      responsibleAgency: SECTOR_AGENCY.evacuation_transport,
+      responsibleAgency: SECTOR_AGENCY.evacuation_transport, incoming: [], districtName: d.name,
       formula: `${openTransport.length} of ${transportRequests.length} evacuation/transport requests still open (requested/approved/mobilising)`,
     });
   }

@@ -30,8 +30,8 @@ export { liveResponseTimeByDistrict, liveSuppliesDeliveredVsPlanned } from './af
 export {
   roadClearanceTotalHours, roadClearanceHoursRemaining, roadClearanceCause, roadClearanceCrew, roadAlternateName,
 } from './roadClearance.js';
-export { deriveHumanitarianNeeds, SPHERE_STANDARDS } from './humanitarianNeeds.js';
-export type { SectorNeed, NeedSector, SufficiencyStatus } from './humanitarianNeeds.js';
+export { deriveHumanitarianNeeds, SPHERE_STANDARDS, statusToChip } from './humanitarianNeeds.js';
+export type { SectorNeed, NeedSector, SufficiencyStatus, NeedChip, IncomingDelivery } from './humanitarianNeeds.js';
 export { deriveCoreTiles, CORE_TILE_THRESHOLDS, recordCoreTileHistory } from './coreTiles.js';
 export type { CoreTile, TileStatus } from './coreTiles.js';
 export { deriveHazardHeaderTile, deriveHazardTiles, cyclonePhase, landslidePhase } from './hazardTiles.js';
