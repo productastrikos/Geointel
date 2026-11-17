@@ -3,7 +3,7 @@ import { prisma } from '../db.js';
 import { pointSql } from '../lib/geo.js';
 import { hashPassword } from '../plugins/auth.js';
 import { fixtures } from './fixtures/index.js';
-import { kpiHistory } from './lib/rng.js';
+import { calibrateKpis } from './calibrate.js';
 import * as M from './lib/mappers.js';
 import { KPI_CATALOG } from './kpiCatalog.js';
 import { kpiValuesFor } from './kpiValues.js';
@@ -169,17 +169,9 @@ async function seedScenario(hazard: HazardMode, data: Omit<ScenarioData, 'kpis'>
         displayType: displayTypeToDb[meta.displayType] as never, insightKind: meta.insightKind,
       },
     });
-    const history = kpiHistory(`${hazard}:${meta.key}`, v.value);
-    const now = Date.now();
-    await prisma.kpiSnapshot.createMany({
-      // SEED rows predate the live engine entirely, so they get a negative tick (ticks "before" 0) —
-      // ordering by tick alongside LIVE rows still makes sense, and `simulatedAt` has nothing better
-      // to be than the same wall-clock backfill timestamp `recordedAt` already uses.
-      data: history.map((h) => {
-        const recordedAt = new Date(now - h.hoursAgo * 3600 * 1000);
-        return { kpiId: kpiRow.id, value: h.value, recordedAt, source: 'SEED' as const, tick: -Math.round(h.hoursAgo * 3600), simulatedAt: recordedAt };
-      }),
-    });
+    // The pre-event history backfill (negative-tick SEED snapshots) is written by `calibrateKpis`
+    // below, once every scenario exists and the live engine can supply the real current value.
+    void kpiRow;
   }
 
   for (const s of data.stock) await prisma.stockLevel.create({ data: { scenarioId, name: s.name, pct: s.pct, hoursLeft: s.hoursLeft, tone: M.toneToDb[s.tone] as never } });
@@ -317,6 +309,9 @@ async function main() {
   for (const [hazard, data] of Object.entries(fixtures) as [HazardMode, Omit<ScenarioData, 'kpis'>][]) {
     await seedScenario(hazard, data, agencies);
   }
+
+  console.log('\nCalibrating KPI targets, thresholds and history against the live engine...');
+  await calibrateKpis(Object.keys(fixtures) as HazardMode[]);
 
   console.log('\nValidating the KPI contract (brief §1 acceptance check)...');
   await validateKpiContract();

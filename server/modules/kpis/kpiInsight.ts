@@ -63,6 +63,48 @@ function labelFor(hoursAgo: number, totalHours: number): string {
   return totalHours > 48 ? `T${sign}${Math.round(mag / 24)}d` : `T${sign}${Math.round(mag)}h`;
 }
 
+function hash01(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+/**
+ * Per-district rows for a KPI's drawer. A KPI is either additive (a count — beds, people, missions —
+ * so the rows are a split of the headline and sum back to it) or intensive (a rate, average, days of
+ * cover, hours, minutes — so each district has its own value around the headline; slicing an
+ * average like "18 hours" into "4h, 3h, 0h" is meaningless). Districts that would get 0 of an
+ * additive total are left out rather than shown as zero rows.
+ */
+export function breakdownByDistrict(
+  key: string, fmt: string, unit: string | undefined, value: number, districts: { name: string; weight: number }[],
+): { label: string; value: number }[] {
+  if (districts.length === 0) return [];
+  if (fmt === 'count') {
+    const total = Math.max(0, Math.round(value));
+    const sum = districts.reduce((a, d) => a + Math.max(1, d.weight), 0);
+    const raw = districts.map((d) => (total * Math.max(1, d.weight)) / sum);
+    const base = raw.map(Math.floor);
+    let remainder = total - base.reduce((a, b) => a + b, 0);
+    const order = raw.map((r, i) => ({ i, frac: r - Math.floor(r) })).sort((a, b) => b.frac - a.frac);
+    for (const { i } of order) { if (remainder <= 0) break; base[i] += 1; remainder -= 1; }
+    return districts
+      .map((d, i) => ({ label: d.name, value: base[i] }))
+      .filter((r) => r.value > 0)
+      .sort((a, b) => b.value - a.value);
+  }
+  const decimals = fmt === 'full' && Math.abs(value) < 100 ? 1 : 0;
+  const scale = 10 ** decimals;
+  return districts
+    .map((d) => {
+      const deviation = (hash01(`${key}:${d.name}`) - 0.5) * 0.3; // ±15% around the headline
+      let v = value * (1 + deviation);
+      if (unit === '%') v = Math.min(100, Math.max(0, v));
+      return { label: d.name, value: Math.round(v * scale) / scale };
+    })
+    .sort((a, b) => b.value - a.value);
+}
+
 export async function getKpiInsight(
   hazard: HazardMode,
   kpiKey: string,
@@ -197,11 +239,8 @@ export async function getKpiInsight(
   const vsPreviousPct = prevPeriodVal !== 0 ? Math.round(((currentValue - prevPeriodVal) / prevPeriodVal) * 1000) / 10 : 0;
 
   const districtRows = await prisma.district.findMany({ where: { scenarioId } });
-  const totalPop = districtRows.reduce((a, d) => a + d.populationAffected, 0) || 1;
-  const filtered = district && district !== 'All' ? districtRows.filter((d) => d.name === district) : districtRows;
-  const breakdown = filtered
-    .map((d) => ({ label: d.name, value: Math.round(currentValue * (d.populationAffected / totalPop)) }))
-    .sort((a, b) => b.value - a.value);
+  const all = breakdownByDistrict(kpiKey, def.fmt.toLowerCase(), def.unit ?? undefined, currentValue, districtRows.map((d) => ({ name: d.name, weight: d.populationAffected })));
+  const breakdown = district && district !== 'All' ? all.filter((r) => r.label === district) : all;
 
   const appliedAdvisory = await prisma.advisory.findFirst({ where: { scenarioId, kpiId: kpiKey, appliedAt: { not: null } }, orderBy: { appliedAt: 'desc' } });
   const prevSnapForTrend = snapshots[snapshots.length - 2] ?? latest;

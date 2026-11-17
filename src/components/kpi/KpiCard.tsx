@@ -1,4 +1,4 @@
-import { ChevronRight, Info, Table2 } from 'lucide-react';
+import { ChevronRight, Table2 } from 'lucide-react';
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { KpiStatusBadge, TrendArrow } from './badges';
 import { fmtOf, fmtUnit } from '../../lib/format';
@@ -75,19 +75,10 @@ export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode })
     >
       <div className="kpi-top">
         <span className={`kpi-icon tone-${p.tone ?? 'accent'} ${p.ai ? 'is-ai' : ''}`}>{p.icon}</span>
-        <span className="kpi-label">{p.label}</span>
-        {p.description && (
-          <span className="kpi-info-icon" title={p.description}><Info size={12} aria-hidden="true" /></span>
-        )}
+        <span className="kpi-label" title={p.label}>{p.label}</span>
         {p.sourceEntity && p.sourceDocument && (
           <SourcePopover entity={p.sourceEntity} document={p.sourceDocument} provenance={p.provenance ?? 'derived'} label={p.label} />
         )}
-        {p.trend ?? (p.trendDirection && (
-          <TrendArrow
-            direction={p.trendDirection} pct={p.trendPct} status={p.status} polarity={p.polarity}
-            comparisonPeriodLabel={p.comparisonPeriodLabel}
-          />
-        ))}
       </div>
       <div className="kpi-value-row">
         <div className="kpi-value astk-numeric">
@@ -100,6 +91,12 @@ export function KpiCard(p: KpiOpen & { foot?: string; trend?: React.ReactNode })
       <ThresholdLine p={p} />
       <div className="kpi-foot">
         {p.status && <KpiStatusBadge status={p.status} />}
+        {p.trend ?? (p.trendDirection && p.trendDirection !== 'flat' && (
+          <TrendArrow
+            direction={p.trendDirection} pct={p.trendPct} status={p.status} polarity={p.polarity}
+            comparisonPeriodLabel={p.comparisonPeriodLabel}
+          />
+        ))}
         <span className="kpi-more">View details <ChevronRight size={12} /></span>
       </div>
     </button>

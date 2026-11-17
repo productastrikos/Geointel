@@ -151,39 +151,64 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                         <h3 className="kpi-sec-title">By district</h3>
                         <span style={{ fontSize: 10.5, color: 'var(--app-text-faint)' }}>{data.breakdownDimensionLabel}</span>
                       </div>
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                        <thead>
-                          <tr style={{ borderBottom: '1px solid var(--app-border-soft)' }}>
-                            <th style={{ textAlign: 'left', padding: '5px 8px', color: 'var(--app-text-faint)', fontWeight: 600, fontSize: 11 }}>District</th>
-                            <th style={{ textAlign: 'right', padding: '5px 8px', color: 'var(--app-text-faint)', fontWeight: 600, fontSize: 11 }}>Value</th>
-                            <th style={{ textAlign: 'left', padding: '5px 8px', color: 'var(--app-text-faint)', fontWeight: 600, fontSize: 11 }}>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(data.breakdown.length > 0 ? data.breakdown : [{ label: 'Total', value: data.value }]).map((r) => {
-                            const tone = (() => {
-                              const tw = data.thresholdWarning;
-                              const tc = data.thresholdCritical;
-                              if (tc != null && tw != null) {
-                                const low = data.polarity === 'lower_better';
-                                if (low ? r.value >= tc : r.value <= tc) return { label: 'Critical', cls: 'danger' };
-                                if (low ? r.value >= tw : r.value <= tw) return { label: 'Watch', cls: 'warning' };
-                                return { label: 'Normal', cls: 'success' };
-                              }
-                              return { label: '—', cls: 'neutral' };
-                            })();
-                            return (
-                              <tr key={r.label} style={{ borderBottom: '1px solid var(--app-border-soft)' }}>
-                                <td style={{ padding: '6px 8px', color: 'var(--app-text-muted)' }}>{r.label}</td>
-                                <td style={{ padding: '6px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--app-text-base)' }}>
-                                  {fmt(r.value)}{k.unit && !fmt(r.value).trim().endsWith(k.unit) ? ` ${k.unit}` : ''}
-                                </td>
-                                <td style={{ padding: '6px 8px' }}><span className={`status-chip status-chip-${tone.cls}`}>{tone.label}</span></td>
+                      {(() => {
+                        // Counts are a split of the headline (so a district's slice must not be judged
+                        // against the whole-response thresholds — show its share instead); rates,
+                        // averages and days of cover are each district's own reading, judged on the
+                        // same thresholds as the card.
+                        const additive = data.fmt === 'count';
+                        const rows = data.breakdown.length > 0 ? data.breakdown : [{ label: 'Total', value: data.value }];
+                        const total = rows.reduce((s, r) => s + r.value, 0) || 1;
+                        const tw = data.thresholdWarning;
+                        const tc = data.thresholdCritical;
+                        const statusOf = (v: number): { label: string; cls: string } => {
+                          if (tw == null || tc == null || data.polarity === 'neutral' || data.polarity == null) return { label: '—', cls: 'neutral' };
+                          if (data.polarity === 'lower_better') {
+                            if (v > tc) return { label: 'Critical', cls: 'danger' };
+                            if (v > tw) return { label: 'Watch', cls: 'warning' };
+                            return { label: 'Normal', cls: 'success' };
+                          }
+                          if (data.polarity === 'target_band' && data.target != null) {
+                            const dev = Math.abs(v - data.target);
+                            if (dev >= Math.abs(tc - data.target)) return { label: 'Critical', cls: 'danger' };
+                            if (dev >= Math.abs(tw - data.target)) return { label: 'Watch', cls: 'warning' };
+                            return { label: 'Normal', cls: 'success' };
+                          }
+                          if (v <= tc) return { label: 'Critical', cls: 'danger' };
+                          if (v <= tw) return { label: 'Watch', cls: 'warning' };
+                          return { label: 'Normal', cls: 'success' };
+                        };
+                        const th = { padding: '5px 8px', color: 'var(--app-text-faint)', fontWeight: 600, fontSize: 11 } as const;
+                        return (
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                            <thead>
+                              <tr style={{ borderBottom: '1px solid var(--app-border-soft)' }}>
+                                <th style={{ ...th, textAlign: 'left' }}>District</th>
+                                <th style={{ ...th, textAlign: 'right' }}>Value</th>
+                                <th style={{ ...th, textAlign: 'left' }}>{additive ? 'Share' : 'Status'}</th>
                               </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                            </thead>
+                            <tbody>
+                              {rows.map((r) => {
+                                const st = statusOf(r.value);
+                                return (
+                                  <tr key={r.label} style={{ borderBottom: '1px solid var(--app-border-soft)' }}>
+                                    <td style={{ padding: '6px 8px', color: 'var(--app-text-muted)' }}>{r.label}</td>
+                                    <td style={{ padding: '6px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--app-text-base)' }}>
+                                      {fmtUnit(fmt(r.value), r.value, k.unit)}
+                                    </td>
+                                    <td style={{ padding: '6px 8px' }}>
+                                      {additive
+                                        ? <span className="status-chip status-chip-neutral">{Math.round((100 * r.value) / total)}%</span>
+                                        : <span className={`status-chip status-chip-${st.cls}`}>{st.label}</span>}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        );
+                      })()}
                     </section>
                   )}
 

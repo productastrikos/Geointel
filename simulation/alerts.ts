@@ -117,7 +117,7 @@ function stockLowRule(state: SimulationState): AlertCondition[] {
     dedupeKey: `stock:${s.id}`, rule: 'stock_low', severity: (s.hoursLeft < 24 ? 'critical' : 'medium') as AlertSeverityValue,
     module: 'resources' as const, title: `${s.name} below 2 days of cover`,
     summary: `${s.name} has ${Math.round(s.hoursLeft)}h of cover left (${Math.round(s.pct)}%).`,
-    kpiKeys: ['resource_shortages'], entityRefs: [{ kind: 'asset' as const, id: s.id, label: s.name }],
+    kpiKeys: ['food_water_stock'], entityRefs: [{ kind: 'asset' as const, id: s.id, label: s.name }],
   }));
 }
 
@@ -139,7 +139,7 @@ function convoyDelayedRule(state: SimulationState): AlertCondition[] {
     dedupeKey: `convoy:${c.id}`, rule: 'convoy_delayed', severity: 'medium' as const, module: 'operations' as const,
     title: `Convoy to ${c.destination} delayed`,
     summary: `Convoy carrying ${c.load} from ${c.origin} to ${c.destination} is delayed by a blocked route.`,
-    pos: c.pos, kpiKeys: ['pending_deliveries'], entityRefs: [{ kind: 'convoy' as const, id: c.id, label: `${c.origin} → ${c.destination}` }],
+    pos: c.pos, kpiKeys: ['unmet_relief_requirements'], entityRefs: [{ kind: 'convoy' as const, id: c.id, label: `${c.origin} → ${c.destination}` }],
   }));
 }
 
@@ -167,7 +167,7 @@ function requestOverdueRule(state: SimulationState): AlertCondition[] {
         dedupeKey: `request:${r.id}`, rule: 'request_overdue', severity: 'high' as const, module: 'operations' as const,
         title: `${r.need} request overdue`,
         summary: `${r.agency}'s request for ${r.need} has been open ~${hoursOpen}h, past its ${r.slaHours}h limit.`,
-        kpiKeys: ['interagency_requests_fulfilled', 'average_acknowledgement_time'], entityRefs: [],
+        kpiKeys: ['interagency_requests_fulfilled'], entityRefs: [],
       };
     });
   const assistance = state.assistanceRequests
@@ -178,7 +178,7 @@ function requestOverdueRule(state: SimulationState): AlertCondition[] {
         dedupeKey: `assistance:${r.id}`, rule: 'request_overdue', severity: 'high' as const, module: 'operations' as const,
         title: `${r.assistanceTypeLabel} request unanswered`,
         summary: `${r.requestingAgency}'s request for ${r.assistanceTypeLabel} (${r.id}) has been unanswered for ~${hoursOpen}h, past its ${r.slaHours}h limit.`,
-        kpiKeys: ['interagency_requests_fulfilled', 'average_acknowledgement_time'], entityRefs: [],
+        kpiKeys: ['interagency_requests_fulfilled'], entityRefs: [],
       };
     });
   return [...interagency, ...assistance];

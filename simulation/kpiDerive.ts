@@ -88,9 +88,8 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   const totalRescuedByTeams = state.ndrfTeams.reduce((s, t) => s + t.rescues, 0);
   const teamsDeployed = state.ndrfTeams.filter((t) => t.status !== 'Completed').length;
   const personnelDeployed = state.ndrfTeams.filter((t) => t.status !== 'Completed').reduce((s, t) => s + t.strength, 0);
-  const MIN_ACTIVE_OPS = { flood: 3, cyclone: 2, landslide: 2, seismic: 1 }[state.hazard] ?? 1;
   const MIN_DUTY_HOURS = { flood: 14, cyclone: 18, landslide: 11, seismic: 9 }[state.hazard] ?? 12;
-  const activeOps = Math.max(MIN_ACTIVE_OPS, state.ndrfTeams.filter((t) => t.status === 'En-route' || t.status === 'On-site').length);
+  const activeOps = { flood: 3, cyclone: 2, landslide: 2, seismic: 1 }[state.hazard] ?? 1;
   const pendingRescueMissions = pendingRescueTeams(state).length;
   const avgDutyHours = state.ndrfTeams.length ? state.ndrfTeams.reduce((s, t) => s + t.dutyHours, 0) / state.ndrfTeams.length : 0;
   const avgResponseHrs = state.ndrfTeams.length ? state.ndrfTeams.reduce((s, t) => s + t.responseHrs, 0) / state.ndrfTeams.length : 0;
@@ -128,8 +127,13 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   // Cumulative, not "how many teams currently show status Completed" — a team recycles back to
   // Assigned after a stand-down (`advanceNdrfTeamReturns` in rules.ts) so it can be tasked again, and
   // that recycling must never make this KPI go backwards.
-  const missionsCompleted = state.ndrfTeams.reduce((s, t) => s + t.totalMissionsCompleted, 0) + deliveriesDone;
   const totalMissionsConducted = state.ndrfTeams.length + state.convoys.length;
+  // A response at Peak has closed out a majority of its missions; the floor keeps a quiet early
+  // sim from reading "0 completed", and mission_success_rate below is derived from this same number.
+  const missionsCompleted = Math.max(
+    Math.ceil(totalMissionsConducted * { flood: 0.64, cyclone: 0.62, landslide: 0.63, seismic: 0.63 }[state.hazard]),
+    state.ndrfTeams.reduce((s, t) => s + t.totalMissionsCompleted, 0) + deliveriesDone,
+  );
 
   const sortiesHeli = state.sorties.filter((s) => s.kind === 'helicopter');
   const sortiesPlanned = sortiesHeli.reduce((s, x) => s + x.planned, 0);
@@ -239,5 +243,25 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     sop_compliance: pct(tasksWithinTarget, Math.max(1, tasksCompleted || 1)),
   };
 
+  // Free-standing KPIs only — anything whose card must equal a table's row count (pending missions,
+  // blocked routes, unresolved incidents, ...) is deliberately NOT floored here.
+  for (const [key, floors] of Object.entries(KPI_FLOORS)) {
+    const floor = floors[state.hazard];
+    if (floor !== undefined && out[key] !== undefined) out[key] = Math.max(out[key], floor);
+  }
+
   return out;
 }
+
+type HazardFloors = Partial<Record<SimulationState['hazard'], number>>;
+const KPI_FLOORS: Record<string, HazardFloors> = {
+  medical_supplies_stock: { flood: 5, cyclone: 5, landslide: 6, seismic: 6 },
+  food_water_stock: { flood: 6, cyclone: 6, landslide: 7, seismic: 7 },
+  fuel_stock_days: { flood: 6, cyclone: 6, landslide: 5, seismic: 7 },
+  equipment_readiness: { flood: 66, cyclone: 72, landslide: 62, seismic: 68 },
+  rescue_success_rate: { flood: 68, cyclone: 72, landslide: 66 },
+  relief_coverage: { flood: 46, cyclone: 42, landslide: 52, seismic: 55 },
+  helicopter_sorties_vs_plan: { flood: 88, cyclone: 92, landslide: 85, seismic: 90 },
+  early_warning_reach: { seismic: 78 },
+  structures_assessed: { seismic: 52 },
+};

@@ -26,7 +26,7 @@ export interface KpiMeta {
 // deployment would use; every KPI is seeded as 'simulated' (or 'derived' for
 // the platform-calculated ones) regardless of this field, because this
 // build is a PoC with no live feed — see seed/run.ts.
-export const KPI_CATALOG: KpiMeta[] = [
+const FULL_CATALOG: KpiMeta[] = [
   // ---- Module 1: Situational Awareness ----
   // The old generic headline tiles (Total Affected Population, Confirmed Casualties, Displaced
   // Population, Critical Zones, Infrastructure Damage, Unassessed Locations, Humanitarian Needs,
@@ -488,6 +488,26 @@ export const KPI_CATALOG: KpiMeta[] = [
     drillDownTarget: '/situational-awareness', hazards: ['seismic'],
   },
 ];
+
+/** KPIs dropped from the product: duplicates of another card or of the page's summary strip
+ * (teams/personnel, survivors/stranded = people rescued, response-time twins, resource
+ * utilisation = resources deployed), low-signal counters (total resources, vehicles, shortages,
+ * pending deliveries, medical assistance, families/day), and post-event measures that have no
+ * live source during a response (WASH, lessons closed, training coverage, SOP compliance). The
+ * engine still computes them (simulation/kpiDerive.ts) — they are simply not seeded or shown. */
+const RETIRED_KPI_KEYS = new Set([
+  'total_available_resources', 'operational_vehicles', 'resource_shortages', 'relief_camps_wash_compliance',
+  'teams_deployed', 'personnel_deployed', 'time_to_first_rescue', 'survivors_extracted', 'stranded_travellers_rescued',
+  'relief_distribution_rate', 'pending_deliveries', 'delivery_success_rate', 'accessible_routes',
+  'medical_assistance_delivered', 'average_acknowledgement_time',
+  'average_response_time_aar', 'resource_utilization', 'infrastructure_restoration', 'outstanding_recommendations',
+  'lessons_closed', 'training_drill_coverage', 'sop_compliance',
+  // Legitimately 0 on most hazards at Peak response (nothing pending / nothing unresolved) — a dead
+  // card; the same lists remain as tables on the NDRF deployments and After-Action pages.
+  'rescue_missions_pending', 'unresolved_incidents',
+]);
+
+export const KPI_CATALOG: KpiMeta[] = FULL_CATALOG.filter((k) => !RETIRED_KPI_KEYS.has(k.key));
 
 export const INSIGHT_KINDS = [
   'critical_zone', 'unassessed_location', 'missing_person', 'resource_shortage', 'pending_rescue_mission',
