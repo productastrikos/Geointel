@@ -5,51 +5,66 @@ import { Panel } from '../../components/ui/Primitives';
 import { ProvenanceChip } from '../../components/kpi/badges';
 import { useSources } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
-import type { HazardMode } from '@shared';
 
-/** On-screen field → source mapping per hazard */
-const FIELD_SOURCE_MAP: Record<HazardMode, Array<{ field: string; source: string; provenance: 'live' | 'simulated' }>> = {
-  flood: [
-    { field: 'River Level vs Danger Mark', source: 'CWC river gauge network', provenance: 'simulated' },
-    { field: 'Inundated area (km²)', source: 'NRSC / ISRO flood extent mapping', provenance: 'simulated' },
-    { field: 'People affected / evacuated', source: 'DDMA district reports', provenance: 'simulated' },
-    { field: 'Shelter occupancy', source: 'State relief camp registers (DDMA)', provenance: 'simulated' },
-    { field: 'Emergency calls', source: 'State Emergency Operations Centre (SEOC)', provenance: 'simulated' },
-    { field: 'NDRF teams deployed', source: 'NDRF HQ deployment tracker', provenance: 'simulated' },
-    { field: 'Relief supplies cover', source: 'State Warehousing Corporation / IDRN', provenance: 'simulated' },
-  ],
-  cyclone: [
-    { field: 'Track & landfall estimate', source: 'India Meteorological Department (IMD)', provenance: 'simulated' },
-    { field: 'Wind speed / surge', source: 'IMD Cyclone Warning Division', provenance: 'simulated' },
-    { field: 'Evacuated before landfall', source: 'State Revenue Dept / DDMA', provenance: 'simulated' },
-    { field: 'Shelter occupancy', source: 'State relief camp registers (DDMA)', provenance: 'simulated' },
-    { field: 'Emergency calls', source: 'State Emergency Operations Centre (SEOC)', provenance: 'simulated' },
-    { field: 'Fishermen accounted for', source: 'Fisheries Dept / Coast Guard', provenance: 'simulated' },
-    { field: 'Relief supplies cover', source: 'State Warehousing Corporation / IDRN', provenance: 'simulated' },
-  ],
-  landslide: [
-    { field: 'Rainfall vs threshold', source: 'APSAC / SILAAS rainfall monitoring', provenance: 'simulated' },
-    { field: 'Roads blocked / bridges', source: 'PWD / BRO road status', provenance: 'simulated' },
-    { field: 'Villages cut off', source: 'DDMA district reports', provenance: 'simulated' },
-    { field: 'Shelter occupancy', source: 'State relief camp registers (DDMA)', provenance: 'simulated' },
-    { field: 'Emergency calls', source: 'State Emergency Operations Centre (SEOC)', provenance: 'simulated' },
-    { field: 'Airlift sorties', source: 'Air Force / NDRF aviation log', provenance: 'simulated' },
-    { field: 'Relief supplies cover', source: 'State Warehousing Corporation / IDRN', provenance: 'simulated' },
-  ],
-  seismic: [
-    { field: 'Earthquake magnitude (Mw)', source: 'National Centre for Seismology (NCS)', provenance: 'simulated' },
-    { field: 'Aftershock count', source: 'NCS seismic network', provenance: 'simulated' },
-    { field: 'Red-tagged structures', source: 'Urban Local Bodies / District Engineers', provenance: 'simulated' },
-    { field: 'Shelter occupancy', source: 'State relief camp registers (DDMA)', provenance: 'simulated' },
-    { field: 'Emergency calls', source: 'State Emergency Operations Centre (SEOC)', provenance: 'simulated' },
-    { field: 'Response capacity', source: 'NDRF / SDRF deployment tracker', provenance: 'simulated' },
-    { field: 'Relief supplies cover', source: 'State Warehousing Corporation / IDRN', provenance: 'simulated' },
-  ],
-};
+type Provenance = 'live' | 'simulated';
 
-/** The link's own visible label is the plain hostname (e.g. "ndrf.gov.in"), not a generic "Open" —
- * a delegate should see exactly which domain they're about to leave to without hovering or clicking.
- * Falls back to the raw URL if it's somehow not parseable. */
+interface SourceRow {
+  hazard: string;
+  dataset: string;
+  feedsWhat: string;
+  credit: string;
+  provenance: Provenance;
+  link?: string;
+  note?: string;
+}
+
+const ALL_SOURCES: SourceRow[] = [
+  // ── Flood ──────────────────────────────────────────────────────────────────
+  { hazard: 'Flood', dataset: 'CWC river gauge network', feedsWhat: 'River level vs danger mark, discharge rate', credit: 'Central Water Commission', provenance: 'simulated', link: 'https://cwc.gov.in' },
+  { hazard: 'Flood', dataset: 'NRSC / ISRO flood extent mapping', feedsWhat: 'Inundated area (km²), flood footprint layer', credit: 'National Remote Sensing Centre (ISRO)', provenance: 'simulated', link: 'https://nrsc.gov.in' },
+  { hazard: 'Flood', dataset: 'DDMA district reports', feedsWhat: 'People affected, evacuated, shelter occupancy', credit: 'District Disaster Management Authority', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'NDRF HQ deployment tracker', feedsWhat: 'NDRF teams deployed, personnel count', credit: 'NDRF HQ', provenance: 'simulated', link: 'https://ndrf.gov.in' },
+  { hazard: 'Flood', dataset: 'State Warehousing Corporation / IDRN', feedsWhat: 'Relief supply stock levels, cover days', credit: 'India Disaster Resource Network', provenance: 'simulated', link: 'https://idrn.gov.in' },
+  { hazard: 'Flood', dataset: 'CCTV — CAM-01 Pangin (Siang)', feedsWhat: 'Live camera feed, SA map marker', credit: 'IAF Eastern Air Command', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'CCTV — CAM-02 Kharsang', feedsWhat: 'Live camera feed, SA map marker', credit: 'IAF Eastern Air Command', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'CCTV — CAM-03 Lower Dibang Valley', feedsWhat: 'Camera feed (offline), SA map marker', credit: 'IAF Eastern Air Command', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'Field survey CSV', feedsWhat: 'District-level damage assessment', credit: 'DDMA field teams', provenance: 'simulated', note: 'Not yet loaded' },
+
+  // ── Cyclone ────────────────────────────────────────────────────────────────
+  { hazard: 'Cyclone', dataset: 'IMD Cyclone Warning Division', feedsWhat: 'Track, landfall estimate, wind speed, surge forecast', credit: 'India Meteorological Department', provenance: 'simulated', link: 'https://imd.gov.in' },
+  { hazard: 'Cyclone', dataset: 'State Revenue Dept / DDMA', feedsWhat: 'Pre-landfall evacuations, shelter occupancy', credit: 'Gujarat DDMA', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'Fisheries Dept / Coast Guard', feedsWhat: 'Fishermen accounted for / missing at sea', credit: 'Indian Coast Guard', provenance: 'simulated', link: 'https://indiancoastguard.gov.in' },
+  { hazard: 'Cyclone', dataset: 'SEOC emergency call log', feedsWhat: 'Emergency call volume, response rate', credit: 'State Emergency Operations Centre', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'IDRN / State Warehousing', feedsWhat: 'Relief supply stock levels', credit: 'India Disaster Resource Network', provenance: 'simulated', link: 'https://idrn.gov.in' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-01 Gomti Ghat, Dwarka', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-02 Mandvi/Bhuj', feedsWhat: 'Live camera feed, SA map marker', credit: '(no credit on file)', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-03 Devbhumi Dwarka', feedsWhat: 'Camera feed (offline), SA map marker', credit: 'ANI', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'Damage survey CSV', feedsWhat: 'Structure damage, power outages', credit: 'State Revenue Dept', provenance: 'simulated', note: 'Not yet loaded' },
+
+  // ── Landslide ──────────────────────────────────────────────────────────────
+  { hazard: 'Landslide', dataset: 'APSAC / SILAAS rainfall monitoring', feedsWhat: 'Rainfall vs threshold, landslide susceptibility', credit: 'Arunachal Pradesh Space Application Centre', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'PWD / BRO road status', feedsWhat: 'Roads blocked, bridges damaged, clearance log', credit: 'Public Works Dept / Border Roads Organisation', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'DDMA district reports', feedsWhat: 'Villages cut off, shelter occupancy, persons affected', credit: 'District Disaster Management Authority', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'Air Force / NDRF aviation log', feedsWhat: 'Airlift sorties, helicopter deployment', credit: 'IAF / NDRF', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'CCTV — CAM-01 Siji, Lower Siang', feedsWhat: 'Live camera feed, SA map marker', credit: '(no credit on file)', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'CCTV — CAM-02 Dirang–Tawang Rd', feedsWhat: 'Live camera feed, SA map marker', credit: '@NikhilReports via X', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'CCTV — CAM-03 Subansiri dam', feedsWhat: 'Camera feed (offline), SA map marker', credit: '(no credit on file)', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'Terrain survey CSV', feedsWhat: 'Slope failure locations, volume estimates', credit: 'GSI / APSAC', provenance: 'simulated', note: 'Not yet loaded' },
+
+  // ── Seismic ────────────────────────────────────────────────────────────────
+  { hazard: 'Seismic', dataset: 'National Centre for Seismology (NCS)', feedsWhat: 'Earthquake magnitude, depth, epicentre, aftershock count', credit: 'Ministry of Earth Sciences / NCS', provenance: 'simulated', link: 'https://seismo.gov.in' },
+  { hazard: 'Seismic', dataset: 'Urban Local Bodies / District Engineers', feedsWhat: 'Red/yellow/green-tagged structures, collapse count', credit: 'State Urban Development Dept', provenance: 'simulated' },
+  { hazard: 'Seismic', dataset: 'NDRF / SDRF deployment tracker', feedsWhat: 'Response capacity, teams on-site', credit: 'NDRF HQ / State SDRF', provenance: 'simulated', link: 'https://ndrf.gov.in' },
+  { hazard: 'Seismic', dataset: 'SEOC emergency call log', feedsWhat: 'Emergency call volume, response rate', credit: 'State Emergency Operations Centre', provenance: 'simulated' },
+  { hazard: 'Seismic', dataset: 'IDRN / State Warehousing', feedsWhat: 'Relief supply stock levels', credit: 'India Disaster Resource Network', provenance: 'simulated', link: 'https://idrn.gov.in' },
+  { hazard: 'Seismic', dataset: 'CCTV — CAM-01 Yingkiong (simulated)', feedsWhat: 'Live camera feed, SA map marker', credit: '(simulated — no real source)', provenance: 'simulated' },
+  { hazard: 'Seismic', dataset: 'CCTV — CAM-02 Pangin (simulated)', feedsWhat: 'Live camera feed, SA map marker', credit: '(simulated — no real source)', provenance: 'simulated' },
+  { hazard: 'Seismic', dataset: 'CCTV — CAM-03 Along (simulated)', feedsWhat: 'Camera feed (offline), SA map marker', credit: '(simulated — no real source)', provenance: 'simulated' },
+  { hazard: 'Seismic', dataset: 'Structural damage CSV', feedsWhat: 'Building-by-building tagging, casualty estimates', credit: 'NDMA / Urban Local Bodies', provenance: 'simulated', note: 'Not yet loaded' },
+];
+
+const HAZARDS = ['All', 'Flood', 'Cyclone', 'Landslide', 'Seismic'] as const;
+
 function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname;
@@ -71,10 +86,7 @@ function CopyButton({ text }: { text: string }) {
           await navigator.clipboard.writeText(text);
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
-        } catch {
-          // Clipboard access can be denied (e.g. no HTTPS context, no permission) — the address is
-          // already shown as plain text right next to this button, so there's nothing else to do.
-        }
+        } catch { /* clipboard may be denied */ }
       }}
     >
       {copied ? <Check size={11} /> : <Copy size={11} />}
@@ -85,84 +97,77 @@ function CopyButton({ text }: { text: string }) {
 export default function Sources() {
   const hazardMode = useStore((s) => s.hazardMode);
   const { data } = useSources(hazardMode);
-  const fieldMap = FIELD_SOURCE_MAP[hazardMode];
+  const [filter, setFilter] = useState<typeof HAZARDS[number]>('All');
+
+  const rows = filter === 'All' ? ALL_SOURCES : ALL_SOURCES.filter((r) => r.hazard === filter);
 
   return (
     <div className="page">
       <PageHeader
         title="Sources"
-        subtitle="Every field shown on-screen: what it comes from, and whether it is simulated or a live feed"
+        subtitle="Every dataset, feed and camera used in this simulation — what it feeds, who credits it, and whether it is live or simulated"
       />
 
-      {/* Per-hazard field → source mapping */}
-      <Panel title={`On-screen fields — ${hazardMode.charAt(0).toUpperCase() + hazardMode.slice(1)} scenario`} eyebrow="Every indicator shown on the SA page and where its number comes from">
+      <Panel
+        title="Data sources & credits"
+        eyebrow={`${rows.length} entries${filter !== 'All' ? ` for ${filter}` : ' across all hazards'}`}
+        actions={(
+          <div style={{ display: 'flex', gap: 4 }}>
+            {HAZARDS.map((h) => (
+              <button
+                key={h}
+                type="button"
+                className={filter === h ? 'app-primary-btn btn-sm' : 'app-ghost-btn btn-sm'}
+                onClick={() => setFilter(h)}
+              >
+                {h}
+              </button>
+            ))}
+          </div>
+        )}
+        flush
+      >
         <div className="table-wrap">
-          <table className="app-table sources-field-table">
+          <table className="app-table sources-field-table compact">
             <colgroup>
-              <col style={{ width: '34%' }} />
-              <col style={{ width: '46%' }} />
-              <col style={{ width: '20%' }} />
-            </colgroup>
-            <thead><tr><th>Field shown on screen</th><th>Source / data file</th><th>Provenance</th></tr></thead>
-            <tbody>
-              {fieldMap.map((row) => (
-                <tr key={row.field}>
-                  <td style={{ fontWeight: 500 }}>{row.field}</td>
-                  <td style={{ fontSize: 12, color: 'var(--app-text-muted)' }}>{row.source}</td>
-                  <td><ProvenanceChip provenance={row.provenance} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-
-      <Panel title="Reference sources" eyebrow="Agencies and systems — links confirmed once npm run check:links has run from this network" flush>
-        <div className="table-wrap">
-          <table className="app-table sources-agency-table">
-            <colgroup>
+              <col style={{ width: '8%' }} />
               <col style={{ width: '22%' }} />
-              <col style={{ width: '30%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '18%' }} />
+              <col style={{ width: '25%' }} />
               <col style={{ width: '20%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '15%' }} />
             </colgroup>
-            <thead><tr><th>Source</th><th>Provides</th><th>Method</th><th>Licence</th><th>Link</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Hazard</th>
+                <th>Dataset / Feed</th>
+                <th>Feeds what</th>
+                <th>Source / Credit</th>
+                <th>Provenance</th>
+                <th>Link</th>
+              </tr>
+            </thead>
             <tbody>
-              {(data ?? []).map((s) => (
-                <tr key={s.id}>
-                  <td style={{ fontWeight: 700 }}>{s.name}</td>
-                  <td>{s.provides}</td>
-                  <td><ProvenanceChip provenance={s.provenance} /></td>
-                  <td style={{ color: 'var(--app-text-faint)', fontSize: 11, maxWidth: 220 }}>{s.licence}</td>
+              {rows.map((row, i) => (
+                // eslint-disable-next-line react/no-array-index-key
+                <tr key={i}>
+                  <td style={{ fontSize: 11, fontWeight: 600, color: 'var(--app-text-muted)', whiteSpace: 'nowrap' }}>{row.hazard}</td>
+                  <td style={{ fontWeight: 500, fontSize: 12 }}>
+                    {row.dataset}
+                    {row.note && <div style={{ fontSize: 10, color: 'var(--app-warning)', marginTop: 2 }}>{row.note}</div>}
+                  </td>
+                  <td style={{ fontSize: 12, color: 'var(--app-text-muted)' }}>{row.feedsWhat}</td>
+                  <td style={{ fontSize: 11.5, color: 'var(--app-text-muted)' }}>{row.credit}</td>
+                  <td><ProvenanceChip provenance={row.provenance} /></td>
                   <td>
-                    {!s.externalUrl ? (
-                      <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file — source to be confirmed</span>
-                    ) : s.linkOk ? (
-                      // Only a link the automated check reached, or a human has manually confirmed, is
-                      // ever rendered as clickable — never send someone to a page that's known to error.
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <a href={s.externalUrl} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex' }}>
-                          {!s.verified && <ShieldAlert size={11} style={{ marginRight: 4, color: 'var(--app-warning)' }} />}
-                          {hostnameOf(s.externalUrl)} <ExternalLink size={11} />
+                    {row.link ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <a href={row.link} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex', fontSize: 11 }}>
+                          {hostnameOf(row.link)} <ExternalLink size={10} style={{ marginLeft: 3 }} />
                         </a>
-                        {!s.verified && (
-                          <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }}>Source: to be confirmed</span>
-                        )}
-                        {s.linkVerifiedManually && (
-                          <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }} title={s.linkManualNote}>
-                            Checked manually on {new Date(s.linkManualVerifiedAt ?? '').toLocaleDateString('en-IN')}
-                          </span>
-                        )}
                       </div>
                     ) : (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 11.5 }} title={s.linkFailureReason ? `Last check: ${s.linkFailureReason}` : 'Never checked from this network'}>
-                          {hostnameOf(s.externalUrl)}
-                        </span>
-                        <CopyButton text={s.externalUrl} />
-                        <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }}>Not confirmed from this network</span>
-                      </div>
+                      <span style={{ fontSize: 10, color: 'var(--app-text-faint)' }}>—</span>
                     )}
                   </td>
                 </tr>
@@ -171,6 +176,52 @@ export default function Sources() {
           </table>
         </div>
       </Panel>
+
+      {/* Reference sources from API — keep existing panel */}
+      {(data ?? []).length > 0 && (
+        <Panel title="Reference sources" eyebrow="Agency portals and system endpoints" flush>
+          <div className="table-wrap">
+            <table className="app-table sources-agency-table">
+              <colgroup>
+                <col style={{ width: '22%' }} />
+                <col style={{ width: '30%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '18%' }} />
+                <col style={{ width: '20%' }} />
+              </colgroup>
+              <thead><tr><th>Source</th><th>Provides</th><th>Method</th><th>Licence</th><th>Link</th></tr></thead>
+              <tbody>
+                {(data ?? []).map((s) => (
+                  <tr key={s.id}>
+                    <td style={{ fontWeight: 700 }}>{s.name}</td>
+                    <td>{s.provides}</td>
+                    <td><ProvenanceChip provenance={s.provenance} /></td>
+                    <td style={{ color: 'var(--app-text-faint)', fontSize: 11, maxWidth: 220 }}>{s.licence}</td>
+                    <td>
+                      {!s.externalUrl ? (
+                        <span style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>No link on file</span>
+                      ) : s.linkOk ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <a href={s.externalUrl} target="_blank" rel="noreferrer" className="app-ghost-btn btn-sm" style={{ display: 'inline-flex' }}>
+                            {!s.verified && <ShieldAlert size={11} style={{ marginRight: 4, color: 'var(--app-warning)' }} />}
+                            {hostnameOf(s.externalUrl)} <ExternalLink size={11} />
+                          </a>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: 11.5 }}>{hostnameOf(s.externalUrl)}</span>
+                          <CopyButton text={s.externalUrl} />
+                          <span style={{ color: 'var(--app-text-faint)', fontSize: 10 }}>Not confirmed</span>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }

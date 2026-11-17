@@ -56,7 +56,7 @@ export default function Ndrf() {
         title="NDRF" subtitle="National Disaster Response Force teams, tasking and coordination"
         actions={(
           <>
-            <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness')} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Map size={12} /> View on map</button>
+            <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness?preset=ndrf-deployment')} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Map size={12} /> View on map</button>
             <SourcePopover sourceNames={['NDRF']} label="NDRF" />
           </>
         )}
@@ -84,7 +84,7 @@ export default function Ndrf() {
 
       {section === 'teams' && (
       <Panel title="Team cards" eyebrow="Composition, equipment and current task">
-        <div className="grid-2">
+        <div className="grid-3">
           {teams.map((t) => (
             <div className="astk-panel" key={t.id}>
               <div className="panel-head">
@@ -171,32 +171,31 @@ export default function Ndrf() {
       )}
 
       {section === 'teams' && (
-      <Panel title="Team roster" eyebrow="Every battalion, its current task and status">
-        <div className="table-wrap">
-          <table className="app-table compact">
-            <thead>
-              <tr>
-                <th>Battalion</th><th>Strength</th><th>Specialisation</th><th>Task</th><th>Status</th>
-                <th>Location</th><th>Assigned incident</th><th>ETA</th>
-              </tr>
-            </thead>
-            <tbody>
-              {teams.map((t) => (
-                <tr key={t.id}>
-                  <td style={{ fontWeight: 700 }}>{t.battalion}</td>
-                  <td className="numeric">{t.strength}</td>
-                  <td>{t.specialisation}</td>
-                  <td>{t.task}</td>
-                  <td><StatusChip tone={STAGE_TONE[t.status]}>{t.status}</StatusChip></td>
-                  <td style={{ fontSize: 11, color: 'var(--app-text-faint)' }}>{t.pos[0].toFixed(2)}, {t.pos[1].toFixed(2)}</td>
-                  <td>{t.assignedIncidentId ?? '—'}</td>
-                  <td>{t.etaHours !== undefined ? `${Number(t.etaHours).toFixed(1)}h` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <details className="collapsible-section">
+        <summary className="collapsible-section-head" style={{ display:'flex', alignItems:'center', gap:8, listStyle:'none', cursor:'pointer' }}>
+          <span className="collapsible-section-title">Team roster</span>
+          <span className="collapsible-section-count">{teams.length} battalions</span>
+        </summary>
+        <div className="collapsible-section-body">
+          <div className="table-wrap">
+            <table className="app-table compact">
+              <thead><tr><th>Battalion</th><th>Strength</th><th>Specialisation</th><th>Task</th><th>Status</th><th>ETA</th></tr></thead>
+              <tbody>
+                {teams.map((t) => (
+                  <tr key={t.id}>
+                    <td style={{ fontWeight: 700 }}>{t.battalion}</td>
+                    <td className="numeric">{t.strength}</td>
+                    <td>{t.specialisation}</td>
+                    <td>{t.task}</td>
+                    <td><StatusChip tone={STAGE_TONE[t.status]}>{t.status}</StatusChip></td>
+                    <td>{t.etaHours !== undefined ? `${Number(t.etaHours).toFixed(1)}h` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </Panel>
+      </details>
       )}
 
       {section === 'deployments' && (

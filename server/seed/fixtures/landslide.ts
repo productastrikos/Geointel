@@ -33,9 +33,9 @@ export const landslide: Omit<ScenarioData, 'kpis'> = {
     { id: 's-tilt-3', kind: 'tilt', name: 'Soil-moisture sensor — Anini–Roing road', pos: [28.75, 95.8], status: 'live', reading: '92% saturation' },
     { id: 's-rain-1', kind: 'rain', name: 'Tawang rain gauge', pos: [27.59, 91.86], status: 'live', reading: '156 mm/24h' },
     { id: 's-rain-2', kind: 'rain', name: 'Bomdila rain gauge', pos: [27.27, 92.42], status: 'offline' },
-    { id: 'CAM-SEL-01', kind: 'cctv', name: 'NH-13 road-camera — Sela Pass approach', pos: [27.52, 92.08], status: 'live' },
-    { id: 'CAM-BOM-01', kind: 'cctv', name: 'District Hospital, Bomdila — entrance', pos: [27.27, 92.42], status: 'live' },
-    { id: 'CAM-DIR-01', kind: 'cctv', name: 'Suspension bridge near Dirang', pos: [27.36, 92.24], status: 'offline' },
+    { id: 'cam1', kind: 'cctv', name: 'CAM-01 Siji, Lower Siang', pos: [28.3, 94.8], status: 'live' },
+    { id: 'cam2', kind: 'cctv', name: 'CAM-02 Dirang–Tawang Rd', pos: [27.3, 92.1], status: 'live', credit: '@NikhilReports via X' },
+    { id: 'cam3', kind: 'cctv', name: 'CAM-03 Subansiri dam', pos: [27.8, 94.2], status: 'offline' },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — debris field survey, Sela Pass', pos: [27.5, 92.11], status: 'live', reading: 'Survey in progress' },
   ],
   settlements: [

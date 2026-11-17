@@ -44,8 +44,11 @@ export function CctvFeedPanel({
         )}
         {!clipMissing && (
           <div className="map-cctv-overlay">
-            <span>Archive footage · {camera.id}</span>
-            <span>{lastFrameAt}</span>
+            <span>{camera.simulated ? 'Simulated feed' : 'Archive footage'} · {camera.name}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+              <span>{lastFrameAt}</span>
+              {camera.credit && <span style={{ fontSize: 9, opacity: 0.75 }}>{camera.credit}</span>}
+            </div>
           </div>
         )}
       </div>
@@ -53,8 +56,9 @@ export function CctvFeedPanel({
       <div className="map-selected-asset-fields">
         <div className="map-selected-asset-field"><span>Location</span><strong>{camera.name}</strong></div>
         <div className="map-selected-asset-field"><span>Status</span><strong>{online ? 'Online' : 'Offline'}</strong></div>
-        {owningAgency && <div className="map-selected-asset-field"><span>Owning agency</span><strong>{owningAgency}</strong></div>}
+        {(owningAgency ?? camera.credit) && <div className="map-selected-asset-field"><span>Credit</span><strong>{owningAgency ?? camera.credit}</strong></div>}
         <div className="map-selected-asset-field"><span>Last frame</span><strong>{lastFrameAt}</strong></div>
+        {camera.simulated && <div className="map-selected-asset-field"><span>Note</span><strong style={{ color: 'var(--app-warning)' }}>Simulated feed</strong></div>}
       </div>
     </div>
   );

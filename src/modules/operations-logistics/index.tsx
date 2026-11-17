@@ -35,6 +35,7 @@ export default function Operations() {
   const [need, setNeed] = useState('Boats');
   const [plan, setPlan] = useState<PlanSuggestion | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [showClosed, setShowClosed] = useState(false);
 
   const canPlan = useCan('buildPlan');
   const buildPlan = useBuildPlan();
@@ -61,7 +62,7 @@ export default function Operations() {
         subtitle="Requests, approvals, convoy tracking and inter-agency coordination for this response"
         actions={(
           <>
-            <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness')} style={{ display:'inline-flex', alignItems:'center', gap:4 }}><Map size={12} /> View on map</button>
+            <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness?preset=routes-convoys')} style={{ display:'inline-flex', alignItems:'center', gap:4 }}><Map size={12} /> View on map</button>
             <SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'PWD / Border Roads Organisation (BRO)']} label="Operations & Logistics" />
           </>
         )}
@@ -69,6 +70,38 @@ export default function Operations() {
 
       <AttentionBanner module="operations" />
       <AdvisoryStrip pageId="operations" module="operations" />
+
+      {/* Plan builder — compact inline row, before KPIs */}
+      {canPlan && (
+        <div className="astk-panel" style={{ padding: '10px 14px' }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--app-text-muted)', flexShrink: 0 }}>Plan builder</span>
+            <select className="app-select" style={{ flex: '1 1 180px', maxWidth: 220 }} value={need} onChange={(e) => setNeed(e.target.value)}>
+              {[...new Set(scenario.assets.map((a) => a.category))].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <button className="app-primary-btn btn-sm" onClick={proposePlan} disabled={buildPlan.isPending} type="button">
+              {buildPlan.isPending ? <span className="app-spinner" /> : 'Propose plan'}
+            </button>
+            {plan && (
+              <>
+                <span style={{ fontSize: 12, color: 'var(--app-text)' }}><strong>{plan.assetName}</strong></span>
+                <span style={{ fontSize: 11, color: 'var(--app-text-muted)' }}>{plan.distanceKm} km · ~{plan.etaHours}h ETA</span>
+                {!accepted ? (
+                  <>
+                    <button className="app-primary-btn btn-sm" onClick={() => { setAccepted(true); pushToast({ tone: 'success', title: 'Plan accepted', body: `${plan.assetName} tasked toward ${worstDistrict?.name ?? 'the affected area'}.` }); }} type="button"><Check size={11} /> Accept</button>
+                    <button className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness?preset=routes-convoys')} type="button"><Map size={11} /> Show on map</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="status-chip status-chip-success"><Check size={10} /> Accepted</span>
+                    <button className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness?preset=routes-convoys')} type="button"><Map size={11} /> Show on map</button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="page-ops-wrap">
         {operationalKpis.length > 0 && (
@@ -120,46 +153,18 @@ export default function Operations() {
             </Panel>
           </div>
 
-          {/* Approved assistance requests */}
-          <Panel title="Assistance requests" eyebrow="Open, approved and fulfilled requests across agencies">
+          {/* Approved assistance requests — first 5 active, rest behind toggle */}
+          <Panel
+            title="Assistance requests"
+            eyebrow="Open, approved and fulfilled requests across agencies"
+            actions={
+              <button type="button" className="app-ghost-btn btn-sm" onClick={() => setShowClosed((v) => !v)}>
+                {showClosed ? 'Hide closed' : 'Show closed'}
+              </button>
+            }
+          >
             <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Assistance Requests" compact />
           </Panel>
-
-          {/* Plan builder */}
-          {canPlan && (
-            <Panel title="Plan builder" eyebrow="Choose a need — the server proposes the nearest available resource by real distance, plus a route and ETA">
-              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: plan ? 14 : 0 }}>
-                <label className="app-field" style={{ flex: '1 1 320px' }}>
-                  <span className="app-label">Need (asset category)</span>
-                  <select className="app-select" value={need} onChange={(e) => setNeed(e.target.value)}>
-                    {[...new Set(scenario.assets.map((a) => a.category))].map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </label>
-                <button className="app-primary-btn btn-md" onClick={proposePlan} disabled={buildPlan.isPending} type="button">
-                  {buildPlan.isPending ? <span className="app-spinner" /> : 'Propose plan'}
-                </button>
-              </div>
-              {plan && (
-                <div className="astk-panel tone-warning" style={{ marginBottom: 0 }}>
-                  <div className="panel-head"><h3 className="panel-title">Proposed plan for: {need}</h3></div>
-                  <div className="kv" style={{ marginBottom: 12 }}>
-                    <dt>Resource</dt><dd><Boxes size={12} style={{ marginRight: 4 }} />{plan.assetName}</dd>
-                    <dt>Distance</dt><dd>{plan.distanceKm} km (real geodesic distance)</dd>
-                    <dt>Route</dt><dd>{plan.routeName ?? 'No open route on file'}</dd>
-                    <dt>ETA</dt><dd>~{plan.etaHours} hrs</dd>
-                  </div>
-                  {!accepted ? (
-                    <div className="btn-row">
-                      <button className="app-primary-btn btn-sm" onClick={() => { setAccepted(true); pushToast({ tone: 'success', title: 'Plan accepted', body: `${plan.assetName} tasked toward ${worstDistrict?.name ?? 'the affected area'}.` }); }} type="button"><Check size={12} /> Accept</button>
-                      <button className="app-ghost-btn btn-sm" onClick={proposePlan} type="button">Try another</button>
-                    </div>
-                  ) : (
-                    <span className="status-chip status-chip-success"><Check size={10} /> Plan accepted</span>
-                  )}
-                </div>
-              )}
-            </Panel>
-          )}
 
           {/* Reference & message log — collapsed by default */}
           <details className="collapsible-section">

@@ -2106,6 +2106,15 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
   border-top:none; border-bottom-left-radius:8px; border-bottom-right-radius:8px;
   padding:6px 8px;
 }
+.map-layer-presets {
+  display:flex; flex-wrap:wrap; gap:4px; padding:6px 8px 2px;
+  background:var(--app-surface); border:1px solid var(--app-border); border-top:none; border-bottom:none;
+}
+.map-preset-btn {
+  font-size:10.5px; font-weight:600; padding:3px 8px; border-radius:5px; cursor:pointer;
+  background:var(--app-surface-raised); border:1px solid var(--app-border); color:var(--app-text-muted);
+}
+.map-preset-btn:hover { background:var(--app-accent); color:var(--app-on-accent); border-color:var(--app-accent); }
 
 /* ── NDRF slim stats row ─────────────────────────────────────────────── */
 .ndrf-stats-row {

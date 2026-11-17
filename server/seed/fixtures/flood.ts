@@ -34,9 +34,9 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 's-rain-1', kind: 'rain', name: 'Pasighat rain gauge', pos: [28.07, 95.33], status: 'live', reading: '134 mm/24h' },
     { id: 's-rain-2', kind: 'rain', name: 'Roing rain gauge', pos: [28.14, 95.84], status: 'live', reading: '98 mm/24h' },
     { id: 's-aws-1', kind: 'rain', name: 'Automatic weather station — Yingkiong', pos: [28.63, 95.05], status: 'live', reading: 'Gusts 48 km/h' },
-    { id: 'CAM-PAS-01', kind: 'cctv', name: 'Pasighat — Siang bridge camera', pos: [28.07, 95.33], status: 'live' },
-    { id: 'CAM-SUB-01', kind: 'cctv', name: 'Subansiri crossing camera', pos: [27.55, 93.83], status: 'offline' },
-    { id: 'CAM-PAS-02', kind: 'cctv', name: 'General Hospital, Pasighat — entrance', pos: [28.065, 95.325], status: 'live' },
+    { id: 'cam1', kind: 'cctv', name: 'CAM-01 Pangin (Siang)', pos: [28.633, 95.0], status: 'live', credit: 'IAF Eastern Air Command' },
+    { id: 'cam2', kind: 'cctv', name: 'CAM-02 Kharsang', pos: [27.65, 96.07], status: 'live', credit: 'IAF Eastern Air Command' },
+    { id: 'cam3', kind: 'cctv', name: 'CAM-03 Lower Dibang Valley', pos: [28.0, 95.5], status: 'offline', credit: 'IAF Eastern Air Command' },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — Pasighat ghat sweep', pos: [28.065, 95.33], status: 'live', reading: 'Sweep in progress' },
   ],
   settlements: [

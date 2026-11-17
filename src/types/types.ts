@@ -21,6 +21,8 @@ export interface Sensor {
   pos: LatLng;
   status: 'live' | 'offline';
   reading?: string;
+  credit?: string;
+  simulated?: boolean;
 }
 
 export interface SettlementPoint {

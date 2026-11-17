@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
 import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar, Info } from 'lucide-react';
@@ -412,11 +413,40 @@ export default function SituationalAwareness() {
   // One-at-a-time popover state
   const [openId, setOpenId] = useState<string | null>(null);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
     sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false,
   };
-  const [layers, setLayers] = useState(DEFAULT_LAYERS);
+
+  const PRESET_LAYERS: Record<string, Partial<typeof DEFAULT_LAYERS>> = {
+    'ndrf-deployment': { ndrf: true, incidents: true, footprint: true, shelters: false, roads: false, sensors: false, cctv: false },
+    'logistics': { shelters: true, villages: true, roads: true, footprint: false, ndrf: false, incidents: false, sensors: false, cctv: false },
+    'routes-convoys': { roads: true, shelters: false, footprint: false, ndrf: false, incidents: true, sensors: false, cctv: false },
+    'cctv': { cctv: true, footprint: false, ndrf: false, incidents: false, shelters: false, roads: false, sensors: false },
+    'all': DEFAULT_LAYERS,
+  };
+
+  const applyPreset = useCallback((preset: string) => {
+    const overrides = PRESET_LAYERS[preset];
+    if (overrides) setLayers({ ...DEFAULT_LAYERS, ...overrides });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [layers, setLayers] = useState(() => {
+    const p = new URLSearchParams(window.location.search).get('preset');
+    if (p && PRESET_LAYERS[p]) return { ...DEFAULT_LAYERS, ...PRESET_LAYERS[p] };
+    return DEFAULT_LAYERS;
+  });
+
+  useEffect(() => {
+    const preset = searchParams.get('preset');
+    if (preset) {
+      applyPreset(preset);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, applyPreset, setSearchParams]);
   const [demographicShares, setDemographicShares] = useState<Map<string, DemographicShare> | null>(null);
   useEffect(() => { fetchDemographicShares().then(setDemographicShares); }, []);
   const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
@@ -475,19 +505,30 @@ export default function SituationalAwareness() {
   })();
   const fitTargets = [...liveIncidents.map((i) => i.location.pos), ...scenario.movingAssets.flatMap((m) => m.path)];
 
+  const cctvCount = scenario.sensors.filter((s) => s.kind === 'cctv').length;
+  const shelterCount = scenario.sensors.filter((s) => s.kind !== 'cctv' && s.kind !== 'drone').length
+    + scenario.settlements.filter((s) => s.kind === 'hospital' || s.kind === 'shelter' || s.kind === 'school-shelter').length;
+
   // Layer toggles panel for map controls
   const layersPanel = (
-    <details className="map-layer-ctrl">
+    <details className="map-layer-ctrl" open>
       <summary className="map-layer-ctrl-toggle">Layers</summary>
+      <div className="map-layer-presets">
+        {(['all', 'ndrf-deployment', 'logistics', 'routes-convoys', 'cctv'] as const).map((p) => (
+          <button key={p} type="button" className="map-preset-btn" onClick={() => applyPreset(p)}>
+            {p === 'all' ? 'All' : p === 'ndrf-deployment' ? 'NDRF' : p === 'logistics' ? 'Logistics' : p === 'routes-convoys' ? 'Routes' : 'CCTV'}
+          </button>
+        ))}
+      </div>
       <div className="map-layer-ctrl-list">
         <LayerToggle checked={layers.footprint} onChange={(v) => setLayers((l) => ({ ...l, footprint: v }))} label={FOOTPRINT_LABEL[hazardMode]} />
-        <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" />
+        <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label={`Incidents & requests (${liveIncidents.length})`} />
         <LayerToggle checked={layers.ndrf} onChange={(v) => setLayers((l) => ({ ...l, ndrf: v }))} label={`NDRF / SDRF (${scenario.ndrfTeams.length})`} />
         <LayerToggle checked={layers.villages} onChange={(v) => setLayers((l) => ({ ...l, villages: v }))} label={VILLAGES_LABEL[hazardMode]} />
-        <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label="Hospitals & shelters" />
+        <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label={`Hospitals & shelters (${shelterCount})`} />
         <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
         <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
-        <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} />
+        <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV (${cctvCount})`} />
       </div>
     </details>
   );

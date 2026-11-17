@@ -47,9 +47,9 @@ export const cyclone: Omit<ScenarioData, 'kpis'> = {
     { id: 's-wind-3', kind: 'wind', name: 'Veraval AWS', pos: [20.9, 70.37], status: 'live', reading: '98 km/h gust' },
     { id: 's-rain-1', kind: 'rain', name: 'Bhuj rain gauge', pos: [23.25, 69.67], status: 'live', reading: '64 mm/24h' },
     { id: 's-rain-2', kind: 'rain', name: 'Rajkot rain gauge', pos: [22.3, 70.8], status: 'live', reading: '38 mm/24h' },
-    { id: 'CAM-POR-01', kind: 'cctv', name: 'Porbandar Port — East Quay', pos: [21.63, 69.61], status: 'offline' },
-    { id: 'CAM-DWK-01', kind: 'cctv', name: 'Dwarka — NH 51 approach', pos: [22.28, 69.1], status: 'live' },
-    { id: 'CAM-JAM-01', kind: 'cctv', name: 'GG Hospital, Jamnagar — entrance', pos: [22.47, 70.06], status: 'live' },
+    { id: 'cam1', kind: 'cctv', name: 'CAM-01 Gomti Ghat, Dwarka', pos: [22.24, 68.97], status: 'live', credit: 'ANI' },
+    { id: 'cam2', kind: 'cctv', name: 'CAM-02 Mandvi/Bhuj', pos: [22.83, 69.35], status: 'live' },
+    { id: 'cam3', kind: 'cctv', name: 'CAM-03 Devbhumi Dwarka', pos: [22.44, 68.94], status: 'offline', credit: 'ANI' },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — Dwarka coast sweep', pos: [22.26, 69.03], status: 'live', reading: 'Sweep in progress' },
   ],
   settlements: [
