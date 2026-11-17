@@ -37,9 +37,11 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Cyclone', dataset: 'Fisheries Dept / Coast Guard', feedsWhat: 'Fishermen accounted for / missing at sea', credit: 'Indian Coast Guard', provenance: 'simulated', link: 'https://indiancoastguard.gov.in' },
   { hazard: 'Cyclone', dataset: 'SEOC emergency call log', feedsWhat: 'Emergency call volume, response rate', credit: 'State Emergency Operations Centre', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'IDRN / State Warehousing', feedsWhat: 'Relief supply stock levels', credit: 'India Disaster Resource Network', provenance: 'simulated', link: 'https://idrn.gov.in' },
-  { hazard: 'Cyclone', dataset: 'CCTV — CAM-01 Gomti Ghat, Dwarka', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI', provenance: 'simulated' },
-  { hazard: 'Cyclone', dataset: 'CCTV — CAM-02 Mandvi/Bhuj', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI', provenance: 'simulated' },
-  { hazard: 'Cyclone', dataset: 'CCTV — CAM-03 NDRF Response', feedsWhat: 'Live camera feed (cam4.mp4), SA map marker', credit: 'NDRF', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-01 Gomti Ghat, Dwarka', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-02 Mandvi, Kutch', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-03 NDRF ops, Devbhumi Dwarka', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-04 NDRF clearance, Dwarka', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'ANI / NDRF', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-05 Jakhau coast, Kutch', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'ANI / NDRF', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'Damage survey CSV', feedsWhat: 'Structure damage, power outages', credit: 'State Revenue Dept', provenance: 'simulated', note: 'Not yet loaded' },
 
   // ── Landslide ──────────────────────────────────────────────────────────────

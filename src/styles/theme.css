@@ -2184,6 +2184,29 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 }
 @keyframes recBlink { 50% { opacity:0; } }
 .cctv-tile-bottom { display:flex; justify-content:space-between; align-items:flex-end; }
+
+/* ── Hazard effect layer ── */
+@keyframes hz-cyclone-spin { to { transform: rotate(360deg); } }
+@keyframes hz-flood-pulse { 0%,100% { fill-opacity:0.25; } 50% { fill-opacity:0.5; } }
+@keyframes hz-seismic-ring { 0% { width:0;height:0;top:50%;left:50%;transform:translate(-50%,-50%);opacity:0.85; } 100% { width:80px;height:80px;top:50%;left:50%;transform:translate(-50%,-50%);opacity:0; } }
+@keyframes hz-landslide-pulse { 0%,100% { opacity:0.9;transform:scale(1); } 50% { opacity:0.4;transform:scale(1.6); } }
+@keyframes hz-road-blink { 0%,100% { stroke-opacity:1; } 50% { stroke-opacity:0.15; } }
+
+.hz-cyclone-spin { font-size:28px;line-height:1;animation:hz-cyclone-spin 10s linear infinite;display:block; }
+.hz-seismic-rings { position:relative;width:80px;height:80px; }
+.hz-ring { position:absolute;border-radius:50%;border:2px solid #f59e0b;animation:hz-seismic-ring 2.5s ease-out infinite; }
+.hz-ring-1 { animation-delay:0s; }
+.hz-ring-2 { animation-delay:0.83s; }
+.hz-ring-3 { animation-delay:1.66s; }
+.hz-flood-pulse { animation:hz-flood-pulse 3s ease-in-out infinite; }
+.hz-landslide-dot { width:14px;height:14px;border-radius:50%;background:#92400e;animation:hz-landslide-pulse 2s ease-in-out infinite; }
+.hz-road-blink { animation:hz-road-blink 1.2s step-end infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hz-cyclone-spin,.hz-flood-pulse,.hz-ring,.hz-landslide-dot,.hz-road-blink {
+    animation:none !important;
+  }
+}
 .cctv-tile-loc { font-size:10.5px; color:rgba(255,255,255,0.85); }
 .cctv-tile-time { font-size:10px; color:rgba(255,255,255,0.65); font-variant-numeric:tabular-nums; }
 .cctv-tile-placeholder {

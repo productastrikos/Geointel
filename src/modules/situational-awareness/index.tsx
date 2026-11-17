@@ -323,7 +323,7 @@ function AdvisoriesAccordion({ hazard, defaultOpen }: { hazard: HazardMode; defa
 // ---------------------------------------------------------------------------
 function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId: string | null }) {
   const scenario = useScenario();
-  const liveAt = useSimAt(hazard);
+  const tick = useSimTick(hazard);
   const [showMore, setShowMore] = useState(false);
   const allCams = scenario.sensors.filter((s) => s.kind === 'cctv');
   const visibleCams = showMore ? allCams : allCams.slice(0, 3);
@@ -357,7 +357,7 @@ function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId
                 </div>
                 <div className="cctv-tile-bottom">
                   <span className="cctv-tile-loc">{camLoc}</span>
-                  <span className="cctv-tile-time">{fmtSimTime(liveAt)}</span>
+                  <span className="cctv-tile-time">{fmtSimTimeFromTick(tick)}</span>
                 </div>
               </div>
             </div>
@@ -415,7 +415,7 @@ export default function SituationalAwareness() {
 
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false,
+    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false, hazardEffect: true,
   };
 
   const PRESET_LAYERS: Record<string, Partial<typeof DEFAULT_LAYERS>> = {
@@ -527,6 +527,7 @@ export default function SituationalAwareness() {
         <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
         <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
         <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV (${cctvCount})`} />
+        <LayerToggle checked={layers.hazardEffect} onChange={(v) => setLayers((l) => ({ ...l, hazardEffect: v }))} label="Hazard effect" />
       </div>
     </details>
   );
@@ -673,6 +674,10 @@ export default function SituationalAwareness() {
               {layers.shelters && <LegendRow color={mt.success} label="Relief camps" shape="dot" />}
               {layers.sensors && <LegendRow color={mt.success} label="Sensor · live" shape="ring" />}
               {layers.cctv && <LegendRow color={mt.accent} label="CCTV" shape="dot" />}
+              {layers.hazardEffect && hazardMode === 'cyclone' && <LegendRow color={mt.danger} label="Cyclone track · wind radius" shape="dashed" />}
+              {layers.hazardEffect && hazardMode === 'flood' && <LegendRow color={mt.info} label="Flood extent · pulsing" shape="dashed" />}
+              {layers.hazardEffect && hazardMode === 'seismic' && <LegendRow color={mt.warning} label="Epicentre ripple rings" shape="ring" />}
+              {layers.hazardEffect && hazardMode === 'landslide' && <LegendRow color='#92400e' label="Landslide zones · blocked roads" shape="dot" />}
             </>
           )}
         >
@@ -691,6 +696,34 @@ export default function SituationalAwareness() {
             <Circle key={i} center={z.center as any} radius={z.radiusKm * 1000} pathOptions={{ color: mt.warning, weight: 1.5, fillOpacity: 0.1, dashArray: '4 4' }}>
               <Tooltip>{z.label}</Tooltip>
             </Circle>
+          ))}
+
+          {/* ── Hazard effect layer ── */}
+          {layers.hazardEffect && hazardMode === 'cyclone' && scenario.footprint.track && (() => {
+            const track = scenario.footprint.track as [number, number][];
+            const tip = track[track.length - 1];
+            const icon = L.divIcon({ className: '', html: '<div class="hz-cyclone-spin">🌀</div>', iconSize: [36, 36], iconAnchor: [18, 18] });
+            return (
+              <>
+                <Marker position={tip as any} icon={icon} />
+                <Circle center={tip as any} radius={110000} pathOptions={{ color: mt.danger, weight: 1.5, fillColor: mt.danger, fillOpacity: 0.07, dashArray: '8 5' }} />
+              </>
+            );
+          })()}
+          {layers.hazardEffect && hazardMode === 'flood' && scenario.footprint.extent?.map((poly, i) => (
+            <Polygon key={`fx-${i}`} positions={poly as any} pathOptions={{ color: mt.info, weight: 0, fillColor: mt.info, fillOpacity: 0.3, className: 'hz-flood-pulse' }} />
+          ))}
+          {layers.hazardEffect && hazardMode === 'seismic' && scenario.footprint.zones?.[0] && (() => {
+            const ep = scenario.footprint.zones[0].center as [number, number];
+            const icon = L.divIcon({ className: '', html: '<div class="hz-seismic-rings"><div class="hz-ring hz-ring-1"></div><div class="hz-ring hz-ring-2"></div><div class="hz-ring hz-ring-3"></div></div>', iconSize: [80, 80], iconAnchor: [40, 40] });
+            return <Marker position={ep as any} icon={icon} />;
+          })()}
+          {layers.hazardEffect && hazardMode === 'landslide' && scenario.footprint.zones?.map((z, i) => {
+            const icon = L.divIcon({ className: '', html: '<div class="hz-landslide-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+            return <Marker key={`lsz-${i}`} position={z.center as any} icon={icon} />;
+          })}
+          {layers.hazardEffect && hazardMode === 'landslide' && scenario.roads.filter((r) => r.status === 'blocked').map((r) => (
+            <Polyline key={`hz-rd-${r.id}`} positions={r.path as any} pathOptions={{ color: '#dc2626', weight: 4, dashArray: '4 4', className: 'hz-road-blink' }} />
           ))}
 
           {layers.ndrf && scenario.ndrfTeams.map((t) => (
