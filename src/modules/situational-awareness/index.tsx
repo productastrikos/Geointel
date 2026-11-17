@@ -3,7 +3,6 @@ import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip } from 'react-
 import L from 'leaflet';
 import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { SourcePopover } from '../../components/ui/SourcePopover';
 import { CoreTileRow } from '../../components/kpi/CoreTileRow';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { AlertsSummaryCard } from '../../components/alerts/AlertsSummaryCard';
@@ -422,8 +421,8 @@ export default function SituationalAwareness() {
             </div>
           </HeaderCountButton>
 
-          {/* What's coming badge */}
-          <HeaderCountButton icon={<Calendar size={13} />} label="What's coming" count={4} tone="info">
+          {/* What's coming badge — fixed 4 predictive outlook items */}
+          <HeaderCountButton icon={<Calendar size={13} />} label="What's coming" count={advisoryCount > 0 ? Math.min(advisoryCount, 4) : 4} tone="info">
             <div style={{ padding: '10px 14px', minWidth: 280 }}>
               <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Next 24–48 h</div>
               <p className="outlook-body" style={{ margin: 0 }}>{OUTLOOK_TEXT[hazardMode].headline}</p>
@@ -433,7 +432,6 @@ export default function SituationalAwareness() {
             </div>
           </HeaderCountButton>
 
-          <SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)', 'NDMA SACHET']} label="Situational Awareness" />
         </div>
       </div>
 

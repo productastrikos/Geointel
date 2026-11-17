@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Radar, Boxes, Route as RouteIcon, ClipboardCheck, BookMarked } from 'lucide-react';
+import { ChevronDown, Radar, Boxes, Shield, Route as RouteIcon, ClipboardCheck, BookMarked } from 'lucide-react';
 
 const EXPANDED_KEY = 'astrikos-nav-expanded';
 
@@ -61,6 +61,15 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
           >
             <Boxes size={16} />
             <span className="nav-item-label">Resources &amp; Assets</span>
+          </NavLink>
+
+          <NavLink
+            to="/ndrf"
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            onClick={onCloseMobile}
+          >
+            <Shield size={16} />
+            <span className="nav-item-label">NDRF &amp; Teams</span>
           </NavLink>
 
           <NavLink
