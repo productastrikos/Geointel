@@ -625,10 +625,15 @@ export default function SituationalAwareness() {
           )}
           legend={(
             <>
-              <LegendRow color={mt.danger} label="Blocked / critical" />
-              <LegendRow color={mt.warning} label="Damaged / watch" />
-              <LegendRow color={mt.success} label="Open / live" />
-              <LegendRow color={mt.accent} label="Teams / NDRF" shape="dot" />
+              {(layers.incidents || layers.roads) && <LegendRow color={mt.danger} label="Blocked / critical" />}
+              {(layers.incidents || layers.roads) && <LegendRow color={mt.warning} label="Damaged / watch" />}
+              {(layers.incidents || layers.roads) && <LegendRow color={mt.success} label="Open / live" />}
+              {layers.ndrf && <LegendRow color={mt.accent} label="Teams / NDRF" shape="dot" />}
+              {layers.footprint && <LegendRow color={mt.danger} label={FOOTPRINT_LABEL[hazardMode]} shape="dashed" />}
+              {layers.shelters && <LegendRow color={mt.danger} label="Hospitals" shape="dot" />}
+              {layers.shelters && <LegendRow color={mt.success} label="Relief camps" shape="dot" />}
+              {layers.sensors && <LegendRow color={mt.success} label="Sensor · live" shape="ring" />}
+              {layers.cctv && <LegendRow color={mt.accent} label="CCTV" shape="dot" />}
             </>
           )}
         >

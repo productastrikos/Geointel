@@ -145,8 +145,8 @@ export const flood: Omit<ScenarioData, 'kpis'> = {
     { id: 'sa8', name: 'Ghat — Pasighat (Siang)', kind: 'jetty', pos: [28.065, 95.33] },
   ],
   convoys: [
-    { id: 'cv1', origin: 'Pasighat depot', destination: 'Yingkiong relief camp', eta: '2026-07-07T16:00:00Z', load: '4 boats + 1 helicopter sortie ferrying food & water', pos: [28.3, 95.2] },
-    { id: 'cv2', origin: 'Tezu depot', destination: 'Namsai relief camp', eta: '2026-07-07T14:00:00Z', load: '3 trucks · medicines & tarpaulins', pos: [27.8, 96.0] },
+    { id: 'cv1', origin: 'Pasighat depot', destination: 'Yingkiong relief camp', eta: '2026-01-20T10:30:00Z', load: '4 boats + 1 helicopter sortie ferrying food & water', pos: [28.3, 95.2] },
+    { id: 'cv2', origin: 'Tezu depot', destination: 'Namsai relief camp', eta: '2026-01-19T22:00:00Z', load: '3 trucks · medicines & tarpaulins', pos: [27.8, 96.0] },
   ],
   cutoffVillages: [
     { id: 'cv-v1', name: 'Boleng village', pos: [28.3, 95.15], people: 1400, access: 'boat', etaHrs: 3 },

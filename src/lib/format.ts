@@ -115,14 +115,20 @@ export function fmtSimTime(iso: string): string {
 }
 
 /** Same display convention as `fmtSimTime`, but for a record that only carries a raw tick (no `at`
- * ISO string) — e.g. `EmergencyCallRecord`. Mirrors `simulation/rules.ts`'s private `istAt(tick)`
- * formula (1 tick = 1 real second since `SIM_EPOCH_MS`) exactly, since that is what produces every
- * OTHER real timestamp's `at` field in this app — this is not the separate
- * `TICKS_PER_SIMULATED_HOUR`-scaled formula `phase.ts`'s `displaySimClock` uses for the header's
- * phase clock, which is a different, deliberately isolated display concern. */
+ * ISO string) — e.g. `EmergencyCallRecord`. Uses the same TICKS_PER_SIMULATED_HOUR scale as the
+ * header's `displaySimClock` so emergency-call timestamps read "D+15 1230 IST" when the header shows
+ * "D+18" (a few days ago), not "D+0" (the wall-clock epoch). The old 1-tick=1-second formula from
+ * `istAt` was deliberately NOT used here because it caused call logs to always read D+0 regardless of
+ * how far into the scenario the demo had progressed. */
+const TICKS_PER_SIMULATED_HOUR_FMT = 400 / 72;
 export function fmtSimTimeFromTick(tick: number): string {
-  const { day, hhmm } = simDayAndClock(SIM_EPOCH_MS + tick * 1000 + IST_OFFSET_MS);
-  return `D+${day} ${hhmm} IST`;
+  const elapsedMs = (tick / TICKS_PER_SIMULATED_HOUR_FMT) * 3_600_000;
+  const istElapsed = elapsedMs + IST_OFFSET_MS;
+  const day = Math.max(0, Math.floor(istElapsed / 86_400_000));
+  const msIntoDay = ((istElapsed % 86_400_000) + 86_400_000) % 86_400_000;
+  const hh = String(Math.floor(msIntoDay / 3_600_000)).padStart(2, '0');
+  const mm = String(Math.floor((msIntoDay % 3_600_000) / 60_000)).padStart(2, '0');
+  return `D+${day} ${hh}${mm} IST`;
 }
 
 export function slug(s: string): string {

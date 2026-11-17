@@ -197,8 +197,8 @@ function avgResponseTimeTile(state: SimulationState): CoreTile {
   return {
     id: 'avg_response_time', label: 'Average Response Time', status,
     reason: status === 'green' ? 'Teams reaching sites on target.' : `Longest current wait ${longestWaitHr.toFixed(1)}h.`,
-    value: `${medianHr.toFixed(1)}h median deploy time (${windowLabel})`,
-    sub: waitSub,
+    value: `${medianHr.toFixed(1)}h median`,
+    sub: `deploy time, ${windowLabel} · ${waitSub.toLowerCase()}`,
     trend: trendFor(state, 'avg_response_time', medianHr),
     drillDownKind: 'avg_response_time',
   };

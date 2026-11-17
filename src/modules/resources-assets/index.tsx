@@ -90,7 +90,7 @@ export default function Resources() {
 
       <AttentionBanner module="resources" />
 
-      <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Boxes} />
+      <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Boxes} headlineCount={999} />
 
       {/* Stock levels — compact */}
       <Panel title="Stock levels" eyebrow="Current cover at current consumption rate">
@@ -99,7 +99,7 @@ export default function Resources() {
             <div key={s.id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
                 <strong>{s.name}</strong>
-                <span style={{ color: 'var(--app-text-faint)' }}>{s.pct}% · {s.hoursLeft}h left</span>
+                <span style={{ color: 'var(--app-text-faint)' }}>{Math.round(s.pct)}% · {Number(s.hoursLeft).toFixed(1)}h left</span>
               </div>
               <ProgressBar pct={s.pct} tone={s.tone} />
               {s.tone === 'danger' && <div style={{ fontSize: 10.5, color: 'var(--app-danger)', marginTop: 4 }}>Shortage — resupply this item first.</div>}

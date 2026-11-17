@@ -129,7 +129,7 @@ export const landslide: Omit<ScenarioData, 'kpis'> = {
     { id: 'sa4', name: 'ALG — Mechuka', kind: 'helipad', pos: [28.63, 94.26] },
   ],
   convoys: [
-    { id: 'cv1', origin: 'Bomdila depot', destination: 'Jang village (airdrop)', eta: '2026-07-19T10:00:00Z', load: 'Helicopter · food & medical supplies', pos: [27.4, 91.95] },
+    { id: 'cv1', origin: 'Bomdila depot', destination: 'Jang village (airdrop)', eta: '2026-01-13T10:00:00Z', load: 'Helicopter · food & medical supplies', pos: [27.4, 91.95] },
   ],
   cutoffVillages: [
     { id: 'cv-v1', name: 'Jang village', pos: [27.52, 91.93], people: 650, access: 'air', etaHrs: 1 },

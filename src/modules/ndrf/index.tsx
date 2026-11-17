@@ -9,6 +9,7 @@ import { OperationalInsightsTable } from '../../components/tables/OperationalIns
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { useScenario, useModuleKpis } from '../../api/queries';
+import { partitionKpis } from '../../lib/kpiTiers';
 import { useUpdateTeamStatus } from './queries';
 import { useStore } from '../../store/uiStore';
 import { useCan } from '../../auth/authStore';
@@ -36,6 +37,7 @@ export default function Ndrf() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<NdrfTeam['status'] | null>(null);
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'ndrf');
+  const { headline: headlineKpis, operational: operationalKpis } = partitionKpis(moduleKpis ?? [], 999);
 
   const teams = scenario.ndrfTeams;
   const deployed = teams.filter((t) => t.status === 'En-route' || t.status === 'On-site');
@@ -63,21 +65,22 @@ export default function Ndrf() {
       <AttentionBanner module="ndrf" />
       <AdvisoryStrip pageId="ndrf" module="ndrf" />
 
-      {/* Slim stats row */}
-      {section === 'teams' && (
-        <div className="ndrf-stats-row">
-          <div className="ndrf-mini-stat">
-            <span className="ndrf-mini-stat-value">{deployed.length}<span className="ndrf-mini-stat-denom">/{teams.length}</span></span>
-            <span className="ndrf-mini-stat-label">Teams deployed</span>
+      <div className="page-ops-wrap">
+        {operationalKpis.length > 0 && (
+          <div className="ops-counts-col">
+            <div className="astk-panel">
+              {operationalKpis.map((k) => (
+                <div className="ops-stat-item" key={k.id}>
+                  <span className="ops-stat-value astk-numeric">{k.value}</span>
+                  <span className="ops-stat-label">{k.label}</span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="ndrf-mini-stat">
-            <span className="ndrf-mini-stat-value">{deployedPersonnel.toLocaleString('en-IN')}<span className="ndrf-mini-stat-denom">/{totalPersonnel.toLocaleString('en-IN')}</span></span>
-            <span className="ndrf-mini-stat-label">Personnel in field</span>
-          </div>
-        </div>
-      )}
+        )}
 
-      <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Users2} />
+        <div className="ops-main-col">
+          <KpiRow kpis={headlineKpis} icons={KPI_ICON} defaultIcon={Users2} headlineCount={999} />
 
       {section === 'teams' && (
       <Panel title="Team cards" eyebrow="Composition, equipment and current task">
@@ -206,6 +209,8 @@ export default function Ndrf() {
         <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Assistance Requests" />
       </Panel>
       )}
+        </div>
+      </div>
     </div>
   );
 }

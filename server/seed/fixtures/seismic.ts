@@ -142,7 +142,7 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     { id: 'sa11', name: 'ALG — Vijaynagar', kind: 'helipad', pos: [27.05, 97.34] },
   ],
   convoys: [
-    { id: 'cv1', origin: 'Itanagar depot', destination: 'Naharlagun site (via alternate route)', eta: '2026-02-18T09:00:00Z', load: '3 trucks · shoring timber & medical supplies', pos: [27.095, 93.68] },
+    { id: 'cv1', origin: 'Itanagar depot', destination: 'Naharlagun site (via alternate route)', eta: '2026-01-09T09:00:00Z', load: '3 trucks · shoring timber & medical supplies', pos: [27.095, 93.68] },
   ],
   cutoffVillages: [
     { id: 'cv-v1', name: 'Naharlagun residential block residents (temporary)', pos: [27.103, 93.695], people: 240, access: 'road', etaHrs: 1.5 },

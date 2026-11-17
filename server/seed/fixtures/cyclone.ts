@@ -168,8 +168,8 @@ export const cyclone: Omit<ScenarioData, 'kpis'> = {
     { id: 'sa5', name: 'Jetty — Okha', kind: 'jetty', pos: [22.47, 69.07] },
   ],
   convoys: [
-    { id: 'cv1', origin: 'Rajkot depot', destination: 'Jamnagar relief camp', eta: '2026-11-02T13:00:00Z', load: '8 trucks · food & water', pos: [22.35, 70.5] },
-    { id: 'cv2', origin: 'Porbandar port', destination: 'Veraval relief camp', eta: '2026-11-02T15:30:00Z', load: '4 trucks · medicines & tarpaulins', pos: [21.5, 69.9] },
+    { id: 'cv1', origin: 'Rajkot depot', destination: 'Jamnagar relief camp', eta: '2026-01-06T07:30:00Z', load: '8 trucks · food & water', pos: [22.35, 70.5] },
+    { id: 'cv2', origin: 'Porbandar port', destination: 'Veraval relief camp', eta: '2026-01-06T14:00:00Z', load: '4 trucks · medicines & tarpaulins', pos: [21.5, 69.9] },
   ],
   cutoffVillages: [
     { id: 'cv-v1', name: 'Positra', pos: [22.47, 69.2], people: 3100, access: 'boat', etaHrs: 4 },

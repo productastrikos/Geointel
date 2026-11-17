@@ -30,7 +30,7 @@ function TrendMark({ trend }: { trend?: CoreTile['trend'] }) {
 export function CoreTileRow({ tiles }: { tiles: CoreTile[] }) {
   const openTile = useStore((s) => s.openTile);
   return (
-    <div className="kpi-row core-tile-row">
+    <div className="kpi-row kpi-6 core-tile-row">
       {tiles.map((t) => (
         <div
           key={t.id} className={`kpi-card core-tile core-tile-${t.status} is-clickable`} role="button" tabIndex={0}

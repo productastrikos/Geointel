@@ -227,8 +227,13 @@ export function MapPanel({
         </div>
         {controls && <div className="map-controls map-layers">{controls}</div>}
         {overlay}
+        {legend && (
+          <details className="map-legend-overlay">
+            <summary className="map-legend-toggle">Legend</summary>
+            <div className="map-legend-body">{legend}</div>
+          </details>
+        )}
       </div>
-      {legend && <div className="map-legend-strip">{legend}</div>}
     </div>
   );
 }

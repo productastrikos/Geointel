@@ -9,6 +9,7 @@ import { OperationalInsightsTable } from '../../components/tables/OperationalIns
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { useScenario, useModuleKpis } from '../../api/queries';
+import { partitionKpis } from '../../lib/kpiTiers';
 import { useBuildPlan, type PlanSuggestion } from './queries';
 import { useStore } from '../../store/uiStore';
 import { useNavigate } from 'react-router-dom';
@@ -39,6 +40,7 @@ export default function Operations() {
   const buildPlan = useBuildPlan();
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'operations');
 
+  const { headline: headlineKpis, operational: operationalKpis } = partitionKpis(moduleKpis ?? [], 999);
   const worstDistrict = [...scenario.districts].sort((a, b) => (b.severity === 'critical' ? 1 : 0) - (a.severity === 'critical' ? 1 : 0))[0];
   const targetPos = worstDistrict?.center ?? scenario.center;
 
@@ -68,92 +70,109 @@ export default function Operations() {
       <AttentionBanner module="operations" />
       <AdvisoryStrip pageId="operations" module="operations" />
 
-      <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={ListChecks} />
-
-      {/* Convoy + Relief progress side by side */}
-      <div className="split-wide">
-        <Panel title="Convoy & sortie tracking" eyebrow={`${Math.min(scenario.convoys.length, 5)} of ${scenario.convoys.length} shown`} flush>
-          {scenario.convoys.length === 0 ? (
-            <EmptyState title="No convoys in progress" />
-          ) : (
-            <ul className="list-plain">
-              {scenario.convoys.slice(0, 5).map((c) => (
-                <li key={c.id} style={{ padding: '10px 14px' }}>
-                  <div style={{ fontSize: 12, fontWeight: 700 }}>{c.origin} → {c.destination}</div>
-                  <div style={{ fontSize: 11, color: 'var(--app-text-muted)' }}>{c.load}</div>
-                  <div style={{ fontSize: 10.5, color: 'var(--app-text-faint)', marginTop: 2 }}>ETA {fmtSimTime(c.eta)}</div>
-                </li>
+      <div className="page-ops-wrap">
+        {operationalKpis.length > 0 && (
+          <div className="ops-counts-col">
+            <div className="astk-panel">
+              {operationalKpis.map((k) => (
+                <div className="ops-stat-item" key={k.id}>
+                  <span className="ops-stat-value astk-numeric">{k.value}</span>
+                  <span className="ops-stat-label">{k.label}</span>
+                </div>
               ))}
-            </ul>
-          )}
-        </Panel>
-
-        <Panel title="Families reached vs. identified" eyebrow="By district" flush>
-          <div className="stack" style={{ padding: '10px 14px' }}>
-            {scenario.reliefProgress.map((r) => (
-              <div key={r.district}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
-                  <strong>{r.district}</strong>
-                  <span style={{ color: 'var(--app-text-faint)' }}>{r.familiesReached.toLocaleString('en-IN')} / {r.familiesIdentified.toLocaleString('en-IN')}</span>
-                </div>
-                <ProgressBar pct={(r.familiesReached / r.familiesIdentified) * 100} tone={r.gapSeverity === 'critical' ? 'danger' : r.gapSeverity === 'high' ? 'warning' : 'success'} />
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-
-      {/* Approved assistance requests */}
-      <Panel title="Assistance requests" eyebrow="Open, approved and fulfilled requests across agencies">
-        <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Assistance Requests" compact />
-      </Panel>
-
-      {/* Plan builder */}
-      {canPlan && (
-        <Panel title="Plan builder" eyebrow="Choose a need — the server proposes the nearest available resource by real distance, plus a route and ETA">
-          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: plan ? 14 : 0 }}>
-            <label className="app-field" style={{ flex: '1 1 320px' }}>
-              <span className="app-label">Need (asset category)</span>
-              <select className="app-select" value={need} onChange={(e) => setNeed(e.target.value)}>
-                {[...new Set(scenario.assets.map((a) => a.category))].map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </label>
-            <button className="app-primary-btn btn-md" onClick={proposePlan} disabled={buildPlan.isPending} type="button">
-              {buildPlan.isPending ? <span className="app-spinner" /> : 'Propose plan'}
-            </button>
-          </div>
-          {plan && (
-            <div className="astk-panel tone-warning" style={{ marginBottom: 0 }}>
-              <div className="panel-head"><h3 className="panel-title">Proposed plan for: {need}</h3></div>
-              <div className="kv" style={{ marginBottom: 12 }}>
-                <dt>Resource</dt><dd><Boxes size={12} style={{ marginRight: 4 }} />{plan.assetName}</dd>
-                <dt>Distance</dt><dd>{plan.distanceKm} km (real geodesic distance)</dd>
-                <dt>Route</dt><dd>{plan.routeName ?? 'No open route on file'}</dd>
-                <dt>ETA</dt><dd>~{plan.etaHours} hrs</dd>
-              </div>
-              {!accepted ? (
-                <div className="btn-row">
-                  <button className="app-primary-btn btn-sm" onClick={() => { setAccepted(true); pushToast({ tone: 'success', title: 'Plan accepted', body: `${plan.assetName} tasked toward ${worstDistrict?.name ?? 'the affected area'}.` }); }} type="button"><Check size={12} /> Accept</button>
-                  <button className="app-ghost-btn btn-sm" onClick={proposePlan} type="button">Try another</button>
-                </div>
-              ) : (
-                <span className="status-chip status-chip-success"><Check size={10} /> Plan accepted</span>
-              )}
             </div>
-          )}
-        </Panel>
-      )}
+          </div>
+        )}
 
-      {/* Reference & message log — collapsed by default */}
-      <details className="collapsible-section">
-        <summary className="collapsible-section-head" style={{ display:'flex', alignItems:'center', gap:8, listStyle:'none', cursor:'pointer' }}>
-          <span className="collapsible-section-title">Reference &amp; message log</span>
-          <span className="collapsible-section-count">Inter-agency</span>
-        </summary>
-        <div className="collapsible-section-body">
-          <InterAgencyPanel />
+        <div className="ops-main-col">
+          <KpiRow kpis={headlineKpis} icons={KPI_ICON} defaultIcon={ListChecks} headlineCount={999} />
+
+          {/* Convoy + Relief progress side by side */}
+          <div className="split-wide">
+            <Panel title="Convoy & sortie tracking" eyebrow={`${Math.min(scenario.convoys.length, 5)} of ${scenario.convoys.length} shown`} flush>
+              {scenario.convoys.length === 0 ? (
+                <EmptyState title="No convoys in progress" />
+              ) : (
+                <ul className="list-plain">
+                  {scenario.convoys.slice(0, 5).map((c) => (
+                    <li key={c.id} style={{ padding: '10px 14px' }}>
+                      <div style={{ fontSize: 12, fontWeight: 700 }}>{c.origin} → {c.destination}</div>
+                      <div style={{ fontSize: 11, color: 'var(--app-text-muted)' }}>{c.load}</div>
+                      <div style={{ fontSize: 10.5, color: 'var(--app-text-faint)', marginTop: 2 }}>ETA {fmtSimTime(c.eta)}</div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+
+            <Panel title="Families reached vs. identified" eyebrow="By district" flush>
+              <div className="stack" style={{ padding: '10px 14px' }}>
+                {scenario.reliefProgress.map((r) => (
+                  <div key={r.district}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                      <strong>{r.district}</strong>
+                      <span style={{ color: 'var(--app-text-faint)' }}>{r.familiesReached.toLocaleString('en-IN')} / {r.familiesIdentified.toLocaleString('en-IN')}</span>
+                    </div>
+                    <ProgressBar pct={(r.familiesReached / r.familiesIdentified) * 100} tone={r.gapSeverity === 'critical' ? 'danger' : r.gapSeverity === 'high' ? 'warning' : 'success'} />
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          </div>
+
+          {/* Approved assistance requests */}
+          <Panel title="Assistance requests" eyebrow="Open, approved and fulfilled requests across agencies">
+            <OperationalInsightsTable hazard={hazardMode} kind="assistance_request" title="Assistance Requests" compact />
+          </Panel>
+
+          {/* Plan builder */}
+          {canPlan && (
+            <Panel title="Plan builder" eyebrow="Choose a need — the server proposes the nearest available resource by real distance, plus a route and ETA">
+              <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: plan ? 14 : 0 }}>
+                <label className="app-field" style={{ flex: '1 1 320px' }}>
+                  <span className="app-label">Need (asset category)</span>
+                  <select className="app-select" value={need} onChange={(e) => setNeed(e.target.value)}>
+                    {[...new Set(scenario.assets.map((a) => a.category))].map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+                <button className="app-primary-btn btn-md" onClick={proposePlan} disabled={buildPlan.isPending} type="button">
+                  {buildPlan.isPending ? <span className="app-spinner" /> : 'Propose plan'}
+                </button>
+              </div>
+              {plan && (
+                <div className="astk-panel tone-warning" style={{ marginBottom: 0 }}>
+                  <div className="panel-head"><h3 className="panel-title">Proposed plan for: {need}</h3></div>
+                  <div className="kv" style={{ marginBottom: 12 }}>
+                    <dt>Resource</dt><dd><Boxes size={12} style={{ marginRight: 4 }} />{plan.assetName}</dd>
+                    <dt>Distance</dt><dd>{plan.distanceKm} km (real geodesic distance)</dd>
+                    <dt>Route</dt><dd>{plan.routeName ?? 'No open route on file'}</dd>
+                    <dt>ETA</dt><dd>~{plan.etaHours} hrs</dd>
+                  </div>
+                  {!accepted ? (
+                    <div className="btn-row">
+                      <button className="app-primary-btn btn-sm" onClick={() => { setAccepted(true); pushToast({ tone: 'success', title: 'Plan accepted', body: `${plan.assetName} tasked toward ${worstDistrict?.name ?? 'the affected area'}.` }); }} type="button"><Check size={12} /> Accept</button>
+                      <button className="app-ghost-btn btn-sm" onClick={proposePlan} type="button">Try another</button>
+                    </div>
+                  ) : (
+                    <span className="status-chip status-chip-success"><Check size={10} /> Plan accepted</span>
+                  )}
+                </div>
+              )}
+            </Panel>
+          )}
+
+          {/* Reference & message log — collapsed by default */}
+          <details className="collapsible-section">
+            <summary className="collapsible-section-head" style={{ display:'flex', alignItems:'center', gap:8, listStyle:'none', cursor:'pointer' }}>
+              <span className="collapsible-section-title">Reference &amp; message log</span>
+              <span className="collapsible-section-count">Inter-agency</span>
+            </summary>
+            <div className="collapsible-section-body">
+              <InterAgencyPanel />
+            </div>
+          </details>
         </div>
-      </details>
+      </div>
     </div>
   );
 }

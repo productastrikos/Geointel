@@ -218,14 +218,16 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                         </div>
                       </div>
 
-                      {/* Breakdown */}
-                      <section className="kpi-well">
-                        <div className="kpi-well-head">
-                          <h3 className="kpi-sec-title">Breakdown</h3>
-                          <span style={{ fontSize: 10.5, color: 'var(--app-text-faint)' }}>{data.breakdownDimensionLabel}</span>
-                        </div>
-                        <BreakdownChart rows={data.breakdown} fmt={fmt} onPick={(label) => setDim(label)} />
-                      </section>
+                      {/* Breakdown — hidden when no rows */}
+                      {data.breakdown.length > 0 && (
+                        <section className="kpi-well">
+                          <div className="kpi-well-head">
+                            <h3 className="kpi-sec-title">Breakdown</h3>
+                            <span style={{ fontSize: 10.5, color: 'var(--app-text-faint)' }}>{data.breakdownDimensionLabel}</span>
+                          </div>
+                          <BreakdownChart rows={data.breakdown} fmt={fmt} onPick={(label) => setDim(label)} />
+                        </section>
+                      )}
                     </>
                   )}
 
@@ -251,35 +253,33 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                     </div>
                   </section>
 
-                  {/* AI advisory */}
-                  <div className="kpi-advisory">
-                    <div className="kpi-advisory-eyebrow">
-                      <Sparkles size={12} /> AI ADVISORY
-                      <span className="kpi-advisory-engine">{advisory?.label ?? 'Rule-based advisory'}</span>
-                    </div>
-                    {advisory ? (
-                      <>
-                        <p className="kpi-advisory-headline">{advisory.whatIsHappening}</p>
-                        <p style={{ fontSize: 12, color: 'var(--app-text-muted)', margin: '0 0 10px' }}>{advisory.whyItMatters}</p>
-                        <h4 className="kpi-sec-title">Recommended actions</h4>
-                        <ul className="kpi-recs">
-                          {advisory.actions.map((a, i) => (
-                            <li className="kpi-rec" key={i}>
-                              <span className="kpi-rec-text">{a.text} <span style={{ color: 'var(--app-text-faint)' }}>— {a.ownerAgency} · ~{a.etaHours}h</span></span>
-                            </li>
-                          ))}
-                          <li className="kpi-rec">
-                            <span className="kpi-rec-text"><b>Expected effect:</b> {advisory.expectedEffect} <span className="status-chip status-chip-neutral">{advisory.confidence} confidence</span></span>
-                            {advisory.applied ? (
-                              <span className="status-chip status-chip-success"><Check size={10} /> Applied{advisory.appliedResultType ? ` — ${advisory.appliedResultType}` : ''}</span>
-                            ) : (
-                              <button className="app-ai-btn" type="button" disabled={applyAdvisory.isPending} onClick={handleApply}>Apply <ArrowRight size={11} /></button>
-                            )}
+                  {/* AI advisory — hidden until loaded */}
+                  {advisory && (
+                    <div className="kpi-advisory">
+                      <div className="kpi-advisory-eyebrow">
+                        <Sparkles size={12} /> AI ADVISORY
+                        <span className="kpi-advisory-engine">{advisory.label}</span>
+                      </div>
+                      <p className="kpi-advisory-headline">{advisory.whatIsHappening}</p>
+                      <p style={{ fontSize: 12, color: 'var(--app-text-muted)', margin: '0 0 10px' }}>{advisory.whyItMatters}</p>
+                      <h4 className="kpi-sec-title">Recommended actions</h4>
+                      <ul className="kpi-recs">
+                        {advisory.actions.map((a, i) => (
+                          <li className="kpi-rec" key={i}>
+                            <span className="kpi-rec-text">{a.text} <span style={{ color: 'var(--app-text-faint)' }}>— {a.ownerAgency} · ~{a.etaHours}h</span></span>
                           </li>
-                        </ul>
-                      </>
-                    ) : <div className="app-spinner" />}
-                  </div>
+                        ))}
+                        <li className="kpi-rec">
+                          <span className="kpi-rec-text"><b>Expected effect:</b> {advisory.expectedEffect} <span className="status-chip status-chip-neutral">{advisory.confidence} confidence</span></span>
+                          {advisory.applied ? (
+                            <span className="status-chip status-chip-success"><Check size={10} /> Applied{advisory.appliedResultType ? ` — ${advisory.appliedResultType}` : ''}</span>
+                          ) : (
+                            <button className="app-ai-btn" type="button" disabled={applyAdvisory.isPending} onClick={handleApply}>Apply <ArrowRight size={11} /></button>
+                          )}
+                        </li>
+                      </ul>
+                    </div>
+                  )}
 
                   <p className="kpi-definition">
                     <Info size={13} />
