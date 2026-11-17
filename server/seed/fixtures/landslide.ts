@@ -35,7 +35,7 @@ export const landslide: Omit<ScenarioData, 'kpis'> = {
     { id: 's-rain-2', kind: 'rain', name: 'Bomdila rain gauge', pos: [27.27, 92.42], status: 'offline' },
     { id: 'cam1', kind: 'cctv', name: 'CAM-01 Siji, Lower Siang', pos: [28.3, 94.8], status: 'live' },
     { id: 'cam2', kind: 'cctv', name: 'CAM-02 Dirang–Tawang Rd', pos: [27.3, 92.1], status: 'live', credit: '@NikhilReports via X' },
-    { id: 'cam3', kind: 'cctv', name: 'CAM-03 Subansiri dam', pos: [27.8, 94.2], status: 'offline' },
+    { id: 'cam3', kind: 'cctv', name: 'CAM-03 · Subansiri dam', pos: [27.8, 94.2], status: 'live', credit: 'Social media' },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — debris field survey, Sela Pass', pos: [27.5, 92.11], status: 'live', reading: 'Survey in progress' },
   ],
   settlements: [

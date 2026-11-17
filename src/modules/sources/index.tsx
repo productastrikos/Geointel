@@ -25,9 +25,10 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Flood', dataset: 'DDMA district reports', feedsWhat: 'People affected, evacuated, shelter occupancy', credit: 'District Disaster Management Authority', provenance: 'simulated' },
   { hazard: 'Flood', dataset: 'NDRF HQ deployment tracker', feedsWhat: 'NDRF teams deployed, personnel count', credit: 'NDRF HQ', provenance: 'simulated', link: 'https://ndrf.gov.in' },
   { hazard: 'Flood', dataset: 'State Warehousing Corporation / IDRN', feedsWhat: 'Relief supply stock levels, cover days', credit: 'India Disaster Resource Network', provenance: 'simulated', link: 'https://idrn.gov.in' },
-  { hazard: 'Flood', dataset: 'CCTV — CAM-01 Pangin (Siang)', feedsWhat: 'Live camera feed, SA map marker', credit: 'Pexels (free licence)', provenance: 'simulated' },
-  { hazard: 'Flood', dataset: 'CCTV — CAM-02 Kharsang', feedsWhat: 'Live camera feed, SA map marker', credit: 'Pexels (free licence)', provenance: 'simulated' },
-  { hazard: 'Flood', dataset: 'CCTV — CAM-03 Lower Dibang Valley', feedsWhat: 'Camera feed (offline placeholder)', credit: 'IAF Eastern Air Command', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'CCTV — CAM-01 Bomjir–Bizari Rd, Lower Dibang Valley', feedsWhat: 'Live camera feed, SA map marker', credit: 'Local video', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'CCTV — CAM-02 Siang riverbank', feedsWhat: 'Live camera feed, SA map marker', credit: 'Northeast Live', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'CCTV — CAM-03 Flash flood, town', feedsWhat: 'Live camera feed, SA map marker', credit: 'Social media', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'CCTV — CAM-04 Debris-laden river', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'Arunachal365 News', provenance: 'simulated' },
   { hazard: 'Flood', dataset: 'Field survey CSV', feedsWhat: 'District-level damage assessment', credit: 'DDMA field teams', provenance: 'simulated', note: 'Not yet loaded' },
 
   // ── Cyclone ────────────────────────────────────────────────────────────────
@@ -48,7 +49,7 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Landslide', dataset: 'Air Force / NDRF aviation log', feedsWhat: 'Airlift sorties, helicopter deployment', credit: 'IAF / NDRF', provenance: 'simulated' },
   { hazard: 'Landslide', dataset: 'CCTV — CAM-01 Siji, Lower Siang', feedsWhat: 'Live camera feed, SA map marker', credit: '(no credit on file)', provenance: 'simulated' },
   { hazard: 'Landslide', dataset: 'CCTV — CAM-02 Dirang–Tawang Rd', feedsWhat: 'Live camera feed, SA map marker', credit: '@NikhilReports via X', provenance: 'simulated' },
-  { hazard: 'Landslide', dataset: 'CCTV — CAM-03 Subansiri dam', feedsWhat: 'Camera feed (offline), SA map marker', credit: '(no credit on file)', provenance: 'simulated' },
+  { hazard: 'Landslide', dataset: 'CCTV — CAM-03 Subansiri dam', feedsWhat: 'Live camera feed, SA map marker', credit: 'Social media', provenance: 'simulated' },
   { hazard: 'Landslide', dataset: 'Terrain survey CSV', feedsWhat: 'Slope failure locations, volume estimates', credit: 'GSI / APSAC', provenance: 'simulated', note: 'Not yet loaded' },
 
   // ── Seismic ────────────────────────────────────────────────────────────────

@@ -321,16 +321,12 @@ function AdvisoriesAccordion({ hazard, defaultOpen }: { hazard: HazardMode; defa
 // ---------------------------------------------------------------------------
 // CctvTilesRow
 // ---------------------------------------------------------------------------
-const CCTV_CAMS = [
-  { slot: 1, file: 'cam1.mp4' },
-  { slot: 2, file: 'cam2.mp4' },
-  { slot: 3, file: 'cam3.mp4' },
-];
-
 function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId: string | null }) {
   const scenario = useScenario();
   const liveAt = useSimAt(hazard);
-  const cameras = scenario.sensors.filter((s) => s.kind === 'cctv').slice(0, 3);
+  const [showMore, setShowMore] = useState(false);
+  const allCams = scenario.sensors.filter((s) => s.kind === 'cctv');
+  const visibleCams = showMore ? allCams : allCams.slice(0, 3);
   const tileRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   useEffect(() => {
@@ -340,38 +336,40 @@ function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId
   }, [highlightId]);
 
   return (
-    <div className="cctv-tiles-row">
-      {CCTV_CAMS.map(({ slot, file }) => {
-        const cam = cameras[slot - 1];
-        const src = `/cctv/${hazard}/${file}`;
-        const isHighlit = cam && highlightId === cam.id;
-        const camId = cam?.name ?? `CAM-${hazard.slice(0, 3).toUpperCase()}-0${slot}`;
-        const camLoc = cam?.name?.split('·')[1]?.trim() ?? hazardLabels[hazard];
-        return (
-          <div
-            key={slot}
-            className={`cctv-tile${isHighlit ? ' cctv-tile-active' : ''}`}
-            ref={(el) => { if (el && cam) tileRefs.current.set(cam.id, el); }}
-          >
-            {cam ? (
+    <>
+      <div className="cctv-tiles-row">
+        {visibleCams.map((cam, idx) => {
+          const src = `/cctv/${hazard}/${cam.id}.mp4`;
+          const isHighlit = highlightId === cam.id;
+          const camId = cam.name.split('·')[0]?.trim() ?? `CAM-0${idx + 1}`;
+          const camLoc = cam.name.split('·')[1]?.trim() ?? cam.name;
+          return (
+            <div
+              key={cam.id}
+              className={`cctv-tile${isHighlit ? ' cctv-tile-active' : ''}`}
+              ref={(el) => { if (el) tileRefs.current.set(cam.id, el); }}
+            >
               <video src={src} autoPlay muted loop playsInline className="cctv-tile-video" onError={(e) => { (e.target as HTMLVideoElement).style.display = 'none'; }} />
-            ) : (
-              <div className="cctv-tile-no-feed">No video feed available</div>
-            )}
-            <div className="cctv-tile-overlay">
-              <div className="cctv-tile-top">
-                <span className="cctv-tile-id">{camId}</span>
-                <span className="cctv-rec-dot">● REC</span>
-              </div>
-              <div className="cctv-tile-bottom">
-                <span className="cctv-tile-loc">{camLoc}</span>
-                <span className="cctv-tile-time">{fmtSimTime(liveAt)}</span>
+              <div className="cctv-tile-overlay">
+                <div className="cctv-tile-top">
+                  <span className="cctv-tile-id">{camId}</span>
+                  <span className="cctv-rec-dot">● REC</span>
+                </div>
+                <div className="cctv-tile-bottom">
+                  <span className="cctv-tile-loc">{camLoc}</span>
+                  <span className="cctv-tile-time">{fmtSimTime(liveAt)}</span>
+                </div>
               </div>
             </div>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+      {allCams.length > 3 && (
+        <button type="button" className="app-ghost-btn btn-sm" style={{ marginTop: 6 }} onClick={() => setShowMore((v) => !v)}>
+          {showMore ? 'Show less' : `+${allCams.length - 3} more`}
+        </button>
+      )}
+    </>
   );
 }
 
