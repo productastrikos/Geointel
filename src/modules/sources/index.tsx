@@ -30,6 +30,8 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Flood', dataset: 'CCTV — CAM-03 Flash flood, town', feedsWhat: 'Live camera feed, SA map marker', credit: 'Social media', provenance: 'simulated' },
   { hazard: 'Flood', dataset: 'CCTV — CAM-04 Debris-laden river', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'Arunachal365 News', provenance: 'simulated' },
   { hazard: 'Flood', dataset: 'Field survey CSV', feedsWhat: 'District-level damage assessment', credit: 'DDMA field teams', provenance: 'simulated', note: 'Not yet loaded' },
+  { hazard: 'Flood', dataset: 'NASA GIBS · MODIS TrueColor 2025-06-01', feedsWhat: 'Satellite (NASA) layer overlay', credit: 'NASA GIBS / Terra MODIS', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
+  { hazard: 'Flood', dataset: 'NASA GIBS · IMERG Rainfall 2025-05-31', feedsWhat: 'Satellite (NASA) layer overlay', credit: 'NASA GIBS / GPM IMERG', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
 
   // ── Cyclone ────────────────────────────────────────────────────────────────
   { hazard: 'Cyclone', dataset: 'IMD Cyclone Warning Division', feedsWhat: 'Track, landfall estimate, wind speed, surge forecast', credit: 'India Meteorological Department', provenance: 'simulated', link: 'https://imd.gov.in' },
@@ -42,6 +44,7 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Cyclone', dataset: 'CCTV — CAM-03 NDRF ops, Devbhumi Dwarka', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'CCTV — CAM-04 NDRF clearance, Dwarka', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'ANI / NDRF', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'CCTV — CAM-05 Jakhau coast, Kutch', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'ANI / NDRF', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'NASA GIBS · MODIS TrueColor 2023-06-15 (Biparjoy)', feedsWhat: 'Satellite (NASA) layer overlay', credit: 'NASA GIBS / Terra MODIS', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
   { hazard: 'Cyclone', dataset: 'Damage survey CSV', feedsWhat: 'Structure damage, power outages', credit: 'State Revenue Dept', provenance: 'simulated', note: 'Not yet loaded' },
 
   // ── Landslide ──────────────────────────────────────────────────────────────

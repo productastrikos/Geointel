@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip } from 'react-leaflet';
+import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
 import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar, Info } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -128,6 +128,54 @@ function cctvIcon(online: boolean): L.DivIcon {
   }
   return icon;
 }
+
+// ---------------------------------------------------------------------------
+// Static satellite / overlay data
+// ---------------------------------------------------------------------------
+
+type GibsLayer = { id: string; url: string; date: string; label: string; opacity: number };
+const GIBS: Partial<Record<string, GibsLayer[]>> = {
+  cyclone: [{ id: 'tc', url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2023-06-15/GoogleMapsCompatible/{z}/{y}/{x}.jpg', date: '2023-06-15', label: 'MODIS TrueColor · Biparjoy', opacity: 0.72 }],
+  flood:   [
+    { id: 'tc',    url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2025-06-01/GoogleMapsCompatible/{z}/{y}/{x}.jpg', date: '2025-06-01', label: 'MODIS TrueColor', opacity: 0.6 },
+    { id: 'imerg', url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/2025-05-31/GoogleMapsCompatible/{z}/{y}/{x}.png', date: '2025-05-31', label: 'IMERG Rainfall', opacity: 0.55 },
+  ],
+};
+
+const JAKHAU: [number, number] = [23.21, 68.72];
+
+// Cyclone track grade colours (index 0-1 = depression/storm, 2-3 = severe, 4+ = very severe approaching)
+const TRACK_GRADE_COLORS = ['#fbbf24', '#fbbf24', '#f97316', '#ef4444', '#dc2626', '#b91c1c', '#991b1b'];
+
+const MHT_LINE: [number, number][] = [[26.8, 92.0], [27.0, 93.0], [27.1, 93.65], [27.2, 94.5], [27.4, 95.5], [27.5, 96.0]];
+
+const SEISMIC_EPS = [
+  { lat: 27.1, lng: 93.65, mag: 6.2, depth: 15, label: 'M6.2 · Scenario quake (exercise)' },
+  { lat: 27.5, lng: 94.0,  mag: 5.1, depth: 25, label: 'M5.1 · 2023-08-15' },
+  { lat: 28.0, lng: 95.5,  mag: 4.8, depth: 10, label: 'M4.8 · 2023-10-22' },
+  { lat: 27.3, lng: 93.8,  mag: 5.5, depth: 18, label: 'M5.5 · 2024-02-14' },
+  { lat: 26.8, lng: 94.2,  mag: 4.5, depth: 30, label: 'M4.5 · 2023-12-05' },
+];
+
+const MMI_RINGS = [
+  { radius: 15000, label: 'MMI VII · Estimate', color: '#dc2626', fill: 0.18 },
+  { radius: 40000, label: 'MMI VI · Estimate',  color: '#f97316', fill: 0.12 },
+  { radius: 100000,label: 'MMI V · Estimate',   color: '#eab308', fill: 0.07 },
+];
+
+const SUSCEPTIBILITY = [
+  { label: 'Lower Dibang Valley', level: 'Very high', color: '#dc2626', bounds: [[27.7, 95.2], [28.4, 96.2]] as [[number,number],[number,number]] },
+  { label: 'West Kameng',         level: 'High',      color: '#f97316', bounds: [[27.0, 91.5], [27.7, 92.9]] as [[number,number],[number,number]] },
+  { label: 'East Kameng',         level: 'High',      color: '#f97316', bounds: [[27.0, 92.9], [27.7, 93.9]] as [[number,number],[number,number]] },
+  { label: 'Upper Siang',         level: 'High',      color: '#f97316', bounds: [[27.8, 94.0], [28.6, 95.3]] as [[number,number],[number,number]] },
+  { label: 'Papum Pare',          level: 'Medium',    color: '#eab308', bounds: [[26.9, 93.5], [27.6, 94.2]] as [[number,number],[number,number]] },
+  { label: 'Lohit',               level: 'Medium',    color: '#eab308', bounds: [[27.9, 95.9], [28.7, 97.0]] as [[number,number],[number,number]] },
+];
+
+const SLIDE_PINS: [string, [number, number]][] = [
+  ['Siji slide', [27.71, 94.69]],
+  ['Kameng valley slide', [27.3, 92.3]],
+];
 
 // ---------------------------------------------------------------------------
 // Portal popover — renders in document.body above Leaflet (z-index 2000)
@@ -416,7 +464,7 @@ export default function SituationalAwareness() {
 
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false, hazardEffect: true,
+    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false, satellite: false,
   };
 
   const PRESET_LAYERS: Record<string, Partial<typeof DEFAULT_LAYERS>> = {
@@ -460,6 +508,7 @@ export default function SituationalAwareness() {
   const followedAsset = movers.find((m) => m.id === followingId);
   const selectedAssetRecord = selectedAsset ? scenario.assets.find((a) => a.moverId === selectedAsset.id) : undefined;
   const selectedAssetRequest = selectedAsset ? liveAssistanceRequests.find((r) => r.moverId === selectedAsset.id) : undefined;
+  const [gibsAvailable, setGibsAvailable] = useState<Record<string, boolean>>({});
   const liveAt = useSimAt(hazardMode);
   const tick = useSimTick(hazardMode);
   const prevTickRef = useRef(tick);
@@ -528,7 +577,7 @@ export default function SituationalAwareness() {
         <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
         <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
         <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV (${cctvCount})`} />
-        <LayerToggle checked={layers.hazardEffect} onChange={(v) => setLayers((l) => ({ ...l, hazardEffect: v }))} label="Hazard effect" />
+        <LayerToggle checked={layers.satellite} onChange={(v) => { setLayers((l) => ({ ...l, satellite: v })); setGibsAvailable({}); }} label="Satellite (NASA)" />
       </div>
     </details>
   );
@@ -678,10 +727,35 @@ export default function SituationalAwareness() {
               {layers.shelters && <LegendRow color={mt.success} label="Relief camps" shape="dot" />}
               {layers.sensors && <LegendRow color={mt.success} label="Sensor · live" shape="ring" />}
               {layers.cctv && <LegendRow color={mt.accent} label="CCTV" shape="dot" />}
-              {layers.hazardEffect && hazardMode === 'cyclone' && <LegendRow color={mt.danger} label="Cyclone track · wind radius" shape="dashed" />}
-              {layers.hazardEffect && hazardMode === 'flood' && <LegendRow color={mt.info} label="Flood extent · pulsing" shape="dashed" />}
-              {layers.hazardEffect && hazardMode === 'seismic' && <LegendRow color={mt.warning} label="Epicentre ripple rings" shape="ring" />}
-              {layers.hazardEffect && hazardMode === 'landslide' && <LegendRow color='#92400e' label="Landslide zones · blocked roads" shape="dot" />}
+              {layers.satellite && (GIBS[hazardMode] ?? []).map((gl) => (
+                gibsAvailable[gl.id] === false
+                  ? <LegendRow key={gl.id} color={mt.faint} label="Satellite layer unavailable" />
+                  : <LegendRow key={gl.id} color={mt.faint} label={`NASA GIBS · ${gl.label} · ${gl.date}`} />
+              ))}
+              {layers.satellite && hazardMode === 'cyclone' && (
+                <>
+                  <LegendRow color="#dc2626" label="Very severe → landfall" shape="dashed" />
+                  <LegendRow color="#f97316" label="Cyclonic storm" shape="dashed" />
+                  <LegendRow color="#fbbf24" label="Depression" shape="dashed" />
+                </>
+              )}
+              {layers.satellite && hazardMode === 'seismic' && (
+                <>
+                  <LegendRow color="#dc2626" label="Shallow (<15 km)" shape="dot" />
+                  <LegendRow color="#f97316" label="Mid (15–30 km)" shape="dot" />
+                  <LegendRow color="#eab308" label="Deep (>30 km)" shape="dot" />
+                  <LegendRow color="#374151" label="Main Himalayan Thrust" shape="dashed" />
+                  <LegendRow color="#dc2626" label="MMI VII/VI/V (estimate)" />
+                </>
+              )}
+              {layers.satellite && hazardMode === 'landslide' && (
+                <>
+                  <LegendRow color="#dc2626" label="Susceptibility: Very high" />
+                  <LegendRow color="#f97316" label="High" />
+                  <LegendRow color="#eab308" label="Medium" />
+                  <LegendRow color="#92400e" label="Slide pin" shape="dot" />
+                </>
+              )}
             </>
           )}
         >
@@ -702,33 +776,66 @@ export default function SituationalAwareness() {
             </Circle>
           ))}
 
-          {/* ── Hazard effect layer ── */}
-          {layers.hazardEffect && hazardMode === 'cyclone' && scenario.footprint.track && (() => {
+          {/* ── NASA GIBS satellite tile overlay ── */}
+          {layers.satellite && (GIBS[hazardMode] ?? []).filter((gl) => gibsAvailable[gl.id] !== false).map((gl) => (
+            <TileLayer key={gl.id} url={gl.url} opacity={gl.opacity} attribution="NASA GIBS"
+              eventHandlers={{ tileerror: () => setGibsAvailable((prev) => ({ ...prev, [gl.id]: false })) }} />
+          ))}
+
+          {/* ── Satellite-mode static vector layers ── */}
+          {layers.satellite && hazardMode === 'cyclone' && scenario.footprint.track && (() => {
             const track = scenario.footprint.track as [number, number][];
-            const tip = track[track.length - 1];
-            const icon = L.divIcon({ className: '', html: '<div class="hz-cyclone-spin">🌀</div>', iconSize: [36, 36], iconAnchor: [18, 18] });
+            const landfallIcon = L.divIcon({ className: '', html: '<div style="font-size:18px;line-height:1;text-shadow:0 0 3px #000">🏴</div>', iconSize: [24, 24], iconAnchor: [8, 20] });
             return (
               <>
-                <Marker position={tip as any} icon={icon} />
-                <Circle center={tip as any} radius={110000} pathOptions={{ color: mt.danger, weight: 1.5, fillColor: mt.danger, fillOpacity: 0.07, dashArray: '8 5' }} />
+                {track.slice(0, -1).map((pt, i) => (
+                  <Polyline key={i} positions={[[pt, track[i + 1]]] as any} pathOptions={{ color: TRACK_GRADE_COLORS[Math.min(i, TRACK_GRADE_COLORS.length - 1)], weight: 4, opacity: 0.9 }} />
+                ))}
+                <Marker position={JAKHAU as any} icon={landfallIcon}>
+                  <Tooltip permanent={false}>Landfall · Jakhau coast</Tooltip>
+                </Marker>
               </>
             );
           })()}
-          {layers.hazardEffect && hazardMode === 'flood' && scenario.footprint.extent?.map((poly, i) => (
-            <Polygon key={`fx-${i}`} positions={poly as any} pathOptions={{ color: mt.info, weight: 0, fillColor: mt.info, fillOpacity: 0.3, className: 'hz-flood-pulse' }} />
-          ))}
-          {layers.hazardEffect && hazardMode === 'seismic' && scenario.footprint.zones?.[0] && (() => {
-            const ep = scenario.footprint.zones[0].center as [number, number];
-            const icon = L.divIcon({ className: '', html: '<div class="hz-seismic-rings"><div class="hz-ring hz-ring-1"></div><div class="hz-ring hz-ring-2"></div><div class="hz-ring hz-ring-3"></div></div>', iconSize: [80, 80], iconAnchor: [40, 40] });
-            return <Marker position={ep as any} icon={icon} />;
-          })()}
-          {layers.hazardEffect && hazardMode === 'landslide' && scenario.footprint.zones?.map((z, i) => {
-            const icon = L.divIcon({ className: '', html: '<div class="hz-landslide-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
-            return <Marker key={`lsz-${i}`} position={z.center as any} icon={icon} />;
-          })}
-          {layers.hazardEffect && hazardMode === 'landslide' && scenario.roads.filter((r) => r.status === 'blocked').map((r) => (
-            <Polyline key={`hz-rd-${r.id}`} positions={r.path as any} pathOptions={{ color: '#dc2626', weight: 4, dashArray: '4 4', className: 'hz-road-blink' }} />
-          ))}
+          {layers.satellite && hazardMode === 'seismic' && (
+            <>
+              <Polyline positions={MHT_LINE as any} pathOptions={{ color: '#374151', weight: 2, dashArray: '5 3', opacity: 0.75 }}>
+                <Tooltip>Main Himalayan Thrust (approx.)</Tooltip>
+              </Polyline>
+              {MMI_RINGS.map((m) => (
+                <Circle key={m.label} center={[27.1, 93.65] as any} radius={m.radius} pathOptions={{ color: m.color, weight: 1.5, fillColor: m.color, fillOpacity: m.fill }}>
+                  <Tooltip>{m.label}</Tooltip>
+                </Circle>
+              ))}
+              {SEISMIC_EPS.map((ep, i) => {
+                const r = Math.max(5, ep.mag * 3.5);
+                const c = ep.depth < 15 ? '#dc2626' : ep.depth < 30 ? '#f97316' : '#eab308';
+                return (
+                  <CircleMarker key={i} center={[ep.lat, ep.lng] as any} radius={r} pathOptions={{ color: c, fillColor: c, fillOpacity: 0.75, weight: 1.5 }}>
+                    <Tooltip>{ep.label} · depth {ep.depth} km</Tooltip>
+                  </CircleMarker>
+                );
+              })}
+            </>
+          )}
+          {layers.satellite && hazardMode === 'landslide' && (
+            <>
+              {SUSCEPTIBILITY.map((s) => {
+                const [sw, ne] = s.bounds;
+                const poly: [number, number][] = [sw, [sw[0], ne[1]], ne, [ne[0], sw[1]]];
+                return (
+                  <Polygon key={s.label} positions={poly as any} pathOptions={{ color: s.color, weight: 0.5, fillColor: s.color, fillOpacity: 0.2 }}>
+                    <Tooltip>{s.label} · {s.level} susceptibility (NRSC/ISRO, indicative)</Tooltip>
+                  </Polygon>
+                );
+              })}
+              {SLIDE_PINS.map(([label, pos]) => (
+                <CircleMarker key={label} center={pos as any} radius={7} pathOptions={{ color: '#92400e', fillColor: '#92400e', fillOpacity: 0.9, weight: 2 }}>
+                  <Tooltip>{label}</Tooltip>
+                </CircleMarker>
+              ))}
+            </>
+          )}
 
           {layers.ndrf && scenario.ndrfTeams.map((t) => (
             <CircleMarker key={t.id} center={t.pos as any} radius={8} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.9, weight: 2 }}>
