@@ -377,7 +377,40 @@ export interface ResponseCycleCounts {
   review: number;
 }
 
+type CycleStage = keyof ResponseCycleCounts;
+const DISPATCHED = new Set(['approved', 'mobilising', 'deployed', 'completed']);
+const ON_SITE = new Set(['deployed', 'completed']);
+
+/** Cumulative funnel: the incidents (this run, open or closed) that have reached each stage. Shared by
+ * the bar's counts and the SA page's stage filter so a click always shows exactly the counted set. */
+export function stageReachedIds(
+  incidents: { id: string }[],
+  requests: { incidentId: string; status: string; assistanceType: string }[],
+): Record<CycleStage, Set<string>> {
+  const out: Record<CycleStage, Set<string>> = {
+    survey: new Set(), locate: new Set(), decide: new Set(), dispatch: new Set(),
+    shelter: new Set(), sustain: new Set(), review: new Set(),
+  };
+  for (const i of incidents) { out.survey.add(i.id); out.locate.add(i.id); }
+  for (const r of requests) {
+    out.decide.add(r.incidentId);
+    if (DISPATCHED.has(r.status)) out.dispatch.add(r.incidentId);
+    if (ON_SITE.has(r.status)) (r.assistanceType === 'medical_team' ? out.sustain : out.shelter).add(r.incidentId);
+    if (r.status === 'completed') out.review.add(r.incidentId);
+  }
+  return out;
+}
+
 export function responseCycleCounts(state: SimulationState): ResponseCycleCounts {
+  const reached = stageReachedIds(state.incidents, state.assistanceRequests);
+  return {
+    survey: reached.survey.size, locate: reached.locate.size, decide: reached.decide.size,
+    dispatch: reached.dispatch.size, shelter: reached.shelter.size, sustain: reached.sustain.size,
+    review: reached.review.size,
+  };
+}
+
+export function currentStageCounts(state: SimulationState): ResponseCycleCounts {
   const openIncidents = state.incidents.filter((i) => i.status === 'open');
   const latestRequestByIncident = new Map<string, (typeof state.assistanceRequests)[number]>();
   for (const r of state.assistanceRequests) {

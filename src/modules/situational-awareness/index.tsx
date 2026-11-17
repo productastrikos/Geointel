@@ -28,6 +28,7 @@ import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 import { fmtSimTime, fmtSimTimeFromTick } from '../../lib/format';
 import { fetchDemographicShares, type DemographicShare } from '../../lib/demographics';
 import type { HazardMode, MovingAsset } from '@shared';
+import { stageReachedIds } from '@simulation';
 
 // ---------------------------------------------------------------------------
 // Per-hazard config
@@ -650,20 +651,7 @@ export default function SituationalAwareness() {
   const [cycleStage, setCycleStage] = useState<ResponseCycleStage | null>(null);
   const stageIncidentIds = (() => {
     if (!cycleStage) return null;
-    const byIncident = new Map<string, string>();
-    for (const r of liveAssistanceRequests) if (!byIncident.has(r.incidentId)) byIncident.set(r.incidentId, r.status);
-    if (cycleStage === 'survey' || cycleStage === 'locate') {
-      return new Set(liveIncidents.filter((i) => i.status === 'open' && !byIncident.has(i.id)).map((i) => i.id));
-    }
-    const statusMatch: Record<string, (s: string) => boolean> = {
-      decide: (s) => s === 'requested',
-      dispatch: (s) => s === 'approved' || s === 'mobilising',
-      shelter: (s) => s === 'deployed',
-      sustain: (s) => s === 'deployed',
-      review: (s) => s === 'completed',
-    };
-    const match = statusMatch[cycleStage];
-    return new Set([...byIncident.entries()].filter(([, s]) => match(s)).map(([id]) => id));
+    return stageReachedIds(liveIncidents, liveAssistanceRequests)[cycleStage];
   })();
   const fitTargets = [...liveIncidents.map((i) => i.location.pos), ...scenario.movingAssets.flatMap((m) => m.path)];
 

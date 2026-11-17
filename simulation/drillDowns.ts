@@ -107,14 +107,42 @@ function avgResponseTimeDrillDown(state: SimulationState): DrillDownContent {
       status: waitedHr > 4 ? 'red' : waitedHr > 2 ? 'amber' : 'green',
     };
   });
+  const districtOf = (incidentId: string) => {
+    const incident = state.incidents.find((i) => i.id === incidentId);
+    return incident ? nearestDistrictName(state, incident.location.pos) : 'Unknown';
+  };
+  const timesByDistrict = new Map<string, number[]>();
+  for (const r of deployed) {
+    const d = districtOf(r.incidentId);
+    const list = timesByDistrict.get(d) ?? [];
+    list.push(ticksToHours(r.deployedAtTick! - r.requestedAtTick));
+    timesByDistrict.set(d, list);
+  }
+  const toneFor = (hr: number): DrillDownRow['status'] => (hr > 4 ? 'red' : hr > 2 ? 'amber' : 'green');
+  const districtRows: DrillDownRow[] = [...timesByDistrict.entries()]
+    .map(([d, t]) => ({ d, n: t.length, med: medianLocal(t) }))
+    .sort((a, b) => b.med - a.med)
+    .map(({ d, n, med }) => ({ cells: [d, String(n), `${med.toFixed(1)}h`], status: toneFor(med) }));
+  const recentRows: DrillDownRow[] = [...deployed]
+    .sort((a, b) => b.deployedAtTick! - a.deployedAtTick!)
+    .slice(0, 8)
+    .map((r) => {
+      const hr = ticksToHours(r.deployedAtTick! - r.requestedAtTick);
+      return { cells: [r.assistanceTypeLabel, r.requestingAgency, districtOf(r.incidentId), `${hr.toFixed(1)}h`], status: toneFor(hr) };
+    });
+
   return {
     kind: 'avg_response_time', title: 'Average Response Time',
     summary: open.length > 0
       ? `Historical median dispatch time ${medianHr.toFixed(1)}h (${deployed.length} ever deployed). Separately, right now: ${open.length} request${open.length === 1 ? '' : 's'} still open, longest waiting ${longestOpenHr.toFixed(1)}h.`
       : `Historical median dispatch time ${medianHr.toFixed(1)}h (${deployed.length} ever deployed). No requests are currently open — nothing is waiting right now.`,
     sections: [
-      section('Open requests by district', ['District', 'Open requests'], [...byDistrict.entries()].sort((a, b) => b[1] - a[1]).map(([d, n]) => ({ cells: [d, String(n)] })), 'No open requests by district.'),
-      section('Every open request', ['Assistance type', 'Requesting agency', 'Waiting', 'Capability gap'], rows, 'No open requests — every assistance request has been deployed or closed.'),
+      section('Dispatch time by district', ['District', 'Dispatches', 'Median time'], districtRows, 'No dispatches recorded yet.'),
+      section('Recent dispatches', ['Assistance type', 'Requesting agency', 'District', 'Time to dispatch'], recentRows, 'No dispatches recorded yet.'),
+      ...(open.length > 0 ? [
+        section('Open requests by district', ['District', 'Open requests'], [...byDistrict.entries()].sort((a, b) => b[1] - a[1]).map(([d, n]) => ({ cells: [d, String(n)] })), ''),
+        section('Every open request', ['Assistance type', 'Requesting agency', 'Waiting', 'Capability gap'], rows, ''),
+      ] : []),
     ],
   };
 }

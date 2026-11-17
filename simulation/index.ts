@@ -20,7 +20,7 @@ export {
   createAssistanceRequest, approveAssistanceRequest, requestNextAlternative, advanceAssistanceRequests,
   forceAssistanceOutcome, buildRouteOptions,
 } from './assistance.js';
-export { buildAreaBrief, rankShelters, responseCycleCounts } from './areaBrief.js';
+export { buildAreaBrief, rankShelters, responseCycleCounts, currentStageCounts, stageReachedIds } from './areaBrief.js';
 export type { AreaBrief, AreaBriefEntityType, AreaBriefStep, AreaBriefPeople, AreaBriefTimelineEntry, RankedShelter, ResponseCycleCounts } from './areaBrief.js';
 export { PHASE_TICKS, DEFAULT_BOOT_PHASE, scenarioPhase } from './realism.js';
 export type { ScenarioPhase } from './realism.js';

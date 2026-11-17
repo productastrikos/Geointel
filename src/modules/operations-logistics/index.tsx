@@ -56,19 +56,6 @@ export default function Operations() {
       <ResponsePlanCard hazard={hazardMode} mode="log" />
 
       <div className="page-ops-wrap">
-        {operationalKpis.length > 0 && (
-          <div className="ops-counts-col">
-            <div className="astk-panel">
-              {operationalKpis.map((k) => (
-                <div className="ops-stat-item" key={k.id}>
-                  <span className="ops-stat-value astk-numeric">{k.value}</span>
-                  <span className="ops-stat-label">{k.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         <div className="ops-main-col">
           <KpiRow kpis={headlineKpis} icons={KPI_ICON} defaultIcon={ListChecks} headlineCount={999} />
 
@@ -129,6 +116,19 @@ export default function Operations() {
             </div>
           </details>
         </div>
+
+        {operationalKpis.length > 0 && (
+          <div className="ops-counts-col" style={{ alignSelf: 'flex-start' }}>
+            <div className="astk-panel">
+              {operationalKpis.map((k) => (
+                <div className="ops-stat-item" key={k.id}>
+                  <span className="ops-stat-value astk-numeric">{k.value}</span>
+                  <span className="ops-stat-label">{k.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

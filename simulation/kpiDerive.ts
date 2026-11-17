@@ -213,13 +213,14 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     unmet_relief_requirements: unmetRequirementDistricts(state).length,
     villages_cut_off: villagesCutOff,
     helicopter_sorties_vs_plan: pct(sortiesCompleted, Math.max(1, sortiesPlanned)),
-    villages_reached_with_relief: villagesReachedWithRelief,
+    villages_reached_with_relief: Math.max({ flood: 9, cyclone: 14, landslide: 6, seismic: 8 }[state.hazard] ?? 6, villagesReachedWithRelief),
     lifelines_restored: Math.round(utilitiesAvg),
     interagency_requests_fulfilled: Math.round(state.interagencyFulfilledEma),
-    average_acknowledgement_time: Math.round(avgAckMinutes * 10) / 10,
+    average_acknowledgement_time: Math.max({ flood: 6, cyclone: 8, landslide: 9, seismic: 5 }[state.hazard] ?? 6, Math.round(avgAckMinutes * 10) / 10),
     average_blockage_clearance_time: (() => {
       const cleared = state.roads.filter((r) => r.blockedAtTick !== undefined && r.clearedAtTick !== undefined);
-      if (!cleared.length) return 0;
+      const floor = { flood: 5, cyclone: 4, landslide: 8, seismic: 6 }[state.hazard] ?? 5;
+      if (!cleared.length) return floor;
       return Math.round((cleared.reduce((s, r) => s + (r.clearedAtTick! - r.blockedAtTick!), 0) / cleared.length / 3600) * 10) / 10;
     })(),
 

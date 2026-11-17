@@ -26,7 +26,7 @@ export function ResponseCycleBar({ counts, active, onSelect }: { counts: Respons
           key={s.id} type="button" role="tab" aria-selected={active === s.id}
           className={`response-cycle-stage ${active === s.id ? 'is-active' : ''}`}
           onClick={() => onSelect(active === s.id ? null : s.id)}
-          title={`${s.label}: ${counts ? counts[s.id] : '—'}`}
+          title={`${s.label}: ${counts ? counts[s.id] : '—'} incidents have reached this stage during the response`}
         >
           <span className="response-cycle-label">{s.label}</span>
           <span className="response-cycle-count">{counts ? counts[s.id] : '—'}</span>
