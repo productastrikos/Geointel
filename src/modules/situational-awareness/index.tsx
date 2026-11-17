@@ -442,7 +442,7 @@ function AdvisoriesAccordion({ hazard, defaultOpen }: { hazard: HazardMode; defa
 // CctvTilesRow
 // ---------------------------------------------------------------------------
 // Max cameras that actually have video files per hazard
-const CAM_HAS_VIDEO: Record<HazardMode, number> = { flood: 4, cyclone: 5, landslide: 3, seismic: 1 };
+const CAM_HAS_VIDEO: Record<HazardMode, number> = { flood: 4, cyclone: 5, landslide: 3, seismic: 2 };
 
 function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId: string | null }) {
   const scenario = useScenario();
