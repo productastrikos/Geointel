@@ -2338,25 +2338,7 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
   border-bottom: 3px solid var(--hz-accent);
   padding-bottom: 10px;
 }
-
-/* Hazard watermark — tiled SVG at 4% opacity */
-[data-hazard] { position: relative; }
-[data-hazard]::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
-  opacity: 0.04; background-repeat: repeat; background-image: var(--hz-watermark);
-}
-[data-hazard="flood"] {
-  --hz-watermark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'%3E%3Cpath d='M0 15 Q15 7 30 15 Q45 23 60 15' stroke='%231565C0' stroke-width='2' fill='none'/%3E%3C/svg%3E");
-}
-[data-hazard="cyclone"] {
-  --hz-watermark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Ccircle cx='30' cy='30' r='10' stroke='%236A0DAD' stroke-width='1.2' fill='none'/%3E%3Ccircle cx='30' cy='30' r='22' stroke='%236A0DAD' stroke-width='1.2' fill='none'/%3E%3C/svg%3E");
-}
-[data-hazard="landslide"] {
-  --hz-watermark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M0 20 L20 0' stroke='%238B4513' stroke-width='1.5'/%3E%3C/svg%3E");
-}
-[data-hazard="seismic"] {
-  --hz-watermark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='30'%3E%3Cpolyline points='0,15 10,5 20,25 30,5 40,25 50,5 60,25 70,5 80,15' stroke='%23B71C1C' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
-}
+/* Hazard watermark removed */
 
 /* ── NDRF mission summary strip (G9) ──────────────────────────────────────── */
 .mission-summary-strip {
