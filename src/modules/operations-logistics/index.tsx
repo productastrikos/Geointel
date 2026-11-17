@@ -70,14 +70,14 @@ export default function Operations() {
 
       <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={ListChecks} />
 
-      {/* Convoy & cut-off villages */}
+      {/* Convoy + Relief progress side by side */}
       <div className="split-wide">
-        <Panel title="Convoy & sortie tracking" flush>
+        <Panel title="Convoy & sortie tracking" eyebrow={`${Math.min(scenario.convoys.length, 5)} of ${scenario.convoys.length} shown`} flush>
           {scenario.convoys.length === 0 ? (
             <EmptyState title="No convoys in progress" />
           ) : (
             <ul className="list-plain">
-              {scenario.convoys.map((c) => (
+              {scenario.convoys.slice(0, 5).map((c) => (
                 <li key={c.id} style={{ padding: '10px 14px' }}>
                   <div style={{ fontSize: 12, fontWeight: 700 }}>{c.origin} → {c.destination}</div>
                   <div style={{ fontSize: 11, color: 'var(--app-text-muted)' }}>{c.load}</div>
@@ -88,39 +88,20 @@ export default function Operations() {
           )}
         </Panel>
 
-        <Panel title="Cut-off villages" flush>
-          {scenario.cutoffVillages.length === 0 ? (
-            <EmptyState title="No cut-off villages" />
-          ) : (
-            <ul className="list-plain">
-              {scenario.cutoffVillages.map((v) => (
-                <li key={v.id} style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: 12, fontWeight: 700 }}>{v.name}</div>
-                    <div style={{ fontSize: 10.5, color: 'var(--app-text-faint)' }}>{v.people.toLocaleString('en-IN')} people</div>
-                  </div>
-                  <StatusChip tone={v.access === 'air' ? 'accent' : v.access === 'boat' ? 'info' : 'warning'}>By {v.access} · {v.etaHrs}h</StatusChip>
-                </li>
-              ))}
-            </ul>
-          )}
+        <Panel title="Families reached vs. identified" eyebrow="By district" flush>
+          <div className="stack" style={{ padding: '10px 14px' }}>
+            {scenario.reliefProgress.map((r) => (
+              <div key={r.district}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                  <strong>{r.district}</strong>
+                  <span style={{ color: 'var(--app-text-faint)' }}>{r.familiesReached.toLocaleString('en-IN')} / {r.familiesIdentified.toLocaleString('en-IN')}</span>
+                </div>
+                <ProgressBar pct={(r.familiesReached / r.familiesIdentified) * 100} tone={r.gapSeverity === 'critical' ? 'danger' : r.gapSeverity === 'high' ? 'warning' : 'success'} />
+              </div>
+            ))}
+          </div>
         </Panel>
       </div>
-
-      {/* Relief progress by district */}
-      <Panel title="Relief delivery progress" eyebrow="Families reached vs. identified, by district">
-        <div className="stack">
-          {scenario.reliefProgress.map((r) => (
-            <div key={r.district}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
-                <strong>{r.district}</strong>
-                <span style={{ color: 'var(--app-text-faint)' }}>{r.familiesReached.toLocaleString('en-IN')} / {r.familiesIdentified.toLocaleString('en-IN')} families</span>
-              </div>
-              <ProgressBar pct={(r.familiesReached / r.familiesIdentified) * 100} tone={r.gapSeverity === 'critical' ? 'danger' : r.gapSeverity === 'high' ? 'warning' : 'success'} />
-            </div>
-          ))}
-        </div>
-      </Panel>
 
       {/* Approved assistance requests */}
       <Panel title="Assistance requests" eyebrow="Open, approved and fulfilled requests across agencies">
@@ -163,8 +144,16 @@ export default function Operations() {
         </Panel>
       )}
 
-      {/* Inter-agency thread */}
-      <InterAgencyPanel />
+      {/* Reference & message log — collapsed by default */}
+      <details className="collapsible-section">
+        <summary className="collapsible-section-head" style={{ display:'flex', alignItems:'center', gap:8, listStyle:'none', cursor:'pointer' }}>
+          <span className="collapsible-section-title">Reference &amp; message log</span>
+          <span className="collapsible-section-count">Inter-agency</span>
+        </summary>
+        <div className="collapsible-section-body">
+          <InterAgencyPanel />
+        </div>
+      </details>
     </div>
   );
 }
