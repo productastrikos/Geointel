@@ -48,8 +48,8 @@ export const cyclone: Omit<ScenarioData, 'kpis'> = {
     { id: 's-rain-1', kind: 'rain', name: 'Bhuj rain gauge', pos: [23.25, 69.67], status: 'live', reading: '64 mm/24h' },
     { id: 's-rain-2', kind: 'rain', name: 'Rajkot rain gauge', pos: [22.3, 70.8], status: 'live', reading: '38 mm/24h' },
     { id: 'cam1', kind: 'cctv', name: 'CAM-01 Gomti Ghat, Dwarka', pos: [22.24, 68.97], status: 'live', credit: 'ANI' },
-    { id: 'cam2', kind: 'cctv', name: 'CAM-02 Mandvi/Bhuj', pos: [22.83, 69.35], status: 'live' },
-    { id: 'cam3', kind: 'cctv', name: 'CAM-03 Devbhumi Dwarka', pos: [22.44, 68.94], status: 'offline', credit: 'ANI' },
+    { id: 'cam2', kind: 'cctv', name: 'CAM-02 Mandvi/Bhuj', pos: [22.83, 69.35], status: 'live', credit: 'ANI' },
+    { id: 'cam4', kind: 'cctv', name: 'CAM-03 NDRF Response', pos: [22.44, 68.94], status: 'live', credit: 'NDRF' },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — Dwarka coast sweep', pos: [22.26, 69.03], status: 'live', reading: 'Sweep in progress' },
   ],
   settlements: [

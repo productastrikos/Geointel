@@ -32,7 +32,7 @@ export const seismic: Omit<ScenarioData, 'kpis'> = {
     { id: 's-seismo-2', kind: 'seismo', name: 'Seismograph — Naharlagun', pos: [27.1, 93.7], status: 'live' },
     { id: 's-seismo-3', kind: 'seismo', name: 'Strong-motion accelerometer — Pasighat bridge', pos: [28.07, 95.33], status: 'live', reading: 'PGA 0.32g' },
     { id: 's-seismo-4', kind: 'seismo', name: 'Strong-motion accelerometer — Tawang', pos: [27.59, 91.86], status: 'live' },
-    { id: 'cam1', kind: 'cctv', name: 'CAM-01 Yingkiong', pos: [28.65, 95.03], status: 'live', simulated: true },
+    { id: 'cam1', kind: 'cctv', name: 'CAM-01 Yingkiong', pos: [28.65, 95.03], status: 'live', simulated: true, credit: '@NikhilReports via X' },
     { id: 'cam2', kind: 'cctv', name: 'CAM-02 Pangin', pos: [28.63, 95.0], status: 'live', simulated: true },
     { id: 'cam3', kind: 'cctv', name: 'CAM-03 Along', pos: [28.17, 94.8], status: 'offline', simulated: true },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — collapse site aerial survey, Itanagar', pos: [27.1, 93.65], status: 'live', reading: 'Thermal sweep in progress' },
