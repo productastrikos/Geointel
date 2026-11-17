@@ -2041,17 +2041,68 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .hdr-count-neutral { }
 .hdr-badge-neutral { background:var(--app-surface-soft); color:var(--app-text-muted); border:1px solid var(--app-border); }
 .hdr-popover {
-  position:absolute; top:calc(100% + 6px); right:0; z-index:200;
+  /* position + top/right/z-index set inline when portal-rendered */
   background:var(--app-surface); border:1px solid var(--app-border);
-  border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,0.18);
-  min-width:280px; max-width:420px; max-height:420px; overflow-y:auto;
+  border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,0.22);
+  min-width:280px; max-width:440px;
 }
 .hdr-popover-close {
-  position:absolute; top:8px; right:10px; background:none; border:none;
+  position:sticky; top:0; float:right; background:none; border:none;
   cursor:pointer; font-size:16px; color:var(--app-text-faint); line-height:1;
-  padding:2px 6px; border-radius:4px;
+  padding:4px 8px; border-radius:4px; z-index:1;
 }
 .hdr-popover-close:hover { color:var(--app-text); background:var(--app-surface-soft); }
+
+/* ── SA source info button ────────────────────────────────────────────── */
+.sa-source-info-btn {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:20px; height:20px; border-radius:50%;
+  background:var(--app-surface-soft); border:1px solid var(--app-border);
+  color:var(--app-text-faint); cursor:pointer; padding:0; flex-shrink:0;
+}
+.sa-source-info-btn:hover { color:var(--app-accent); border-color:var(--app-accent); }
+
+/* ── SA outlook+advisories 2-col grid ────────────────────────────────── */
+.sa-outlook-grid {
+  display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;
+}
+@media (max-width:700px) { .sa-outlook-grid { grid-template-columns:1fr; } }
+
+/* ── Map layer controls panel (collapsible) ──────────────────────────── */
+.map-layer-ctrl { margin:0; }
+.map-layer-ctrl summary.map-layer-ctrl-toggle {
+  list-style:none; cursor:pointer; padding:5px 10px;
+  font-size:12px; font-weight:600; color:var(--app-text);
+  display:flex; align-items:center; gap:5px;
+  background:var(--app-surface); border:1px solid var(--app-border);
+  border-radius:8px; white-space:nowrap;
+}
+.map-layer-ctrl summary.map-layer-ctrl-toggle::-webkit-details-marker { display:none; }
+.map-layer-ctrl[open] summary.map-layer-ctrl-toggle {
+  border-bottom-left-radius:0; border-bottom-right-radius:0;
+  border-bottom-color:transparent;
+}
+.map-layer-ctrl-list {
+  display:flex; flex-direction:column; gap:2px;
+  background:var(--app-surface); border:1px solid var(--app-border);
+  border-top:none; border-bottom-left-radius:8px; border-bottom-right-radius:8px;
+  padding:6px 8px;
+}
+
+/* ── NDRF slim stats row ─────────────────────────────────────────────── */
+.ndrf-stats-row {
+  display:flex; gap:12px; margin-bottom:12px;
+}
+.ndrf-mini-stat {
+  display:flex; flex-direction:column; gap:2px;
+  background:var(--app-surface); border:1px solid var(--app-border);
+  border-radius:10px; padding:10px 16px; min-width:140px;
+}
+.ndrf-mini-stat-value {
+  font-size:22px; font-weight:700; color:var(--app-text); line-height:1;
+}
+.ndrf-mini-stat-denom { font-size:14px; color:var(--app-text-faint); font-weight:400; }
+.ndrf-mini-stat-label { font-size:11px; color:var(--app-text-muted); margin-top:2px; }
 
 /* ── Hazard strip ─────────────────────────────────────────────────────── */
 .hazard-strip {

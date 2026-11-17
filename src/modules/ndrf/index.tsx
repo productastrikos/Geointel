@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Circle, CircleMarker, Tooltip } from 'react-leaflet';
-import { ShieldCheck, Users2, UserRound, Siren, LifeBuoy, UserCheck, ListTodo, Timer, Gauge, Hourglass, HeartPulse, Clock, Mountain } from 'lucide-react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { ShieldCheck, Users2, UserRound, Siren, LifeBuoy, UserCheck, ListTodo, Timer, Gauge, Hourglass, HeartPulse, Clock, Mountain, Map } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel, StatusChip } from '../../components/ui/Primitives';
 import { SourcePopover } from '../../components/ui/SourcePopover';
@@ -9,27 +8,11 @@ import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
-import { MapPanel, LegendRow } from '../../components/map/MapPanel';
 import { useScenario, useModuleKpis } from '../../api/queries';
 import { useUpdateTeamStatus } from './queries';
 import { useStore } from '../../store/uiStore';
-import { useMapTokens } from '../../components/map/useMapTokens';
 import { useCan } from '../../auth/authStore';
-import { useSimNdrfPositions } from '../../store/simulationStore';
-import { useAnimatedPosition } from '../../hooks/useAnimatedPosition';
-import { getMapRegion } from '../../lib/mapRegions';
-import type { NdrfTeam, LatLng } from '@shared';
-
-/** Glides between the engine's per-tick positions instead of snapping — falls back to the team's
- * last REST-known position (e.g. before the first tick arrives). */
-function NdrfTeamMarker({ team, livePos, color }: { team: NdrfTeam; livePos?: LatLng; color: string }) {
-  const pos = useAnimatedPosition(livePos ?? team.pos, 900);
-  return (
-    <CircleMarker center={pos as any} radius={7} pathOptions={{ color, fillColor: color, fillOpacity: 0.9, weight: 2 }}>
-      <Tooltip>{team.battalion} — {team.task}</Tooltip>
-    </CircleMarker>
-  );
-}
+import type { NdrfTeam } from '@shared';
 
 const STAGES: NdrfTeam['status'][] = ['Assigned', 'En-route', 'On-site', 'Completed'];
 const STAGE_TONE: Record<NdrfTeam['status'], 'info' | 'warning' | 'success' | 'neutral'> = {
@@ -46,18 +29,18 @@ const KPI_ICON: Record<string, any> = {
 export default function Ndrf() {
   const { section = 'teams' } = useParams<{ section: string }>();
   const scenario = useScenario();
-  const theme = useStore((s) => s.theme);
-  const mt = useMapTokens(theme);
   const hazardMode = useStore((s) => s.hazardMode);
+  const navigate = useNavigate();
   const updateStatus = useUpdateTeamStatus();
   const canDrag = useCan('updateTeamTask');
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<NdrfTeam['status'] | null>(null);
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'ndrf');
-  const ndrfPositions = useSimNdrfPositions(hazardMode);
-  const region = getMapRegion(hazardMode);
 
   const teams = scenario.ndrfTeams;
+  const deployed = teams.filter((t) => t.status === 'En-route' || t.status === 'On-site');
+  const totalPersonnel = teams.reduce((s, t) => s + t.strength, 0);
+  const deployedPersonnel = deployed.reduce((s, t) => s + t.strength, 0);
 
   function moveTo(id: string, status: NdrfTeam['status']) {
     const team = teams.find((t) => t.id === id);
@@ -68,41 +51,33 @@ export default function Ndrf() {
   return (
     <div className="page">
       <PageHeader
-        title="NDRF" subtitle="What you are looking at: National Disaster Response Force teams, where they are, and how they're tasked"
-        actions={<SourcePopover sourceNames={['NDRF']} label="NDRF" />}
+        title="NDRF" subtitle="National Disaster Response Force teams, tasking and coordination"
+        actions={(
+          <>
+            <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness')} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Map size={12} /> View on map</button>
+            <SourcePopover sourceNames={['NDRF']} label="NDRF" />
+          </>
+        )}
       />
 
       <AttentionBanner module="ndrf" />
       <AdvisoryStrip pageId="ndrf" module="ndrf" />
 
-      <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Users2} />
-
+      {/* Slim stats row */}
       {section === 'teams' && (
-      <Panel title="NDRF deployment map" flush>
-        <MapPanel
-          center={scenario.center}
-          zoom={scenario.zoom}
-          bounds={region.bounds}
-          minZoom={region.minZoom}
-          fitTargets={teams.map((t) => t.pos)}
-          height={480}
-          titleText="NDRF battalions & response rings"
-          legend={<>
-            <LegendRow color={mt.accent} label="NDRF team" />
-            <LegendRow color={mt.warning} label="Response-time ring" shape="ring" />
-          </>}
-        >
-          {teams.map((t) => (
-            <Circle key={t.id + '-ring'} center={t.pos as any} radius={t.responseHrs * 8000} pathOptions={{ color: mt.warning, weight: 1.25, fillOpacity: 0.04, dashArray: '4 4' }}>
-              <Tooltip>Can reach in ~{t.responseHrs} hrs</Tooltip>
-            </Circle>
-          ))}
-          {teams.map((t) => (
-            <NdrfTeamMarker key={t.id} team={t} livePos={ndrfPositions[t.id]} color={mt.accent} />
-          ))}
-        </MapPanel>
-      </Panel>
+        <div className="ndrf-stats-row">
+          <div className="ndrf-mini-stat">
+            <span className="ndrf-mini-stat-value">{deployed.length}<span className="ndrf-mini-stat-denom">/{teams.length}</span></span>
+            <span className="ndrf-mini-stat-label">Teams deployed</span>
+          </div>
+          <div className="ndrf-mini-stat">
+            <span className="ndrf-mini-stat-value">{deployedPersonnel.toLocaleString('en-IN')}<span className="ndrf-mini-stat-denom">/{totalPersonnel.toLocaleString('en-IN')}</span></span>
+            <span className="ndrf-mini-stat-label">Personnel in field</span>
+          </div>
+        </div>
       )}
+
+      <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Users2} />
 
       {section === 'teams' && (
       <Panel title="Team cards" eyebrow="Composition, equipment and current task">

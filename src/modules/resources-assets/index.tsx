@@ -89,7 +89,6 @@ export default function Resources() {
       />
 
       <AttentionBanner module="resources" />
-      <AdvisoryStrip pageId="resources" module="resources" />
 
       <KpiRow kpis={moduleKpis ?? []} icons={KPI_ICON} defaultIcon={Boxes} />
 
