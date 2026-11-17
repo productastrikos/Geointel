@@ -6,10 +6,15 @@ import { useTokens } from '../../lib/tokens';
 import type { KpiInsight, KpiPolarity } from '@shared';
 
 export function TrendChart({
-  series, showForecast, showCompare, fmt, label, target, thresholdWarning, thresholdCritical, polarity, stepped,
+  series, showForecast, showCompare, fmt, label, target, targetLabel,
+  thresholdWarning, thresholdCritical, polarity, stepped,
+  dangerMark, dangerMarkLabel, height, yMax,
 }: {
-  series: KpiInsight['series']; showForecast: boolean; showCompare: boolean; fmt: (v: number) => string; label: string; target?: number;
+  series: KpiInsight['series']; showForecast: boolean; showCompare: boolean; fmt: (v: number) => string; label: string;
+  target?: number; targetLabel?: string;
   thresholdWarning?: number; thresholdCritical?: number; polarity?: KpiPolarity; stepped?: boolean;
+  dangerMark?: number; dangerMarkLabel?: string;
+  height?: number; yMax?: number;
 }) {
   const theme = useStore((st) => st.theme);
   const t = useTokens(theme);
@@ -35,11 +40,11 @@ export function TrendChart({
 
   return (
     <div role="img" aria-label={`${label} trend, latest ${fmt(last)}`}>
-      <ResponsiveContainer width="100%" height={200}>
+      <ResponsiveContainer width="100%" height={height ?? 200}>
         <ComposedChart data={rows} margin={{ top: 8, right: 6, left: -8, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
           <XAxis dataKey="l" tick={tick} axisLine={{ stroke: t['app-border'] }} tickLine={false} minTickGap={18} />
-          <YAxis tick={tick} tickFormatter={fmt} axisLine={false} tickLine={false} tickCount={5} width={46} domain={['auto', 'auto']} />
+          <YAxis tick={tick} tickFormatter={fmt} axisLine={false} tickLine={false} tickCount={5} width={46} domain={['auto', yMax != null ? yMax : 'auto']} />
           <Tooltip
             formatter={(v: any, name: string, { payload }: any) => (name === 'Actual' && payload.eventLabel ? `${fmt(Number(v))} — ${payload.eventLabel}` : fmt(Number(v)))}
             contentStyle={{ background: t['app-chart-tooltip-bg'], border: `1px solid ${t['app-chart-tooltip-border']}`, borderRadius: 8, fontFamily: 'Lato', fontSize: 11 }}
@@ -89,7 +94,15 @@ export function TrendChart({
               y={target}
               stroke={t['app-success']}
               strokeDasharray="4 3"
-              label={{ value: `Target ${fmt(target)}`, position: 'insideBottomRight', fill: t['app-success'], fontSize: 9, fontWeight: 700 }}
+              label={{ value: `${targetLabel ?? 'Target'} ${fmt(target)}`, position: 'insideBottomRight', fill: t['app-success'], fontSize: 9, fontWeight: 700 }}
+            />
+          )}
+          {dangerMark != null && (
+            <ReferenceLine
+              y={dangerMark}
+              stroke={t['app-danger']}
+              strokeDasharray="4 3"
+              label={{ value: dangerMarkLabel ?? 'Danger mark', position: 'insideBottomRight', fill: t['app-danger'], fontSize: 9, fontWeight: 700 }}
             />
           )}
         </ComposedChart>

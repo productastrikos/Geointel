@@ -1578,6 +1578,7 @@ body[data-theme='light'] .app-tchip.is-on .app-tchip-box { background:var(--app-
 @media (max-width: 720px) { .ax-strip-head { flex-wrap:wrap; gap:8px 12px; } .ax-strip-text { white-space:normal; flex-basis:100%; order:3; } .ax-strip-btn { margin-left:auto; } }
 
 /* 7.9 Attention Required banner (rule-generated alerts, above the KPI cards) */
+/* Old carousel banner — kept for other modules that may still reference it */
 .attn-banner {
   position:relative; display:flex; align-items:stretch; gap:10px;
   border:1px solid var(--app-border); border-radius:12px; background:var(--app-surface);
@@ -1611,6 +1612,37 @@ body[data-theme='light'] .app-tchip.is-on .app-tchip-box { background:var(--app-
   .attn-summary { white-space:normal; }
   .attn-controls { padding:0 14px 12px 18px; justify-content:space-between; }
 }
+
+/* G2b — compact list banner (replaces carousel) */
+.attn-list-banner {
+  position:relative; border:1px solid var(--app-border); border-radius:12px;
+  background:var(--app-surface); overflow:hidden; margin-bottom:16px;
+  padding-left:4px;
+}
+.attn-list-banner::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--app-text-faint); }
+.attn-list-banner.attn-danger  { background:var(--app-modal-danger-bg);  border-color:var(--app-modal-danger-border); }
+.attn-list-banner.attn-danger::before  { background:var(--app-danger); }
+.attn-list-banner.attn-warning { background:var(--app-modal-warning-bg); border-color:var(--app-modal-warning-border); }
+.attn-list-banner.attn-warning::before { background:var(--app-warning); }
+.attn-list-banner.attn-info    { background:var(--app-modal-info-bg);    border-color:var(--app-modal-info-border); }
+.attn-list-banner.attn-info::before    { background:var(--app-info); }
+.attn-list-head {
+  display:flex; align-items:center; gap:8px; padding:10px 14px 8px 14px;
+}
+.attn-count {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:20px; height:20px; padding:0 6px; border-radius:999px;
+  background:var(--app-danger); color:#fff; font-size:11px; font-weight:700;
+}
+.attn-list-rows { display:flex; flex-direction:column; }
+.attn-list-row {
+  display:flex; align-items:center; gap:8px; padding:7px 14px;
+  background:transparent; border:none; border-top:1px solid var(--app-border-soft);
+  font:inherit; cursor:pointer; text-align:left; width:100%; min-width:0;
+}
+.attn-list-row:hover { background:var(--app-surface-raised); }
+.attn-row-title { flex:1; min-width:0; font-size:12.5px; font-weight:600; color:var(--app-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.attn-row-place { font-size:11.5px; color:var(--app-text-faint); white-space:nowrap; flex-shrink:0; }
 
 .alerts-overview-backdrop { position:fixed; inset:0; z-index:1500; background:rgba(0,0,0,.5); animation:fade-in .18s ease-out; }
 .alerts-overview {

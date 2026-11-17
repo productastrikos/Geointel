@@ -72,22 +72,26 @@ const QUICK_ZOOM_BY_HAZARD: Record<HazardMode, { label: string; pos: [number, nu
 };
 
 // Primary hazard indicator KPI per hazard (shown as a trend chart above the map).
-const PRIMARY_KPI: Record<HazardMode, { key: string; caption: string }> = {
+const PRIMARY_KPI: Record<HazardMode, { key: string; caption: string; dangerLabel: string }> = {
   flood: {
     key: 'river_level_vs_danger_mark',
-    caption: 'River level as a percentage of the danger mark. Above 100% means flooding is active.',
+    caption: 'River level as a % of the danger mark. Above 100% means flooding is active.',
+    dangerLabel: 'Danger mark',
   },
   cyclone: {
     key: 'evacuated_before_landfall',
-    caption: 'Percentage of the at-risk coastal population evacuated before the cyclone makes landfall.',
+    caption: '% of the at-risk coastal population evacuated before landfall. The target is 80%+ before the cyclone arrives.',
+    dangerLabel: 'Min. safe threshold',
   },
   landslide: {
     key: 'vulnerable_people_at_risk',
-    caption: 'People in areas where landslide or road-block risk is currently active.',
+    caption: 'People in active landslide or road-block risk zones. Falls as households are moved to safe areas.',
+    dangerLabel: 'Unsafe above',
   },
   seismic: {
     key: 'aftershock_count',
-    caption: 'Aftershocks recorded since the main shock. Frequent aftershocks mean teams cannot safely enter structures.',
+    caption: 'Aftershocks since the main shock. High rates mean teams cannot safely enter red-tagged structures.',
+    dangerLabel: 'Unsafe above',
   },
 };
 
@@ -128,27 +132,37 @@ function CollapsibleSection({ title, count, children }: { title: string; count: 
 }
 
 // ---------------------------------------------------------------------------
-// PrimaryIndicatorPanel — one trend line, threshold, now-marker, plain caption.
+// PrimaryIndicatorPanel — one trend line, danger-mark reference line, plain caption.
 // ---------------------------------------------------------------------------
 function PrimaryIndicatorPanel({ hazard }: { hazard: HazardMode }) {
   const cfg = PRIMARY_KPI[hazard];
   const { data } = useKpiInsight(hazard, cfg.key, '24H', undefined, false, false, true);
   if (!data || data.series.length === 0) return null;
+
+  const fmt = (v: number) => data.unit === '%' ? `${Math.round(v)}%` : String(Math.round(v));
+  const dangerMark = data.thresholdCritical ?? undefined;
+  // Cap the Y axis so the chart doesn't balloon when outliers exist.
+  // For % KPIs cap at 1.4× the danger mark (or 150% for flood). For count KPIs, 1.4× of max series value.
+  const maxActual = Math.max(...data.series.map((p) => p.actual ?? 0).filter(Number.isFinite));
+  const yMax = data.unit === '%'
+    ? Math.max(dangerMark ?? 100, maxActual) * 1.4
+    : dangerMark != null ? Math.max(dangerMark * 1.4, maxActual * 1.1) : undefined;
+
   return (
     <div className="primary-indicator-panel">
       <div className="primary-indicator-head">
         <span className="primary-indicator-label">{data.label}</span>
-        {data.unit && <span className="primary-indicator-unit">{data.unit}</span>}
       </div>
       <TrendChart
         series={data.series}
         showForecast={false}
         showCompare={false}
-        fmt={(v) => data.unit === '%' ? `${Math.round(v)}%` : String(Math.round(v))}
+        fmt={fmt}
         label={data.label}
-        target={data.target ?? undefined}
-        thresholdWarning={data.thresholdWarning ?? undefined}
-        thresholdCritical={data.thresholdCritical ?? undefined}
+        dangerMark={dangerMark}
+        dangerMarkLabel={cfg.dangerLabel}
+        height={160}
+        yMax={yMax}
         polarity={data.polarity ?? undefined}
       />
       <p className="primary-indicator-caption">{cfg.caption}</p>
@@ -300,7 +314,7 @@ export default function SituationalAwareness() {
     <div className="page">
       <PageHeader
         title="Situational Awareness"
-        subtitle={<>Live map and headline figures for {scenario.title} · {hazardLabels[hazardMode]} · {scenario.region}</>}
+        subtitle={<>{hazardLabels[hazardMode]} · {scenario.region}</>}
         actions={<SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)', 'NDMA SACHET']} label="Situational Awareness" />}
       />
 
