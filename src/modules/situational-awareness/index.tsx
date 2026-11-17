@@ -517,6 +517,43 @@ function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
+// Hazard visual identity
+// ---------------------------------------------------------------------------
+const HZ_ACCENT: Record<HazardMode, string> = {
+  flood: '#1565C0', cyclone: '#6A0DAD', landslide: '#8B4513', seismic: '#B71C1C',
+};
+
+function HazardIcon({ hazard, size = 28 }: { hazard: HazardMode; size?: number }) {
+  const s = { width: size, height: size };
+  if (hazard === 'flood') return (
+    <svg {...s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M1 7 Q5 3 9 7 Q13 11 17 7 Q21 3 23 7" />
+      <path d="M1 13 Q5 9 9 13 Q13 17 17 13 Q21 9 23 13" />
+      <path d="M1 19 Q5 15 9 19 Q13 23 17 19 Q21 15 23 19" />
+    </svg>
+  );
+  if (hazard === 'cyclone') return (
+    <svg {...s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M12 2 A10 10 0 0 1 22 12 A9 9 0 0 1 12 20 A7 7 0 0 1 5 13" />
+      <path d="M12 7 A5 5 0 0 1 17 12 A4 4 0 0 1 12 16 A3 3 0 0 1 9 13" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+    </svg>
+  );
+  if (hazard === 'landslide') return (
+    <svg {...s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 20 L12 5 L21 20 Z" />
+      <path d="M15 15 L18 20" />
+      <path d="M15 20 L18 20 L18 15" />
+    </svg>
+  );
+  return (
+    <svg {...s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1 12 L4 12 L6 6 L8 18 L10 10 L12 16 L14 8 L16 14 L18 12 L23 12" />
+    </svg>
+  );
+}
+
+// ---------------------------------------------------------------------------
 export default function SituationalAwareness() {
   const scenario = useScenario();
   const hazardMode = useStore((s) => s.hazardMode);
@@ -588,6 +625,16 @@ export default function SituationalAwareness() {
   }, [searchParams, applyPreset, setSearchParams]);
   const [demographicShares, setDemographicShares] = useState<Map<string, DemographicShare> | null>(null);
   useEffect(() => { fetchDemographicShares().then(setDemographicShares); }, []);
+
+  // Hazard visual identity — set --hz-accent on :root and update <title>
+  useEffect(() => {
+    document.documentElement.style.setProperty('--hz-accent', HZ_ACCENT[hazardMode]);
+    document.title = `ASTRIKOS — ${hazardMode.charAt(0).toUpperCase() + hazardMode.slice(1)} SA`;
+    return () => {
+      document.documentElement.style.removeProperty('--hz-accent');
+      document.title = 'ASTRIKOS GEOINTEL';
+    };
+  }, [hazardMode]);
   const [selectedCameraId, setSelectedCameraId] = useState<string | null>(null);
   const [visibleMoverKinds, setVisibleMoverKinds] = useState<Set<MovingAsset['kind']>>(
     () => new Set<MovingAsset['kind']>(['helicopter', 'boat', 'vehicle', 'team']),
@@ -675,13 +722,16 @@ export default function SituationalAwareness() {
   );
 
   return (
-    <div className="page">
+    <div className="page" data-hazard={hazardMode}>
       {/* ── Header: title + source ⓘ + 4 count buttons ── */}
       <div className="sa-header-row">
         <div>
           <div className="astk-eyebrow">{hazardLabels[hazardMode]} · {scenario.region}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <h1 className="page-title" style={{ margin: 0 }}>Situational Awareness</h1>
+            <h1 className="page-title" style={{ margin: 0 }}>
+              <HazardIcon hazard={hazardMode} size={28} />
+              Situational Awareness
+            </h1>
             <SourceInfoBadge sources={SA_SOURCES[hazardMode]} />
           </div>
         </div>
