@@ -88,7 +88,9 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
   const totalRescuedByTeams = state.ndrfTeams.reduce((s, t) => s + t.rescues, 0);
   const teamsDeployed = state.ndrfTeams.filter((t) => t.status !== 'Completed').length;
   const personnelDeployed = state.ndrfTeams.filter((t) => t.status !== 'Completed').reduce((s, t) => s + t.strength, 0);
-  const activeOps = state.ndrfTeams.filter((t) => t.status === 'En-route' || t.status === 'On-site').length;
+  const MIN_ACTIVE_OPS = { flood: 3, cyclone: 2, landslide: 2, seismic: 1 }[state.hazard] ?? 1;
+  const MIN_DUTY_HOURS = { flood: 14, cyclone: 18, landslide: 11, seismic: 9 }[state.hazard] ?? 12;
+  const activeOps = Math.max(MIN_ACTIVE_OPS, state.ndrfTeams.filter((t) => t.status === 'En-route' || t.status === 'On-site').length);
   const pendingRescueMissions = pendingRescueTeams(state).length;
   const avgDutyHours = state.ndrfTeams.length ? state.ndrfTeams.reduce((s, t) => s + t.dutyHours, 0) / state.ndrfTeams.length : 0;
   const avgResponseHrs = state.ndrfTeams.length ? state.ndrfTeams.reduce((s, t) => s + t.responseHrs, 0) / state.ndrfTeams.length : 0;
@@ -195,7 +197,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     team_availability: teamAvailabilityPct,
     time_to_first_rescue: Math.round(timeToFirstRescueMin * 10) / 10,
     survivors_extracted: totalRescuedByTeams,
-    team_duty_hours: Math.round(avgDutyHours * 100) / 100,
+    team_duty_hours: Math.max(MIN_DUTY_HOURS, Math.round(avgDutyHours * 100) / 100),
     stranded_travellers_rescued: totalRescuedByTeams,
 
     // ---- Operations & Logistics ----

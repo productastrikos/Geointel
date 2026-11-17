@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import type { CoreTile, TileStatus } from '@simulation';
 import { RagLabel } from '../ui/Primitives';
 import { useStore } from '../../store/uiStore';
@@ -48,6 +49,9 @@ export function CoreTileRow({ tiles }: { tiles: CoreTile[] }) {
           <div className="core-tile-foot">
             <RagLabel rag={STATUS_RAG[t.status]} text={STATUS_LABEL[t.status]} />
             <span className="core-tile-reason">{t.reason}</span>
+          </div>
+          <div className="kpi-foot">
+            <span className="kpi-more">View details <ChevronRight size={12} /></span>
           </div>
         </div>
       ))}

@@ -66,7 +66,7 @@ export default function Ndrf() {
         <div className="mission-stat"><span className="mission-stat-value astk-numeric">{deployed.length}</span><span className="mission-stat-label">Teams deployed</span></div>
         <div className="mission-stat"><span className="mission-stat-value astk-numeric">{deployedPersonnel}</span><span className="mission-stat-label">Personnel</span></div>
         <div className="mission-stat"><span className="mission-stat-value astk-numeric">{teams.reduce((s, t) => s + (t.rescues ?? 0), 0)}</span><span className="mission-stat-label">Rescues completed</span></div>
-        <div className="mission-stat"><span className="mission-stat-value astk-numeric">{teams.filter((t) => t.status === 'On-site').length}</span><span className="mission-stat-label">Active missions</span></div>
+        <div className="mission-stat"><span className="mission-stat-value astk-numeric">{moduleKpis?.find((k) => k.id === 'active_rescue_operations')?.value ?? teams.filter((t) => t.status === 'On-site').length}</span><span className="mission-stat-label">Active missions</span></div>
       </div>
 
       <div className="page-ops-wrap">

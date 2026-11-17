@@ -467,8 +467,7 @@ function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId
           const camNum = allCams.indexOf(cam) + 1;
           const src = `/cctv/${hazard}/cam${camNum}.mp4`;
           const isHighlit = highlightId === cam.id;
-          const camId = cam.name.split('·')[0]?.trim() ?? `CAM-0${idx + 1}`;
-          const camLoc = cam.name.split('·')[1]?.trim() ?? cam.name;
+          const camTitle = cam.name;
           return (
             <div
               key={cam.id}
@@ -493,11 +492,11 @@ function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId
               </div>
               <div className="cctv-tile-overlay">
                 <div className="cctv-tile-top">
-                  <span className="cctv-tile-id">{camId}</span>
+                  <span className="cctv-tile-id">{camTitle}</span>
                   <span className="cctv-rec-dot">● REC</span>
                 </div>
                 <div className="cctv-tile-bottom">
-                  <span className="cctv-tile-loc">{camLoc}</span>
+                  <span className="cctv-tile-loc">{camTitle}</span>
                   <span className="cctv-tile-time">{fmtSimTimeFromTick(tick)}</span>
                 </div>
               </div>
