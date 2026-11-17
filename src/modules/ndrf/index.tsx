@@ -97,7 +97,7 @@ export default function Ndrf() {
               </div>
               <div className="kv">
                 <dt>Strength</dt><dd>{t.strength} personnel</dd>
-                <dt>Response time</dt><dd>~{t.responseHrs} hrs</dd>
+                <dt>Response time</dt><dd>~{Number(t.responseHrs).toFixed(1)} hrs</dd>
                 <dt>Rescues</dt><dd>{t.rescues}</dd>
               </div>
             </div>
@@ -187,7 +187,7 @@ export default function Ndrf() {
                   <td><StatusChip tone={STAGE_TONE[t.status]}>{t.status}</StatusChip></td>
                   <td style={{ fontSize: 11, color: 'var(--app-text-faint)' }}>{t.pos[0].toFixed(2)}, {t.pos[1].toFixed(2)}</td>
                   <td>{t.assignedIncidentId ?? '—'}</td>
-                  <td>{t.etaHours !== undefined ? `${t.etaHours}h` : '—'}</td>
+                  <td>{t.etaHours !== undefined ? `${Number(t.etaHours).toFixed(1)}h` : '—'}</td>
                 </tr>
               ))}
             </tbody>

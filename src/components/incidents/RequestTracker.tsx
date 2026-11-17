@@ -53,7 +53,7 @@ export function RequestTracker({ request }: { request: AssistanceRequest }) {
       {chosen && (
         <div className="kv" style={{ fontSize: 11 }}>
           <dt>Assigned resource</dt><dd>{chosen.resourceName} ({chosen.agency})</dd>
-          <dt>ETA</dt><dd>{chosen.etaHrs}h (mobilisation {chosen.mobilisationHrs}h + travel {chosen.travelHrs}h)</dd>
+          <dt>ETA</dt><dd>{Number(chosen.etaHrs).toFixed(1)}h (mobilisation {Number(chosen.mobilisationHrs).toFixed(1)}h + travel {Number(chosen.travelHrs).toFixed(1)}h)</dd>
           {request.outcome && <><dt>Outcome</dt><dd style={{ textTransform: 'capitalize' }}>{request.outcome}</dd></>}
         </div>
       )}
