@@ -60,7 +60,7 @@ const VALUE_FN: Record<string, (a: typeof ANCHORS.flood, hazard: HazardMode) => 
 
   teams_deployed: (a, h) => Math.max(1, Math.round(a.districts * 0.4 * jitter(h, 'teamsdep'))),
   personnel_deployed: (a, h) => Math.max(15, Math.round(a.districts * 14 * jitter(h, 'persdep'))),
-  active_rescue_operations: (a, h) => Math.max(1, Math.round(a.districts * 0.3 * jitter(h, 'activeops'))),
+  active_rescue_operations: (_a, h) => ({ flood: 3, cyclone: 2, landslide: 2, seismic: 1 }[h] ?? 1),
   people_rescued: (a) => a.rescued,
   people_evacuated: (a) => a.evacuated,
   rescue_missions_pending: (a, h) => Math.max(2, Math.round(a.districts * 0.5 * a.severity * jitter(h, 'missionspending'))),
@@ -96,7 +96,7 @@ const VALUE_FN: Record<string, (a: typeof ANCHORS.flood, hazard: HazardMode) => 
   fuel_stock_days: (a, h) => Math.max(1, Math.round(12 - a.severity * 5 * jitter(h, 'fuelstock'))),
   helicopter_sorties_vs_plan: (a, h) => Math.round(Math.min(130, 60 + (1 - a.severity) * 40 * jitter(h, 'helisorties'))),
   time_to_first_rescue: (a, h) => Math.round(25 + a.severity * 35 * jitter(h, 'firstrescue')),
-  team_duty_hours: (a, h) => Math.round(6 + a.severity * 8 * jitter(h, 'dutyhours')),
+  team_duty_hours: (_a, h) => ({ flood: 14, cyclone: 18, landslide: 11, seismic: 9 }[h] ?? 12),
   villages_reached_with_relief: (a, h) => Math.max(1, Math.round(a.districts * 1.8 * jitter(h, 'villagesrelief'))),
   lifelines_restored: (a, h) => Math.round(Math.min(92, 35 + (1 - a.severity) * 45 * jitter(h, 'lifelines'))),
   interagency_requests_fulfilled: (a, h) => Math.round(Math.min(95, 55 + (1 - a.severity) * 35 * jitter(h, 'interagency'))),
