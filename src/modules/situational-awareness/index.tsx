@@ -441,11 +441,14 @@ function AdvisoriesAccordion({ hazard, defaultOpen }: { hazard: HazardMode; defa
 // ---------------------------------------------------------------------------
 // CctvTilesRow
 // ---------------------------------------------------------------------------
+// Max cameras that actually have video files per hazard
+const CAM_HAS_VIDEO: Record<HazardMode, number> = { flood: 4, cyclone: 5, landslide: 3, seismic: 1 };
+
 function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId: string | null }) {
   const scenario = useScenario();
   const tick = useSimTick(hazard);
   const [showMore, setShowMore] = useState(false);
-  const allCams = scenario.sensors.filter((s) => s.kind === 'cctv');
+  const allCams = scenario.sensors.filter((s) => s.kind === 'cctv').slice(0, CAM_HAS_VIDEO[hazard]);
   const visibleCams = showMore ? allCams : allCams.slice(0, 3);
   const tileRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 

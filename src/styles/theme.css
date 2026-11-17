@@ -1778,11 +1778,11 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .map-banner { position:absolute; left:50%; transform:translateX(-50%); bottom:28px; z-index:800; display:flex; align-items:center; gap:7px;
   padding:6px 12px; border-radius:999px; font-size:11px; font-weight:700;
   background:var(--app-bg-elevated); color:var(--app-warning); border:1px solid var(--app-warning-border); box-shadow:var(--app-shadow-md); }
-.map-legend-overlay { position:absolute; bottom:70px; left:12px; z-index:1160; min-width:160px; max-width:240px; background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); border-radius:10px; box-shadow:var(--app-shadow-md); overflow:hidden; }
-.map-legend-toggle { list-style:none; cursor:pointer; padding:6px 10px; font-size:11px; font-weight:700; color:var(--app-text-muted); letter-spacing:.04em; text-transform:uppercase; display:flex; align-items:center; gap:5px; user-select:none; }
+.map-legend-overlay { position:absolute; bottom:8px; left:8px; z-index:400; min-width:150px; max-width:240px; background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); border-radius:8px; box-shadow:var(--app-shadow-md); overflow:hidden; }
+.map-legend-toggle { list-style:none; cursor:pointer; padding:5px 10px; font-size:11px; font-weight:700; color:var(--app-text-muted); letter-spacing:.04em; text-transform:uppercase; display:flex; align-items:center; gap:5px; user-select:none; }
 .map-legend-toggle::-webkit-details-marker { display:none; }
-.map-legend-toggle::before { content:'▾'; font-size:10px; }
-.map-legend-overlay[open] .map-legend-toggle::before { content:'▸'; }
+.map-legend-toggle::before { content:'▸'; font-size:10px; }
+.map-legend-overlay[open] .map-legend-toggle::before { content:'▾'; }
 .map-legend-body { padding:4px 10px 8px; display:flex; flex-direction:column; border-top:1px solid var(--app-border); }
 .map-legend-strip { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; padding:9px 14px; border-top:1px solid var(--app-border); background:var(--app-surface); }
 .lg-row { display:flex; align-items:center; gap:8px; font-size:10.5px; color:var(--app-text-muted); padding:2.5px 0; }
