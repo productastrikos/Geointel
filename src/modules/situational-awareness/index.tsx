@@ -462,7 +462,10 @@ function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId
     <>
       <div className="cctv-tiles-row">
         {visibleCams.map((cam, idx) => {
-          const src = `/cctv/${hazard}/${cam.id}.mp4`;
+          // Use sequential index (1-based) because DB cam.id may be an older UUID;
+          // files are always named cam1.mp4, cam2.mp4... matching fixture order.
+          const camNum = allCams.indexOf(cam) + 1;
+          const src = `/cctv/${hazard}/cam${camNum}.mp4`;
           const isHighlit = highlightId === cam.id;
           const camId = cam.name.split('·')[0]?.trim() ?? `CAM-0${idx + 1}`;
           const camLoc = cam.name.split('·')[1]?.trim() ?? cam.name;
