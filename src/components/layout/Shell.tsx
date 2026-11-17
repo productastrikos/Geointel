@@ -17,6 +17,7 @@ import { RequestAssistanceForm } from '../incidents/RequestAssistanceForm';
 import { PresentationOverlay } from './PresentationMode';
 import { ScenarioBoundary } from './ScenarioBoundary';
 import { useLiveUpdates } from '../../hooks/useLiveUpdates';
+import { ChatBot } from '../chatbot/ChatBot';
 
 export function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -68,6 +69,7 @@ export function Shell() {
         <AreaBriefDrawer />
         <RequestAssistanceForm />
         {presentationMode && <PresentationOverlay />}
+        <ChatBot />
       </ScenarioBoundary>
       <ToastStack />
     </div>

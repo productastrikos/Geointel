@@ -11,6 +11,8 @@ import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { useScenario, useModuleKpis } from '../../api/queries';
 import { useBuildPlan, type PlanSuggestion } from './queries';
 import { useStore } from '../../store/uiStore';
+import { useNavigate } from 'react-router-dom';
+import { Map } from 'lucide-react';
 import { useCan } from '../../auth/authStore';
 import { fmtSimTime } from '../../lib/format';
 
@@ -28,6 +30,7 @@ export default function Operations() {
   const scenario = useScenario();
   const hazardMode = useStore((s) => s.hazardMode);
   const pushToast = useStore((s) => s.pushToast);
+  const navigate = useNavigate();
   const [need, setNeed] = useState('Boats');
   const [plan, setPlan] = useState<PlanSuggestion | null>(null);
   const [accepted, setAccepted] = useState(false);
@@ -54,7 +57,12 @@ export default function Operations() {
       <PageHeader
         title="Operations & Logistics"
         subtitle="Requests, approvals, convoy tracking and inter-agency coordination for this response"
-        actions={<SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'PWD / Border Roads Organisation (BRO)']} label="Operations & Logistics" />}
+        actions={(
+          <>
+            <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness')} style={{ display:'inline-flex', alignItems:'center', gap:4 }}><Map size={12} /> View on map</button>
+            <SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'PWD / Border Roads Organisation (BRO)']} label="Operations & Logistics" />
+          </>
+        )}
       />
 
       <AttentionBanner module="operations" />

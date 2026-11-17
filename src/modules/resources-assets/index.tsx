@@ -11,6 +11,8 @@ import { useScenario, useModuleKpis } from '../../api/queries';
 import { useCreateAssetRequest, useAssetRequests, useDecideAssetRequest, useHumanitarianNeeds } from './queries';
 import { HumanitarianNeedsPanel } from '../../components/resources/HumanitarianNeedsPanel';
 import { useStore } from '../../store/uiStore';
+import { useNavigate } from 'react-router-dom';
+import { Map } from 'lucide-react';
 import { useCan } from '../../auth/authStore';
 import type { Asset } from '@shared';
 
@@ -30,6 +32,7 @@ export default function Resources() {
   const scenario = useScenario();
   const hazardMode = useStore((s) => s.hazardMode);
   const openPreview = useStore((s) => s.openPreview);
+  const navigate = useNavigate();
   const [requestOpen, setRequestOpen] = useState(false);
   const [need, setNeed] = useState(scenario.assets[0]?.category ?? '');
   const [approvalStage, setApprovalStage] = useState<'idle' | 'submitting' | 'submitted'>('idle');
@@ -76,6 +79,7 @@ export default function Resources() {
         subtitle="Stock levels, humanitarian needs, available assets and pending requests for this response"
         actions={(
           <>
+            <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness')} style={{ display:'inline-flex', alignItems:'center', gap:4 }}><Map size={12} /> View on map</button>
             <SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'State Health Department']} label="Resources & Assets" />
             {canRequest && (
               <button className="app-primary-btn btn-md" onClick={() => { setApprovalStage('idle'); setRequestOpen(true); }} type="button">Request / allocate</button>

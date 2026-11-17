@@ -16,6 +16,7 @@ import {
   useScenario, useAdvisories, useHazardTiles, useCoreTiles, useResponseCycleCounts,
   type ReplayEvent,
 } from '../../api/queries';
+import { isUrgentUnacknowledged } from '../../lib/alerts';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { getMapRegion } from '../../lib/mapRegions';
 import { locateEvent } from '../../lib/eventLocation';
@@ -239,35 +240,52 @@ const CCTV_CAMS = [
   { slot: 3, file: 'cam3.mp4' },
 ];
 
-function CctvTilesRow({ hazard }: { hazard: HazardMode }) {
+function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId: string | null }) {
   const scenario = useScenario();
   const liveAt = useSimAt(hazard);
   const cameras = scenario.sensors.filter((s) => s.kind === 'cctv').slice(0, 3);
+  const tileRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const el = tileRefs.current.get(highlightId);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  }, [highlightId]);
 
   return (
     <div className="cctv-tiles-row">
       {CCTV_CAMS.map(({ slot, file }) => {
         const cam = cameras[slot - 1];
         const src = `/cctv/${hazard}/${file}`;
+        const isHighlit = cam && highlightId === cam.id;
+        const camId = cam?.name ?? `CAM-${hazard.slice(0, 3).toUpperCase()}-0${slot}`;
+        const camLoc = cam?.name?.split('·')[1]?.trim() ?? hazardLabels[hazard];
         return (
-          <div key={slot} className="cctv-tile">
-            <video
-              src={src}
-              autoPlay muted loop playsInline
-              className="cctv-tile-video"
-              onError={(e) => { (e.target as HTMLVideoElement).style.display = 'none'; }}
-            />
+          <div
+            key={slot}
+            className={`cctv-tile${isHighlit ? ' cctv-tile-active' : ''}`}
+            ref={(el) => { if (el && cam) tileRefs.current.set(cam.id, el); }}
+          >
+            {cam ? (
+              <video
+                src={src}
+                autoPlay muted loop playsInline
+                className="cctv-tile-video"
+                onError={(e) => { (e.target as HTMLVideoElement).style.display = 'none'; }}
+              />
+            ) : (
+              <div className="cctv-tile-no-feed">No video feed available</div>
+            )}
             <div className="cctv-tile-overlay">
               <div className="cctv-tile-top">
-                <span className="cctv-tile-id">{cam?.name ?? `CAM-${hazard.slice(0, 3).toUpperCase()}-0${slot}`}</span>
+                <span className="cctv-tile-id">{camId}</span>
                 <span className="cctv-rec-dot">● REC</span>
               </div>
               <div className="cctv-tile-bottom">
-                <span className="cctv-tile-loc">{cam?.name?.split('·')[1]?.trim() ?? hazardLabels[hazard]}</span>
+                <span className="cctv-tile-loc">{camLoc}</span>
                 <span className="cctv-tile-time">{fmtSimTime(liveAt)}</span>
               </div>
             </div>
-            {!cam && <div className="cctv-tile-placeholder">No feed — {`CAM-0${slot}`}</div>}
           </div>
         );
       })}
@@ -295,8 +313,9 @@ export default function SituationalAwareness() {
   const liveAlerts = useSimAlerts(hazardMode);
   const { data: advisories } = useAdvisories(hazardMode);
 
+  // Bell count rule: same filter as Header bell (critical/high, status=new)
   const openAlertCount = useMemo(
-    () => liveAlerts.filter((a) => a.status !== 'resolved').length,
+    () => liveAlerts.filter(isUrgentUnacknowledged).length,
     [liveAlerts],
   );
   const advisoryCount = advisories?.topGaps.length ?? 0;
@@ -595,8 +614,8 @@ export default function SituationalAwareness() {
         </MapPanel>
       </div>
 
-      {/* ── CCTV tiles ── */}
-      <CctvTilesRow hazard={hazardMode} />
+      {/* ── CCTV tiles (highlighted when map pin clicked) ── */}
+      <CctvTilesRow hazard={hazardMode} highlightId={selectedCameraId} />
 
       {/* ── 4. Pipeline strip ── */}
       <ResponseCycleBar counts={responseCycle} active={cycleStage} onSelect={setCycleStage} />
