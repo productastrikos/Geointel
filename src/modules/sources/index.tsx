@@ -42,7 +42,7 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Cyclone', dataset: 'IDRN / State Warehousing', feedsWhat: 'Relief supply stock levels', credit: 'India Disaster Resource Network', provenance: 'simulated', link: 'https://idrn.gov.in' },
   { hazard: 'Cyclone', dataset: 'CCTV — CAM-01 Porbandar Port — Storm damage camera', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'CCTV — CAM-02 Dwarka — Cyclone wind camera', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
-  { hazard: 'Cyclone', dataset: 'CCTV — CAM-03 GG Hospital Jamnagar — Emergency entrance', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'CCTV — CAM-03 Jamnagar Port — Storm surge camera', feedsWhat: 'Live camera feed, SA map marker', credit: 'ANI / NDRF', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'NASA GIBS · MODIS TrueColor 2023-06-15 (Biparjoy)', feedsWhat: 'Satellite (NASA) layer overlay', credit: 'NASA GIBS / Terra MODIS', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
   { hazard: 'Cyclone', dataset: 'Gujarat cyclone history — gujarat_cyclones.csv', feedsWhat: 'Gauge strip historical cyclone count (11 cyclones 1998–2023)', credit: 'IMD (compiled)', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'Biparjoy track data — gujarat_cyclone_tracks.csv', feedsWhat: 'BIPARJOY 2023 grade-coloured track on satellite layer (56 points, 6-h intervals, landfall Jakhau 15 Jun 2023)', credit: 'IMD (compiled)', provenance: 'simulated' },

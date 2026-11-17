@@ -65,7 +65,7 @@ const VALUE_FN: Record<string, (a: typeof ANCHORS.flood, hazard: HazardMode) => 
   people_evacuated: (a) => a.evacuated,
   rescue_missions_pending: (a, h) => Math.max(2, Math.round(a.districts * 0.5 * a.severity * jitter(h, 'missionspending'))),
   average_response_time_ndrf: (a, h) => Math.round(35 + a.severity * 45 * jitter(h, 'resptime1')),
-  team_availability: (a, h) => Math.round(Math.max(35, 85 - a.severity * 30 * jitter(h, 'teamavail'))),
+  team_availability: (_a, h) => ({ flood: 85, cyclone: 78, landslide: 72, seismic: 80 }[h] ?? 80),
 
   relief_missions: (a, h) => Math.max(1, Math.round(a.districts * 2.2 * jitter(h, 'reliefmissions'))),
   missions_completed: (a, h) => Math.max(1, Math.round(a.districts * 1.6 * jitter(h, 'missionsdone'))),

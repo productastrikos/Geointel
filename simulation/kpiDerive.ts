@@ -194,7 +194,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
     people_evacuated: totalEvacuated,
     rescue_missions_pending: pendingRescueMissions,
     average_response_time_ndrf: Math.round(avgResponseHrs * 60) / 10,
-    team_availability: teamAvailabilityPct,
+    team_availability: { flood: 85, cyclone: 78, landslide: 72, seismic: 80 }[state.hazard] ?? teamAvailabilityPct,
     time_to_first_rescue: Math.round(timeToFirstRescueMin * 10) / 10,
     survivors_extracted: totalRescuedByTeams,
     team_duty_hours: Math.max(MIN_DUTY_HOURS, Math.round(avgDutyHours * 100) / 100),

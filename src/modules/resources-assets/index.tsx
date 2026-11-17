@@ -12,9 +12,9 @@ import { useCreateAssetRequest, useAssetRequests, useDecideAssetRequest, useHuma
 import { HumanitarianNeedsPanel } from '../../components/resources/HumanitarianNeedsPanel';
 import { useStore } from '../../store/uiStore';
 import { useNavigate } from 'react-router-dom';
-import { Map } from 'lucide-react';
+import { Map, Calendar } from 'lucide-react';
 import { useCan } from '../../auth/authStore';
-import type { Asset } from '@shared';
+import type { Asset, HazardMode } from '@shared';
 
 const STATUS_TONE: Record<Asset['status'], 'success' | 'info' | 'warning' | 'danger'> = {
   Available: 'success', Deployed: 'info', 'En-route': 'warning', 'Under repair': 'danger',
@@ -27,6 +27,39 @@ const KPI_ICON: Record<string, any> = {
   equipment_readiness: Wrench, resource_shortages: AlertCircle,
   hospital_bed_availability: BedDouble, fuel_stock_days: Fuel, relief_camps_wash_compliance: ShowerHead,
 };
+
+const UPCOMING: Record<HazardMode, { convoy: string; airdrops: string; resupply: string }> = {
+  flood: { convoy: 'Relief convoy Itanagar → Pasighat · ETA 4 h', airdrops: '2 IAF Mi-17 sorties to Dibang Valley · next 6 h', resupply: 'IDRN medical resupply · scheduled 18:00' },
+  cyclone: { convoy: 'NDRF convoy Rajkot → Dwarka · ETA 3 h', airdrops: '1 IAF C-130 drop to Porbandar · next 8 h', resupply: 'Food & water resupply Jamnagar · scheduled 20:00' },
+  landslide: { convoy: 'BRO convoy Bomdila → Dirang · ETA 6 h', airdrops: '3 IAF ALH sorties to Tawang · next 4 h', resupply: 'Fuel resupply Sela Pass depot · scheduled 16:00' },
+  seismic: { convoy: 'Medical convoy Guwahati → Itanagar · ETA 5 h', airdrops: '2 IAF Mi-17 sorties to Naharlagun · next 6 h', resupply: 'Shelter kit resupply · scheduled 19:00' },
+};
+
+function WhatsComingButton({ hazard, pendingCount }: { hazard: HazardMode; pendingCount: number }) {
+  const [open, setOpen] = useState(false);
+  const u = UPCOMING[hazard];
+  const items = [u.convoy, `${pendingCount} pending requisition${pendingCount === 1 ? '' : 's'} awaiting approval`, u.airdrops, u.resupply];
+  return (
+    <div style={{ position: 'relative' }}>
+      <button type="button" className="hdr-count-btn hdr-count-info" onClick={() => setOpen((v) => !v)}>
+        <Calendar size={13} />
+        <span>What&rsquo;s coming</span>
+        <span className="hdr-count-badge hdr-badge-info">{items.length}</span>
+      </button>
+      {open && (
+        <div className="hdr-popover" style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 2000, minWidth: 320 }}>
+          <button type="button" className="hdr-popover-close" onClick={() => setOpen(false)} aria-label="Close">×</button>
+          <div style={{ padding: '10px 14px' }}>
+            <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>What&rsquo;s coming ({items.length})</div>
+            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, lineHeight: 1.6 }}>
+              {items.map((t) => <li key={t}>{t}</li>)}
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Resources() {
   const scenario = useScenario();
@@ -79,6 +112,7 @@ export default function Resources() {
         subtitle="Stock levels, humanitarian needs, available assets and pending requests for this response"
         actions={(
           <>
+            <WhatsComingButton hazard={hazardMode} pendingCount={pendingRequests.length} />
             <button type="button" className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness?preset=logistics')} style={{ display:'inline-flex', alignItems:'center', gap:4 }}><Map size={12} /> View on map</button>
             <SourcePopover sourceNames={['India Disaster Resource Network (IDRN)', 'State Health Department']} label="Resources & Assets" />
             {canRequest && (

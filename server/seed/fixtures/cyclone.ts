@@ -49,7 +49,7 @@ export const cyclone: Omit<ScenarioData, 'kpis'> = {
     { id: 's-rain-2', kind: 'rain', name: 'Rajkot rain gauge', pos: [22.3, 70.8], status: 'live', reading: '38 mm/24h' },
     { id: 'cam1', kind: 'cctv', name: 'CAM-01 · Porbandar Port — Storm damage camera', pos: [21.64, 69.6], status: 'live', credit: 'ANI / NDRF' },
     { id: 'cam2', kind: 'cctv', name: 'CAM-02 · Dwarka — Cyclone wind camera', pos: [22.24, 68.97], status: 'live', credit: 'ANI / NDRF' },
-    { id: 'cam3', kind: 'cctv', name: 'CAM-03 · GG Hospital Jamnagar — Emergency entrance', pos: [22.47, 70.07], status: 'live', credit: 'ANI / NDRF' },
+    { id: 'cam3', kind: 'cctv', name: 'CAM-03 · Jamnagar Port — Storm surge camera', pos: [22.53, 70.03], status: 'live', credit: 'ANI / NDRF' },
     { id: 's-drone-1', kind: 'drone', name: 'Drone — Dwarka coast sweep', pos: [22.26, 69.03], status: 'live', reading: 'Sweep in progress' },
   ],
   settlements: [
