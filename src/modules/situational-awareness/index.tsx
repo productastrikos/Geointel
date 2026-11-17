@@ -472,7 +472,22 @@ function CctvTilesRow({ hazard, highlightId }: { hazard: HazardMode; highlightId
               className={`cctv-tile${isHighlit ? ' cctv-tile-active' : ''}`}
               ref={(el) => { if (el) tileRefs.current.set(cam.id, el); }}
             >
-              <video src={src} autoPlay muted loop playsInline className="cctv-tile-video" onError={(e) => { (e.target as HTMLVideoElement).style.display = 'none'; }} />
+              <video
+                src={src}
+                autoPlay muted loop playsInline
+                preload="auto"
+                className="cctv-tile-video"
+                onError={(e) => {
+                  const v = e.target as HTMLVideoElement;
+                  v.style.display = 'none';
+                  const placeholder = v.parentElement?.querySelector('.cctv-tile-no-feed') as HTMLElement | null;
+                  if (placeholder) placeholder.style.display = 'flex';
+                }}
+              />
+              <div className="cctv-tile-no-feed" style={{ display: 'none' }}>
+                <span>Feed not connected</span>
+                <span style={{ fontSize: 10, opacity: 0.6, marginTop: 2 }}>{src}</span>
+              </div>
               <div className="cctv-tile-overlay">
                 <div className="cctv-tile-top">
                   <span className="cctv-tile-id">{camId}</span>
