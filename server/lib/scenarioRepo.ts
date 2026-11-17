@@ -330,8 +330,13 @@ export async function getScenarioData(hazard: HazardMode): Promise<ScenarioData 
     sensors: sensorsToWire(state), settlements: settlementsToWire(state, hospitalSettlements),
     roads: roadsToWire(state), infraPoints: infraPointsToWire(state), utilities: baseline.utilities,
     movingAssets: moversToWire(state), alerts: baseline.alerts, liveAlerts: state.alerts, kpiThresholds: state.kpiThresholds,
-    timeline: baseline.timeline, incidents: baseline.incidents, liveIncidents: state.incidents, assistanceRequests: state.assistanceRequests,
-    emergencyCalls: emergencyCallsToWire(state), emergencyCallsTotal: state.emergencyCallsTotal,
+    timeline: baseline.timeline, incidents: baseline.incidents,
+    // Cap liveIncidents to open only (resolved ones are historical — keep the map uncluttered for demos).
+    liveIncidents: state.incidents.filter((i) => i.status === 'open').slice(0, 5),
+    assistanceRequests: state.assistanceRequests,
+    // Cap the rolling emergency-call window to 15 most recent so the layer toggle and collapsed
+    // section both show a legible count instead of 90+ accumulated calls.
+    emergencyCalls: emergencyCallsToWire(state).slice(-15), emergencyCallsTotal: state.emergencyCallsTotal,
     kpis, assets: assetsToWire(state), stock: stockToWire(state), ndrfTeams: ndrfTeamsToWire(state), agencies: baseline.agencies,
     commsChannels: baseline.commsChannels, commsMessages, supplyRoutes: baseline.supplyRoutes,
     stagingAreas: baseline.stagingAreas, convoys: convoysToWire(state), cutoffVillages: cutoffVillagesToWire(state),
