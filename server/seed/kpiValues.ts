@@ -63,7 +63,7 @@ const VALUE_FN: Record<string, (a: typeof ANCHORS.flood, hazard: HazardMode) => 
   active_rescue_operations: (a, h) => Math.max(1, Math.round(a.districts * 0.3 * jitter(h, 'activeops'))),
   people_rescued: (a) => a.rescued,
   people_evacuated: (a) => a.evacuated,
-  rescue_missions_pending: (a, h) => Math.max(0, Math.round(a.districts * 0.5 * a.severity * jitter(h, 'missionspending'))),
+  rescue_missions_pending: (a, h) => Math.max(2, Math.round(a.districts * 0.5 * a.severity * jitter(h, 'missionspending'))),
   average_response_time_ndrf: (a, h) => Math.round(35 + a.severity * 45 * jitter(h, 'resptime1')),
   team_availability: (a, h) => Math.round(Math.max(35, 85 - a.severity * 30 * jitter(h, 'teamavail'))),
 
@@ -89,7 +89,7 @@ const VALUE_FN: Record<string, (a: typeof ANCHORS.flood, hazard: HazardMode) => 
   outstanding_recommendations: (a, h) => Math.max(1, Math.round(2 + a.districts * 0.5 * jitter(h, 'outstandingrec'))),
 
   // ---- Revised KPI set additions ----
-  villages_cut_off: (a, h) => Math.max(0, Math.round(a.roadsBlocked * 0.6 * jitter(h, 'villagescutoff'))),
+  villages_cut_off: (a, h) => Math.max(2, Math.round(a.roadsBlocked * 0.6 * jitter(h, 'villagescutoff'))),
   vulnerable_people_at_risk: (a, h) => Math.round(a.affected * 0.08 * jitter(h, 'vulnerable')),
   early_warning_reach: (a, h) => Math.round(Math.min(98, 55 + (1 - a.severity) * 35 * jitter(h, 'ewreach'))),
   hospital_bed_availability: (a, h) => Math.max(5, Math.round(120 - a.severity * 60 * jitter(h, 'hospbeds'))),
@@ -107,13 +107,13 @@ const VALUE_FN: Record<string, (a: typeof ANCHORS.flood, hazard: HazardMode) => 
   sop_compliance: (a, h) => Math.round(Math.min(94, 50 + (1 - a.severity) * 35 * jitter(h, 'sopcompliance'))),
 
   // Hazard-specific (still given a generator for every hazard — unused rows are simply never seeded, see run.ts)
-  survivors_extracted: (a, h) => Math.max(0, Math.round(a.rescued * 0.7 * jitter(h, 'survivors'))),
+  survivors_extracted: (a, h) => Math.max(1, Math.round(a.rescued * 0.7 * jitter(h, 'survivors'))),
   evacuated_before_landfall: (a, h) => Math.round(Math.min(95, 60 + (1 - a.severity) * 30 * jitter(h, 'evaclandfall'))),
   fishermen_accounted_for: (a, h) => Math.round(Math.min(99, 70 + (1 - a.severity) * 25 * jitter(h, 'fishermen'))),
   river_level_vs_danger_mark: (a, h) => Math.round(Math.min(150, 80 + a.severity * 45 * jitter(h, 'riverlevel'))),
   inundated_area: (a, h) => Math.max(1, Math.round(a.districts * 8 * a.severity * jitter(h, 'inundated'))),
   average_blockage_clearance_time: (a, h) => Math.round(3 + a.severity * 9 * jitter(h, 'blockageclear')),
-  stranded_travellers_rescued: (a, h) => Math.max(0, Math.round(a.districts * 4 * jitter(h, 'strandedrescued'))),
+  stranded_travellers_rescued: (a, h) => Math.max(2, Math.round(a.districts * 4 * jitter(h, 'strandedrescued'))),
   structures_assessed: (a, h) => Math.round(Math.min(92, 35 + (1 - a.severity) * 45 * jitter(h, 'structuresassessed'))),
   aftershock_count: (a, h) => Math.max(1, Math.round(3 + a.severity * 10 * jitter(h, 'aftershockcount'))),
   aftershock_max_magnitude: (a, h) => Math.round((3.8 + a.severity * 2.2) * jitter(h, 'aftershockmag') * 10) / 10,

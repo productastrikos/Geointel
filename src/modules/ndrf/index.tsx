@@ -6,7 +6,6 @@ import { Panel, StatusChip } from '../../components/ui/Primitives';
 import { SourcePopover } from '../../components/ui/SourcePopover';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
-import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { useScenario, useModuleKpis } from '../../api/queries';
 import { partitionKpis } from '../../lib/kpiTiers';
@@ -63,7 +62,12 @@ export default function Ndrf() {
       />
 
       <AttentionBanner module="ndrf" />
-      <AdvisoryStrip pageId="ndrf" module="ndrf" />
+      <div className="mission-summary-strip">
+        <div className="mission-stat"><span className="mission-stat-value astk-numeric">{deployed.length}</span><span className="mission-stat-label">Teams deployed</span></div>
+        <div className="mission-stat"><span className="mission-stat-value astk-numeric">{deployedPersonnel}</span><span className="mission-stat-label">Personnel</span></div>
+        <div className="mission-stat"><span className="mission-stat-value astk-numeric">{teams.reduce((s, t) => s + (t.rescues ?? 0), 0)}</span><span className="mission-stat-label">Rescues completed</span></div>
+        <div className="mission-stat"><span className="mission-stat-value astk-numeric">{teams.filter((t) => t.status === 'On-site').length}</span><span className="mission-stat-label">Active missions</span></div>
+      </div>
 
       <div className="page-ops-wrap">
         {operationalKpis.length > 0 && (

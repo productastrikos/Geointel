@@ -186,8 +186,9 @@ export function ResponsePlanCard({ hazard, mode, onStageChange }: ResponsePlanCa
           <div className="panel-head" style={{ padding: 0, marginBottom: 4 }}>
             <div>
               <div className="astk-eyebrow">AI-assisted · Estimate</div>
-              <h3 className="panel-title" style={{ marginBottom: 0 }}>Response Plan · Executed {fmtSimTimeFromTick(tick)}</h3>
+              <h3 className="panel-title" style={{ marginBottom: 0 }}>AI-Assisted Response Plan · Executed {fmtSimTimeFromTick(tick)}</h3>
             </div>
+            <span className="status-chip status-chip-success">{agencies.length} agencies deployed</span>
           </div>
           <RouteRow route={recRoute} selected isRecommended />
           <AgencyList agencies={agencies} statusMap={doneStatus} />
@@ -277,7 +278,13 @@ export function ResponsePlanCard({ hazard, mode, onStageChange }: ResponsePlanCa
             )}
 
             {step === 'executing' && (
-              <AgencyList agencies={agencies} statusMap={agencyStatus} />
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 2 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--app-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>AI-Assisted Response Plan</span>
+                  <span className="status-chip status-chip-neutral">{doneCount}/{agencies.length} done</span>
+                </div>
+                <AgencyList agencies={agencies} statusMap={agencyStatus} />
+              </>
             )}
           </>
         )}

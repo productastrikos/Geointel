@@ -2322,3 +2322,16 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .csv-data-chip { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; background:var(--app-surface-raised); border:1px solid var(--app-border-soft); border-radius:4px; padding:3px 8px; }
 .csv-data-label { color:var(--app-text-faint); font-weight:600; white-space:nowrap; }
 .csv-data-value { color:var(--app-text-muted); }
+
+/* ── NDRF mission summary strip (G9) ──────────────────────────────────────── */
+.mission-summary-strip {
+  display:flex; gap:0; border:1px solid var(--app-border-soft); border-radius:8px;
+  background:var(--app-surface-raised); margin:0 0 10px; overflow:hidden;
+}
+.mission-stat {
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:10px 8px; gap:3px; border-right:1px solid var(--app-border-soft);
+}
+.mission-stat:last-child { border-right:none; }
+.mission-stat-value { font-size:20px; font-weight:700; color:var(--app-text-base); line-height:1.1; }
+.mission-stat-label { font-size:10.5px; color:var(--app-text-faint); text-align:center; }

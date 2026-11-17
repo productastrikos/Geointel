@@ -5,9 +5,7 @@ import { Download, X, Info, ArrowRight, Sparkles, Check, ShieldCheck, Clock } fr
 import { useStore, type KpiOpen } from '../../store/uiStore';
 import { useKpiInsight, useApplyAdvisory, useKpiAdvisory } from '../../api/queries';
 import { fmtOf, fmtSimTime, fmtUnit, fmtTrendPct } from '../../lib/format';
-import { TrendChart } from './TrendChart';
 import { SourcePopover } from '../ui/SourcePopover';
-import { BreakdownChart } from './BreakdownChart';
 import { KpiStatusBadge } from './badges';
 import { OperationalInsightsTable } from '../tables/OperationalInsightsTable';
 import type { Horizon } from '@shared';
@@ -138,7 +136,7 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                   </div>
 
                   {isTable ? (
-                    /* Table KPI: rows & columns, no chart (brief §3) */
+                    /* Table KPI: rows & columns, no chart */
                     <section className="kpi-well">
                       <div className="kpi-well-head">
                         <h3 className="kpi-sec-title">Rows</h3>
@@ -147,88 +145,46 @@ export function KpiDrawer({ k, onClose }: { k: KpiOpen; onClose: () => void }) {
                       <OperationalInsightsTable hazard={hazardMode} kind={data.insightKind!} title={k.label} compact />
                     </section>
                   ) : (
-                    <>
-                      {/* Filters */}
-                      <div className="kpi-filters">
-                        <div className="kpi-filter-row">
-                          <div className="app-timeframe-control" role="tablist" aria-label="Horizon">
-                            {HORIZONS.map((h) => (
-                              <button key={h} role="tab" aria-selected={horizon === h} className={`app-timeframe-btn ${horizon === h ? 'is-active' : ''}`} onClick={() => setHorizon(h)} type="button">{h}</button>
-                            ))}
-                          </div>
-                          <label className={`app-fsel ${dim !== 'All' ? 'is-on' : ''}`}>
-                            <span>District</span>
-                            <select value={dim} onChange={(e) => setDim(e.target.value)}>
-                              {dimOptions.map((o) => <option key={o} value={o}>{o}</option>)}
-                            </select>
-                          </label>
-                          {(horizon !== '24H' || dim !== 'All') && (
-                            <button className="app-ghost-btn btn-sm" type="button" onClick={() => { setHorizon('24H'); setDim('All'); }}>Reset</button>
-                          )}
-                        </div>
-                        <div className="kpi-filter-row">
-                          <button className={`app-tchip is-ai ${showForecast ? 'is-on' : ''}`} aria-pressed={showForecast} onClick={() => setShowForecast((v) => !v)} type="button">
-                            <span className="app-tchip-box">{showForecast && <Check size={9} strokeWidth={3} />}</span> Forecast
-                          </button>
-                          <button className={`app-tchip ${showCompare ? 'is-on' : ''}`} aria-pressed={showCompare} onClick={() => setShowCompare((v) => !v)} type="button">
-                            <span className="app-tchip-box">{showCompare && <Check size={9} strokeWidth={3} />}</span> Compare previous
-                          </button>
-                        </div>
+                    /* District breakdown table */
+                    <section className="kpi-well">
+                      <div className="kpi-well-head">
+                        <h3 className="kpi-sec-title">By district</h3>
+                        <span style={{ fontSize: 10.5, color: 'var(--app-text-faint)' }}>{data.breakdownDimensionLabel}</span>
                       </div>
-
-                      {/* Trend */}
-                      <section className="kpi-well">
-                        <div className="kpi-well-head">
-                          <h3 className="kpi-sec-title">
-                            Trend &amp; prediction
-                            <SourcePopover
-                              entity={data.provenanceBlock.sourceEntity} document={data.provenanceBlock.sourceDocument}
-                              provenance={data.provenanceBlock.provenance} label={`${k.label} trend`}
-                            />
-                          </h3>
-                          <div className="chart-legend">
-                            <span><span className="sw-dot" style={{ background: 'var(--app-series-1)' }} /> Actual</span>
-                            {showCompare && <span><span className="sw-line is-dotted" style={{ borderColor: 'var(--app-chart-ref)' }} /> Previous</span>}
-                            {showForecast && <span><span className="sw-line is-dashed" style={{ borderColor: 'var(--app-forecast)' }} /> Forecast</span>}
-                            {data.target != null && <span><span className="sw-line is-dashed" style={{ borderColor: 'var(--app-success)' }} /> Target</span>}
-                          </div>
-                        </div>
-                        <TrendChart
-                          series={data.series} showForecast={showForecast} showCompare={showCompare} fmt={fmt} label={k.label} target={data.target}
-                          thresholdWarning={data.thresholdWarning} thresholdCritical={data.thresholdCritical} polarity={data.polarity}
-                          stepped={data.fmt === 'count'}
-                        />
-                      </section>
-
-                      {/* Mini stats */}
-                      <div className="kpi-mini-stats">
-                        <div className="app-mini-stat">
-                          <div className={`v astk-numeric ${showForecast ? 'is-forecast' : 'is-none'}`}>{showForecast ? fmt(data.forecastValue) : '—'}</div>
-                          <div className="l">Forecast · {horizon}</div>
-                        </div>
-                        <div className="app-mini-stat">
-                          <div className={`v astk-numeric ${showForecast ? '' : 'is-none'}`}>{showForecast ? `±${data.forecastRangePct.toFixed(1)}%` : '—'}</div>
-                          <div className="l">95% range</div>
-                        </div>
-                        <div className="app-mini-stat">
-                          <div className={`v astk-numeric ${Math.abs(data.vsPreviousPct) < 0.05 ? 'is-none' : data.vsPreviousPct >= 0 ? 'is-good' : 'is-bad'}`}>
-                            {Math.abs(data.vsPreviousPct) < 0.05 ? '–' : data.vsPreviousPct >= 0 ? '▲' : '▼'} {fmtTrendPct(data.vsPreviousPct)}
-                          </div>
-                          <div className="l">{data.comparisonPeriodLabel}</div>
-                        </div>
-                      </div>
-
-                      {/* Breakdown — hidden when no rows */}
-                      {data.breakdown.length > 0 && (
-                        <section className="kpi-well">
-                          <div className="kpi-well-head">
-                            <h3 className="kpi-sec-title">Breakdown</h3>
-                            <span style={{ fontSize: 10.5, color: 'var(--app-text-faint)' }}>{data.breakdownDimensionLabel}</span>
-                          </div>
-                          <BreakdownChart rows={data.breakdown} fmt={fmt} onPick={(label) => setDim(label)} />
-                        </section>
-                      )}
-                    </>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                        <thead>
+                          <tr style={{ borderBottom: '1px solid var(--app-border-soft)' }}>
+                            <th style={{ textAlign: 'left', padding: '5px 8px', color: 'var(--app-text-faint)', fontWeight: 600, fontSize: 11 }}>District</th>
+                            <th style={{ textAlign: 'right', padding: '5px 8px', color: 'var(--app-text-faint)', fontWeight: 600, fontSize: 11 }}>Value</th>
+                            <th style={{ textAlign: 'left', padding: '5px 8px', color: 'var(--app-text-faint)', fontWeight: 600, fontSize: 11 }}>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(data.breakdown.length > 0 ? data.breakdown : [{ label: 'Total', value: data.value }]).map((r) => {
+                            const tone = (() => {
+                              const tw = data.thresholdWarning;
+                              const tc = data.thresholdCritical;
+                              if (tc != null && tw != null) {
+                                const low = data.polarity === 'lower_better';
+                                if (low ? r.value >= tc : r.value <= tc) return { label: 'Critical', cls: 'danger' };
+                                if (low ? r.value >= tw : r.value <= tw) return { label: 'Watch', cls: 'warning' };
+                                return { label: 'Normal', cls: 'success' };
+                              }
+                              return { label: '—', cls: 'neutral' };
+                            })();
+                            return (
+                              <tr key={r.label} style={{ borderBottom: '1px solid var(--app-border-soft)' }}>
+                                <td style={{ padding: '6px 8px', color: 'var(--app-text-muted)' }}>{r.label}</td>
+                                <td style={{ padding: '6px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: 'var(--app-text-base)' }}>
+                                  {fmt(r.value)}{k.unit && !fmt(r.value).trim().endsWith(k.unit) ? ` ${k.unit}` : ''}
+                                </td>
+                                <td style={{ padding: '6px 8px' }}><span className={`status-chip status-chip-${tone.cls}`}>{tone.label}</span></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </section>
                   )}
 
                   {/* Data provenance block (brief §2) */}
