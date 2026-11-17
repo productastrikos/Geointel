@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
-import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar, Info } from 'lucide-react';
+import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar, Info, Users } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { CoreTileRow } from '../../components/kpi/CoreTileRow';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
@@ -60,12 +60,12 @@ const QUICK_ZOOM_BY_HAZARD: Record<HazardMode, { label: string; pos: [number, nu
 };
 const OUTLOOK_TEXT: Record<HazardMode, { headline: string; action: string; items: string[] }> = {
   flood: {
-    headline: 'Rainfall expected to peak in 8–12 h; river levels will follow with ~3 h lag.',
+    headline: 'Rainfall expected to peak in 8–12 h; river levels will follow with ~3 h lag. Jun–Sep 2025 estimate: 143% of IMD normal for East Siang.',
     action: 'Open overflow shelters at Roing and Ziro. Issue T+12h evacuation advisory for the Boleng riverbank.',
     items: [
       'River peak expected in 8–12 h at Pasighat gauge',
+      'Est. Jun–Sep 2025 rainfall: 143% of normal (IMD: 3,008 mm)',
       'Overflow shelters needed at Roing and Ziro',
-      'Evacuation advisory for Boleng riverbank at T+12h',
       'Pre-position rescue boats in low-lying wards before peak',
     ],
   },
@@ -137,8 +137,9 @@ type GibsLayer = { id: string; url: string; date: string; label: string; opacity
 const GIBS: Partial<Record<string, GibsLayer[]>> = {
   cyclone: [{ id: 'tc', url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2023-06-15/GoogleMapsCompatible/{z}/{y}/{x}.jpg', date: '2023-06-15', label: 'MODIS TrueColor · Biparjoy', opacity: 0.72 }],
   flood:   [
-    { id: 'tc',    url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2025-06-01/GoogleMapsCompatible/{z}/{y}/{x}.jpg', date: '2025-06-01', label: 'MODIS TrueColor', opacity: 0.6 },
-    { id: 'imerg', url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/2025-05-31/GoogleMapsCompatible/{z}/{y}/{x}.png', date: '2025-05-31', label: 'IMERG Rainfall', opacity: 0.55 },
+    { id: 'tc',      url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2025-06-01/GoogleMapsCompatible/{z}/{y}/{x}.jpg', date: '2025-06-01', label: 'MODIS TrueColor', opacity: 0.6 },
+    { id: 'flood3d', url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Combined_Flood_3-Day/default/2025-06-01/GoogleMapsCompatible/{z}/{y}/{x}.png', date: '2025-06-01', label: 'MODIS Flood 3-Day', opacity: 0.65 },
+    { id: 'imerg',   url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/IMERG_Precipitation_Rate/default/2025-05-31/GoogleMapsCompatible/{z}/{y}/{x}.png', date: '2025-05-31', label: 'IMERG Rainfall', opacity: 0.55 },
   ],
 };
 
@@ -149,12 +150,18 @@ const TRACK_GRADE_COLORS = ['#fbbf24', '#fbbf24', '#f97316', '#ef4444', '#dc2626
 
 const MHT_LINE: [number, number][] = [[26.8, 92.0], [27.0, 93.0], [27.1, 93.65], [27.2, 94.5], [27.4, 95.5], [27.5, 96.0]];
 
+// 9 real events from data/raw/seismic/database.csv (lat 26.5–29.5, lon 91.5–96.5) + scenario quake
 const SEISMIC_EPS = [
-  { lat: 27.1, lng: 93.65, mag: 6.2, depth: 15, label: 'M6.2 · Scenario quake (exercise)' },
-  { lat: 27.5, lng: 94.0,  mag: 5.1, depth: 25, label: 'M5.1 · 2023-08-15' },
-  { lat: 28.0, lng: 95.5,  mag: 4.8, depth: 10, label: 'M4.8 · 2023-10-22' },
-  { lat: 27.3, lng: 93.8,  mag: 5.5, depth: 18, label: 'M5.5 · 2024-02-14' },
-  { lat: 26.8, lng: 94.2,  mag: 4.5, depth: 30, label: 'M4.5 · 2023-12-05' },
+  { lat: 27.419, lng: 92.576, mag: 5.9, depth: 14.4, label: 'M5.9 · 1966-09-26' },
+  { lat: 28.463, lng: 94.248, mag: 5.7, depth: 16.9, label: 'M5.7 · 1967-03-14' },
+  { lat: 27.338, lng: 91.91,  mag: 5.8, depth: 13.7, label: 'M5.8 · 1967-09-15' },
+  { lat: 27.152, lng: 91.986, mag: 5.6, depth: 11.8, label: 'M5.6 · 1985-01-07' },
+  { lat: 29.177, lng: 95.176, mag: 5.7, depth: 45.2, label: 'M5.7 · 1985-08-01' },
+  { lat: 27.635, lng: 92.371, mag: 5.5, depth: 39.3, label: 'M5.5 · 1995-02-17' },
+  { lat: 28.881, lng: 94.626, mag: 5.8, depth: 25.8, label: 'M5.8 · 2005-06-01' },
+  { lat: 26.912, lng: 91.705, mag: 5.8, depth: 10,   label: 'M5.8 · 2006-02-23' },
+  { lat: 27.319, lng: 91.51,  mag: 5.5, depth: 10,   label: 'M5.5 · 2009-12-31' },
+  { lat: 27.1,   lng: 93.65,  mag: 6.2, depth: 15,   label: 'M6.2 · Scenario quake (exercise)' },
 ];
 
 const MMI_RINGS = [
@@ -176,6 +183,70 @@ const SLIDE_PINS: [string, [number, number]][] = [
   ['Siji slide', [27.71, 94.69]],
   ['Kameng valley slide', [27.3, 92.3]],
 ];
+
+// BIPARJOY 2023 track from data/raw/cyclone/gujarat_cyclone_tracks.csv (56 points, 6-h intervals)
+// [lat, lon, wind_kts]
+const BIPARJOY_TRACK: [number, number, number][] = [
+  [10.0,65.0,25],[10.2,65.1,27],[10.4,65.1,28],[10.6,65.2,29],[10.8,65.2,30],
+  [11.1,65.3,32],[11.3,65.3,33],[11.5,65.4,35],[11.8,65.4,37],[12.0,65.5,38],
+  [12.3,65.5,40],[12.5,65.5,42],[12.8,65.6,43],[13.0,65.6,45],[13.3,65.7,47],
+  [13.5,65.7,49],[13.8,65.8,50],[14.0,65.8,52],[14.3,65.9,54],[14.6,65.9,56],
+  [14.8,66.0,58],[15.1,66.0,60],[15.4,66.1,62],[15.6,66.1,64],[15.9,66.2,66],
+  [16.2,66.3,68],[16.4,66.3,70],[16.7,66.4,72],[17.0,66.5,73],[17.2,66.5,75],
+  [17.5,66.6,74],[17.7,66.7,73],[18.0,66.8,73],[18.2,66.9,72],[18.5,67.0,71],
+  [18.7,67.1,70],[18.9,67.2,69],[19.2,67.3,68],[19.4,67.5,67],[19.6,67.6,66],
+  [19.8,67.7,65],[20.1,67.8,63],[20.3,68.0,62],[20.5,68.1,61],[20.7,68.2,60],
+  [20.9,68.3,58],[21.1,68.4,57],[21.3,68.5,55],[21.5,68.5,54],[21.7,68.6,52],
+  [21.9,68.6,51],[22.1,68.7,50],[22.2,68.7,49],[22.3,68.7,48],[22.4,68.7,47],
+  [22.5,68.7,45],
+];
+function windColor(kts: number): string {
+  if (kts < 35) return '#fbbf24';
+  if (kts < 50) return '#f97316';
+  if (kts < 65) return '#ef4444';
+  return '#dc2626';
+}
+
+// CSV-derived data chips shown below HazardStrip per hazard
+const CSV_DATA_CHIPS: Record<HazardMode, { label: string; value: string }[]> = {
+  cyclone:   [
+    { label: 'Historical record',   value: '11 Gujarat cyclones 1998–2023 · gujarat_cyclones.csv' },
+    { label: 'Track data',          value: 'BIPARJOY 2023 · 56 points · gujarat_cyclone_tracks.csv' },
+    { label: 'Landfall',            value: 'Jakhau, Kutch · 15 Jun 2023 06:00 UTC · wind 45 kts' },
+  ],
+  flood: [
+    { label: 'District seasonal normal', value: 'East Siang Jun–Sep: 3,008 mm (IMD)' },
+    { label: 'Exercise estimate',        value: '~4,310 mm Jun–Sep 2025 (143% of normal)' },
+    { label: 'Source',                   value: 'district wise rainfall normal.csv · IMD' },
+  ],
+  landslide: [
+    { label: 'Mapped landslides · AP',  value: '7,689 (NRSC/ISRO Landslide Atlas 2023)' },
+    { label: 'Breakdown',               value: 'Monsoon 2014: 2,904 · 2017: 4,709 · Event: 76' },
+    { label: 'Source',                  value: 'NRSC_India_Landslide_State_Summary.csv' },
+  ],
+  seismic: [
+    { label: 'Historical epicentres', value: '9 events M≥5.5 · 1966–2009 · database.csv' },
+    { label: 'Region',                value: 'Lat 26.5–29.5°N, Lon 91.5–96.5°E' },
+    { label: 'Scenario quake',        value: 'M6.2 · 27.1°N 93.65°E (exercise)' },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// CsvDataStrip — compact chips showing CSV-derived context below HazardStrip
+// ---------------------------------------------------------------------------
+function CsvDataStrip({ hazard }: { hazard: HazardMode }) {
+  const chips = CSV_DATA_CHIPS[hazard];
+  return (
+    <div className="csv-data-strip">
+      {chips.map((c) => (
+        <span key={c.label} className="csv-data-chip">
+          <span className="csv-data-label">{c.label}:</span>
+          <span className="csv-data-value">{c.value}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Portal popover — renders in document.body above Leaflet (z-index 2000)
@@ -464,7 +535,7 @@ export default function SituationalAwareness() {
 
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false, satellite: false,
+    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false, satellite: true,
   };
 
   const PRESET_LAYERS: Record<string, Partial<typeof DEFAULT_LAYERS>> = {
@@ -663,6 +734,26 @@ export default function SituationalAwareness() {
               </ul>
             </div>
           </HeaderCountButton>
+
+          <HeaderCountButton id="ndrf-roster" openId={openId} setOpenId={setOpenId} icon={<Users size={13} />} label="NDRF Roster" count={scenario.ndrfTeams.length} tone="info">
+            <div style={{ padding: '10px 14px', minWidth: 400 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>NDRF / SDRF Teams ({scenario.ndrfTeams.length})</div>
+              <table className="app-table compact" style={{ width: '100%' }}>
+                <thead><tr><th>Battalion</th><th>Status</th><th>Strength</th><th>Specialisation</th><th>Task</th></tr></thead>
+                <tbody>
+                  {scenario.ndrfTeams.map((t) => (
+                    <tr key={t.id}>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{t.battalion}</td>
+                      <td style={{ textTransform: 'capitalize' }}>{t.status}</td>
+                      <td>{t.strength}</td>
+                      <td style={{ color: 'var(--app-text-faint)', fontSize: 11 }}>{t.specialisation}</td>
+                      <td style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.task}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </HeaderCountButton>
         </div>
       </div>
 
@@ -674,6 +765,7 @@ export default function SituationalAwareness() {
 
       {/* ── 2. Hazard gauge strip ── */}
       <HazardStrip hazard={hazardMode} />
+      <CsvDataStrip hazard={hazardMode} />
 
       {/* ── 3. The unified map ── */}
       <div className="astk-panel is-flush">
@@ -783,16 +875,18 @@ export default function SituationalAwareness() {
           ))}
 
           {/* ── Satellite-mode static vector layers ── */}
-          {layers.satellite && hazardMode === 'cyclone' && scenario.footprint.track && (() => {
-            const track = scenario.footprint.track as [number, number][];
+          {layers.satellite && hazardMode === 'cyclone' && (() => {
             const landfallIcon = L.divIcon({ className: '', html: '<div style="font-size:18px;line-height:1;text-shadow:0 0 3px #000">🏴</div>', iconSize: [24, 24], iconAnchor: [8, 20] });
             return (
               <>
-                {track.slice(0, -1).map((pt, i) => (
-                  <Polyline key={i} positions={[[pt, track[i + 1]]] as any} pathOptions={{ color: TRACK_GRADE_COLORS[Math.min(i, TRACK_GRADE_COLORS.length - 1)], weight: 4, opacity: 0.9 }} />
-                ))}
+                {BIPARJOY_TRACK.slice(0, -1).map((pt, i) => {
+                  const next = BIPARJOY_TRACK[i + 1];
+                  return (
+                    <Polyline key={i} positions={[[pt[0], pt[1]], [next[0], next[1]]] as any} pathOptions={{ color: windColor(pt[2]), weight: 3, opacity: 0.9 }} />
+                  );
+                })}
                 <Marker position={JAKHAU as any} icon={landfallIcon}>
-                  <Tooltip permanent={false}>Landfall · Jakhau coast</Tooltip>
+                  <Tooltip permanent={false}>Landfall · Jakhau coast · 15 Jun 2023</Tooltip>
                 </Marker>
               </>
             );

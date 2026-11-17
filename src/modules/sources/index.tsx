@@ -29,9 +29,11 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Flood', dataset: 'CCTV — CAM-02 Siang riverbank', feedsWhat: 'Live camera feed, SA map marker', credit: 'Northeast Live', provenance: 'simulated' },
   { hazard: 'Flood', dataset: 'CCTV — CAM-03 Flash flood, town', feedsWhat: 'Live camera feed, SA map marker', credit: 'Social media', provenance: 'simulated' },
   { hazard: 'Flood', dataset: 'CCTV — CAM-04 Debris-laden river', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'Arunachal365 News', provenance: 'simulated' },
-  { hazard: 'Flood', dataset: 'Field survey CSV', feedsWhat: 'District-level damage assessment', credit: 'DDMA field teams', provenance: 'simulated', note: 'Not yet loaded' },
-  { hazard: 'Flood', dataset: 'NASA GIBS · MODIS TrueColor 2025-06-01', feedsWhat: 'Satellite (NASA) layer overlay', credit: 'NASA GIBS / Terra MODIS', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
-  { hazard: 'Flood', dataset: 'NASA GIBS · IMERG Rainfall 2025-05-31', feedsWhat: 'Satellite (NASA) layer overlay', credit: 'NASA GIBS / GPM IMERG', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
+  { hazard: 'Flood', dataset: 'IMD district rainfall normals — district wise rainfall normal.csv', feedsWhat: 'Rainfall % of normal for gauge strip (East Siang Jun–Sep: 3,008 mm normal; est. 143% for 2025)', credit: 'India Meteorological Department', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'IMD subdivision annual rainfall — rainfall in india 1901-2015.csv', feedsWhat: 'Historical annual rainfall comparison (Arunachal Pradesh, 1916–2015)', credit: 'India Meteorological Department', provenance: 'simulated' },
+  { hazard: 'Flood', dataset: 'NASA GIBS · MODIS TrueColor 2025-06-01', feedsWhat: 'Satellite (NASA) base layer', credit: 'NASA GIBS / Terra MODIS', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
+  { hazard: 'Flood', dataset: 'NASA GIBS · MODIS Flood 3-Day 2025-06-01', feedsWhat: 'Satellite (NASA) flood extent layer (MODIS_Combined_Flood_3-Day)', credit: 'NASA GIBS / MODIS', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
+  { hazard: 'Flood', dataset: 'NASA GIBS · IMERG Rainfall 2025-05-31', feedsWhat: 'Satellite (NASA) precipitation layer', credit: 'NASA GIBS / GPM IMERG', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
 
   // ── Cyclone ────────────────────────────────────────────────────────────────
   { hazard: 'Cyclone', dataset: 'IMD Cyclone Warning Division', feedsWhat: 'Track, landfall estimate, wind speed, surge forecast', credit: 'India Meteorological Department', provenance: 'simulated', link: 'https://imd.gov.in' },
@@ -45,7 +47,8 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Cyclone', dataset: 'CCTV — CAM-04 NDRF clearance, Dwarka', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'ANI / NDRF', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'CCTV — CAM-05 Jakhau coast, Kutch', feedsWhat: 'Live camera feed, SA map marker (behind More toggle)', credit: 'ANI / NDRF', provenance: 'simulated' },
   { hazard: 'Cyclone', dataset: 'NASA GIBS · MODIS TrueColor 2023-06-15 (Biparjoy)', feedsWhat: 'Satellite (NASA) layer overlay', credit: 'NASA GIBS / Terra MODIS', provenance: 'simulated', link: 'https://gibs.earthdata.nasa.gov' },
-  { hazard: 'Cyclone', dataset: 'Damage survey CSV', feedsWhat: 'Structure damage, power outages', credit: 'State Revenue Dept', provenance: 'simulated', note: 'Not yet loaded' },
+  { hazard: 'Cyclone', dataset: 'Gujarat cyclone history — gujarat_cyclones.csv', feedsWhat: 'Gauge strip historical cyclone count (11 cyclones 1998–2023)', credit: 'IMD (compiled)', provenance: 'simulated' },
+  { hazard: 'Cyclone', dataset: 'Biparjoy track data — gujarat_cyclone_tracks.csv', feedsWhat: 'BIPARJOY 2023 grade-coloured track on satellite layer (56 points, 6-h intervals, landfall Jakhau 15 Jun 2023)', credit: 'IMD (compiled)', provenance: 'simulated' },
 
   // ── Landslide ──────────────────────────────────────────────────────────────
   { hazard: 'Landslide', dataset: 'APSAC / SILAAS rainfall monitoring', feedsWhat: 'Rainfall vs threshold, landslide susceptibility', credit: 'Arunachal Pradesh Space Application Centre', provenance: 'simulated' },
@@ -55,7 +58,7 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Landslide', dataset: 'CCTV — CAM-01 Siji, Lower Siang', feedsWhat: 'Live camera feed, SA map marker', credit: '(no credit on file)', provenance: 'simulated' },
   { hazard: 'Landslide', dataset: 'CCTV — CAM-02 Dirang–Tawang Rd', feedsWhat: 'Live camera feed, SA map marker', credit: '@NikhilReports via X', provenance: 'simulated' },
   { hazard: 'Landslide', dataset: 'CCTV — CAM-03 Subansiri dam', feedsWhat: 'Live camera feed, SA map marker', credit: 'Social media', provenance: 'simulated' },
-  { hazard: 'Landslide', dataset: 'Terrain survey CSV', feedsWhat: 'Slope failure locations, volume estimates', credit: 'GSI / APSAC', provenance: 'simulated', note: 'Not yet loaded' },
+  { hazard: 'Landslide', dataset: 'NRSC/ISRO Landslide Atlas — NRSC_India_Landslide_State_Summary.csv', feedsWhat: 'Gauge strip (AP: 7,689 mapped landslides; Monsoon 2014: 2,904, 2017: 4,709, Event: 76)', credit: 'NRSC / ISRO', provenance: 'simulated' },
 
   // ── Seismic ────────────────────────────────────────────────────────────────
   { hazard: 'Seismic', dataset: 'National Centre for Seismology (NCS)', feedsWhat: 'Earthquake magnitude, depth, epicentre, aftershock count', credit: 'Ministry of Earth Sciences / NCS', provenance: 'simulated', link: 'https://seismo.gov.in' },
@@ -66,7 +69,7 @@ const ALL_SOURCES: SourceRow[] = [
   { hazard: 'Seismic', dataset: 'CCTV — CAM-01 Yingkiong', feedsWhat: 'Live camera feed, SA map marker', credit: '@NikhilReports via X — simulated feed', provenance: 'simulated' },
   { hazard: 'Seismic', dataset: 'CCTV — CAM-02 Pangin (simulated)', feedsWhat: 'Live camera feed, SA map marker', credit: '(simulated — no real source)', provenance: 'simulated' },
   { hazard: 'Seismic', dataset: 'CCTV — CAM-03 Along (simulated)', feedsWhat: 'Camera feed (offline), SA map marker', credit: '(simulated — no real source)', provenance: 'simulated' },
-  { hazard: 'Seismic', dataset: 'Structural damage CSV', feedsWhat: 'Building-by-building tagging, casualty estimates', credit: 'NDMA / Urban Local Bodies', provenance: 'simulated', note: 'Not yet loaded' },
+  { hazard: 'Seismic', dataset: 'Historical earthquake database — data/raw/seismic/database.csv', feedsWhat: 'Historical epicentres on satellite layer (9 events M≥5.5, 1966–2009, lat 26.5–29.5°N, lon 91.5–96.5°E)', credit: 'USGS / NCS (compiled)', provenance: 'simulated' },
 ];
 
 const HAZARDS = ['All', 'Flood', 'Cyclone', 'Landslide', 'Seismic'] as const;
