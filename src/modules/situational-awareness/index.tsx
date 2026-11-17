@@ -834,9 +834,10 @@ export default function SituationalAwareness() {
                 />
               )}
               {selectedCameraId && (() => {
-                const camera = scenario.sensors.find((s) => s.id === selectedCameraId);
+                const cctvCams = scenario.sensors.filter((s) => s.kind === 'cctv').slice(0, CAM_HAS_VIDEO[hazardMode]);
+                const camera = cctvCams.find((s) => s.id === selectedCameraId) ?? scenario.sensors.find((s) => s.id === selectedCameraId);
                 return camera ? (
-                  <CctvFeedPanel hazard={hazardMode} camera={camera} lastFrameAt={fmtSimTime(liveAt)} onClose={() => setSelectedCameraId(null)} />
+                  <CctvFeedPanel key={camera.id} hazard={hazardMode} camera={camera} clipNumber={cctvCams.indexOf(camera) + 1} lastFrameAt={fmtSimTime(liveAt)} onClose={() => setSelectedCameraId(null)} />
                 ) : null;
               })()}
               {mapTarget && <EventFocusCard target={mapTarget} onReturnToLive={() => setFocusedEvent(null)} />}

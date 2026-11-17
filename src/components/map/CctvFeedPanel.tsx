@@ -4,8 +4,8 @@ import type { Sensor, HazardMode } from '@shared';
 
 /** Where a supplied exercise clip for a given camera would live — the operator drops files in here
  * named by the camera's own id; nothing here fabricates a clip (brief §5: "I will supply clips"). */
-function clipUrl(hazard: HazardMode, camera: Sensor): string {
-  return `/cctv/${hazard}/${camera.id}.mp4`;
+function clipUrl(hazard: HazardMode, clipNumber: number): string {
+  return `/cctv/${hazard}/cam${clipNumber}.mp4`;
 }
 
 /**
@@ -15,9 +15,9 @@ function clipUrl(hazard: HazardMode, camera: Sensor): string {
  * integration point for a real feed, rather than faking a live picture (brief §5).
  */
 export function CctvFeedPanel({
-  hazard, camera, lastFrameAt, owningAgency, onClose,
+  hazard, camera, clipNumber, lastFrameAt, owningAgency, onClose,
 }: {
-  hazard: HazardMode; camera: Sensor; lastFrameAt: string; owningAgency?: string; onClose: () => void;
+  hazard: HazardMode; camera: Sensor; clipNumber: number; lastFrameAt: string; owningAgency?: string; onClose: () => void;
 }) {
   const [clipMissing, setClipMissing] = useState(false);
   const online = camera.status === 'live';
@@ -28,7 +28,7 @@ export function CctvFeedPanel({
         {online ? <Video size={18} /> : <VideoOff size={18} />}
         <div>
           <div className="map-selected-asset-name">{camera.name}</div>
-          <div className="map-selected-asset-kind">{camera.id} · {online ? 'Online' : 'Offline'}</div>
+          <div className="map-selected-asset-kind">CCTV · {online ? 'Online' : 'Offline'}</div>
         </div>
         <button type="button" className="icon-btn sm" aria-label="Close" onClick={onClose}><X size={14} /></button>
       </div>
@@ -36,7 +36,7 @@ export function CctvFeedPanel({
       <div className="map-cctv-video-wrap">
         {!clipMissing ? (
           <video
-            className="map-cctv-video" src={clipUrl(hazard, camera)} controls muted loop
+            className="map-cctv-video" src={clipUrl(hazard, clipNumber)} autoPlay controls muted loop playsInline
             onError={() => setClipMissing(true)}
           />
         ) : (
