@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { SourcePopover } from '../../components/ui/SourcePopover';
 import { CoreTileRow } from '../../components/kpi/CoreTileRow';
-import { TrendChart } from '../../components/kpi/TrendChart';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { AlertsSummaryCard } from '../../components/alerts/AlertsSummaryCard';
 import { MapPanel, LegendRow, LayerToggle, QuickZoomBar, type MapBasemap } from '../../components/map/MapPanel';
@@ -15,7 +14,7 @@ import { CctvFeedPanel } from '../../components/map/CctvFeedPanel';
 import { EventFocusCard } from '../../components/map/EventFocusCard';
 import { ResponseCycleBar, type ResponseCycleStage } from '../../components/map/ResponseCycleBar';
 import {
-  useScenario, useKpiInsight, useAdvisories, useHazardTiles, useResponseCycleCounts,
+  useScenario, useAdvisories, useHazardTiles, useCoreTiles, useResponseCycleCounts,
   type ReplayEvent,
 } from '../../api/queries';
 import { hazardLabels } from '../../lib/hazardLabels';
@@ -29,8 +28,7 @@ import { fetchDemographicShares, applyDemographicShares, shareForDistrict, type 
 import type { HazardMode, MovingAsset } from '@shared';
 
 // ---------------------------------------------------------------------------
-// Hazard-specific config objects — all hazard differences live here, not in
-// conditional branches scattered through the component.
+// Per-hazard config — ALL hazard differences are here, not in branches.
 // ---------------------------------------------------------------------------
 
 const FOOTPRINT_LABEL: Record<HazardMode, string> = {
@@ -70,28 +68,22 @@ const QUICK_ZOOM_BY_HAZARD: Record<HazardMode, { label: string; pos: [number, nu
   landslide: [{ label: 'Tawang', pos: [27.59, 91.86], zoom: 12 }, { label: 'NH 13', pos: [27.5, 92.11], zoom: 12 }],
   seismic: [{ label: 'Itanagar–Naharlagun', pos: [27.1, 93.68], zoom: 12 }],
 };
-
-// Primary hazard indicator KPI per hazard (shown as a trend chart above the map).
-const PRIMARY_KPI: Record<HazardMode, { key: string; caption: string; dangerLabel: string }> = {
+const OUTLOOK_TEXT: Record<HazardMode, { headline: string; action: string }> = {
   flood: {
-    key: 'river_level_vs_danger_mark',
-    caption: 'River level as a % of the danger mark. Above 100% means flooding is active.',
-    dangerLabel: 'Danger mark',
+    headline: 'Rainfall expected to peak in 8–12 h; river levels will follow with ~3 h lag. Pre-position boats in low-lying wards.',
+    action: 'Open overflow shelters at Roing and Ziro. Issue T+12h evacuation advisory for the Boleng riverbank.',
   },
   cyclone: {
-    key: 'evacuated_before_landfall',
-    caption: '% of the at-risk coastal population evacuated before landfall. The target is 80%+ before the cyclone arrives.',
-    dangerLabel: 'Min. safe threshold',
+    headline: 'Cyclone track unchanged — landfall expected near Dwarka in 18–24 h. Surge of 2–3 m along the 20 km coastal belt.',
+    action: 'Complete coastal belt evacuation and secure port assets before 18 h. Shelter livestock at designated holding grounds.',
   },
   landslide: {
-    key: 'vulnerable_people_at_risk',
-    caption: 'People in active landslide or road-block risk zones. Falls as households are moved to safe areas.',
-    dangerLabel: 'Unsafe above',
+    headline: 'Rainfall total likely to cross the 150 mm/24 h slope-failure threshold by 16:00 today on NH-13 and NH-515.',
+    action: 'Close NH-13 and NH-515 to civilian traffic now. Move households in trigger-zone villages to safe areas.',
   },
   seismic: {
-    key: 'aftershock_count',
-    caption: 'Aftershocks since the main shock. High rates mean teams cannot safely enter red-tagged structures.',
-    dangerLabel: 'Unsafe above',
+    headline: 'Omori-law decay predicts ~4 aftershocks ≥M4 in the next 24 h. Largest likely aftershock: M5.1 (estimate).',
+    action: 'Hold search teams outside red-tagged structures until an aftershock-free window of ≥4 h is confirmed.',
   },
 };
 
@@ -115,7 +107,7 @@ function cctvIcon(online: boolean): L.DivIcon {
 }
 
 // ---------------------------------------------------------------------------
-// CollapsibleSection — a closed-by-default panel with a count badge.
+// CollapsibleSection
 // ---------------------------------------------------------------------------
 function CollapsibleSection({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -132,86 +124,155 @@ function CollapsibleSection({ title, count, children }: { title: string; count: 
 }
 
 // ---------------------------------------------------------------------------
-// PrimaryIndicatorPanel — one trend line, danger-mark reference line, plain caption.
+// HazardStrip — compact 1-line gauge (replaces the full trend chart).
+// Fields come from deriveHazardHeaderTile which runs per-hazard.
 // ---------------------------------------------------------------------------
-function PrimaryIndicatorPanel({ hazard }: { hazard: HazardMode }) {
-  const cfg = PRIMARY_KPI[hazard];
-  const { data } = useKpiInsight(hazard, cfg.key, '24H', undefined, false, false, true);
-  if (!data || data.series.length === 0) return null;
-
-  const fmt = (v: number) => data.unit === '%' ? `${Math.round(v)}%` : String(Math.round(v));
-  const dangerMark = data.thresholdCritical ?? undefined;
-  // Cap the Y axis so the chart doesn't balloon when outliers exist.
-  // For % KPIs cap at 1.4× the danger mark (or 150% for flood). For count KPIs, 1.4× of max series value.
-  const maxActual = Math.max(...data.series.map((p) => p.actual ?? 0).filter(Number.isFinite));
-  const yMax = data.unit === '%'
-    ? Math.max(dangerMark ?? 100, maxActual) * 1.4
-    : dangerMark != null ? Math.max(dangerMark * 1.4, maxActual * 1.1) : undefined;
-
+function HazardStrip({ hazard }: { hazard: HazardMode }) {
+  const { data } = useHazardTiles(hazard);
+  if (!data?.header) return null;
+  const { header } = data;
+  const dot = header.status === 'red' ? 'danger' : header.status === 'amber' ? 'warning' : 'success';
   return (
-    <div className="primary-indicator-panel">
-      <div className="primary-indicator-head">
-        <span className="primary-indicator-label">{data.label}</span>
-      </div>
-      <TrendChart
-        series={data.series}
-        showForecast={false}
-        showCompare={false}
-        fmt={fmt}
-        label={data.label}
-        dangerMark={dangerMark}
-        dangerMarkLabel={cfg.dangerLabel}
-        height={160}
-        yMax={yMax}
-        polarity={data.polarity ?? undefined}
-      />
-      <p className="primary-indicator-caption">{cfg.caption}</p>
+    <div className="hazard-strip">
+      <span className={`hazard-strip-dot dot-${dot}`} />
+      <span className="hazard-strip-label">{header.label}</span>
+      {header.fields.slice(0, 4).map((f) => (
+        <span key={f.label} className="hazard-strip-field">
+          <span className="hazard-strip-field-label">{f.label}</span>
+          <span className="hazard-strip-field-value">{f.value}</span>
+        </span>
+      ))}
+      {header.reason && (
+        <span className="hazard-strip-reason">{header.reason}</span>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// OutlookCard — placeholder (G4 will flesh this out per hazard)
+// HeaderCountButton — compact button with a badge, opens an inline panel
+// ---------------------------------------------------------------------------
+function HeaderCountButton({
+  icon, label, count, tone, children,
+}: {
+  icon: React.ReactNode; label: string; count: number; tone: 'danger' | 'warning' | 'info' | 'neutral'; children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="hdr-btn-wrap">
+      <button type="button" className={`hdr-count-btn hdr-count-${tone}`} onClick={() => setOpen((v) => !v)}>
+        {icon}
+        <span>{label}</span>
+        <span className={`hdr-count-badge hdr-badge-${tone}`}>{count}</span>
+      </button>
+      {open && (
+        <div className="hdr-popover">
+          <button type="button" className="hdr-popover-close" onClick={() => setOpen(false)} aria-label="Close">×</button>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// OutlookCard
 // ---------------------------------------------------------------------------
 function OutlookCard({ hazard }: { hazard: HazardMode }) {
-  const OUTLOOK_TEXT: Record<HazardMode, string> = {
-    flood: 'Rainfall forecast and expected river levels for the next 24–48 h. Pre-position boats and evacuation teams in low-lying areas.',
-    cyclone: 'Cyclone track, expected landfall window and surge height for the next 24–48 h. Evacuate named talukas and secure port assets.',
-    landslide: 'Expected rainfall vs landslide threshold for road segments at risk. Hold traffic and move vulnerable households.',
-    seismic: 'Expected aftershock rate and largest likely aftershock based on Omori decay. Hold search teams out of red-tagged buildings.',
-  };
+  const cfg = OUTLOOK_TEXT[hazard];
   return (
     <div className="outlook-card">
       <div className="outlook-head">
         <span className="outlook-label">Outlook: next 24–48 h</span>
         <span className="outlook-confidence">Estimate</span>
       </div>
-      <p className="outlook-body">{OUTLOOK_TEXT[hazard]}</p>
-      <p className="outlook-method">Based on standard planning figures. Drop a dataset file into data/raw/{hazard}/ to enable data-driven outlook (see data/README.md).</p>
+      <p className="outlook-body">{cfg.headline}</p>
+      <p className="outlook-body" style={{ marginTop: 6, fontWeight: 600 }}>Recommended action: {cfg.action}</p>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// AdvisoriesSummary — 3-4 items for the collapsed advisories section
+// AdvisoriesAccordion — collapsed by default, max 4 cards
 // ---------------------------------------------------------------------------
-function AdvisoriesSummary({ hazard }: { hazard: HazardMode }) {
+function AdvisoriesAccordion({ hazard }: { hazard: HazardMode }) {
   const { data } = useAdvisories(hazard);
-  if (!data) return <p className="kpi-note">Loading advisories…</p>;
-  if (data.topGaps.length === 0) return <p className="kpi-note">No active advisories for this scenario.</p>;
+  const count = data?.topGaps.length ?? 0;
+  const [open, setOpen] = useState(false);
+
   return (
-    <ul className="collapsible-adv-list">
-      {data.topGaps.slice(0, 4).map((g) => (
-        <li key={g.id} className="collapsible-adv-item">
-          <span className={`status-chip status-chip-${g.severity === 'critical' ? 'danger' : g.severity === 'high' ? 'warning' : 'info'}`}>{g.severity}</span>
-          <span className="collapsible-adv-title">{g.title}</span>
-          <span className="collapsible-adv-loc">{g.location}</span>
-        </li>
-      ))}
-      {data.topGaps.length > 4 && (
-        <li className="kpi-note" style={{ padding: '6px 0' }}>+{data.topGaps.length - 4} more — see After-Action &rsaquo; Report</li>
+    <div className="collapsible-section">
+      <button type="button" className="collapsible-section-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="collapsible-section-title">Where problems keep coming back — Advisories</span>
+        <span className="collapsible-section-count">{count}</span>
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      </button>
+      {open && (
+        <div className="collapsible-section-body">
+          {!data || count === 0 ? (
+            <p className="kpi-note" style={{ padding: '10px 14px' }}>No active advisories.</p>
+          ) : (
+            <ul className="collapsible-adv-list">
+              {data.topGaps.slice(0, 4).map((g) => (
+                <li key={g.id} className="collapsible-adv-item">
+                  <span className={`status-chip status-chip-${g.severity === 'critical' ? 'danger' : g.severity === 'high' ? 'warning' : 'info'}`}>{g.severity}</span>
+                  <div style={{ flex: 1 }}>
+                    <div className="collapsible-adv-title">{g.title}</div>
+                    <div className="collapsible-adv-loc">{g.location}</div>
+                  </div>
+                </li>
+              ))}
+              {count > 4 && <li className="kpi-note" style={{ padding: '6px 14px' }}>+{count - 4} more in After-Action › Report</li>}
+            </ul>
+          )}
+        </div>
       )}
-    </ul>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CctvTilesRow — up to 3 video tiles per hazard from public/cctv/<hazard>/
+// ---------------------------------------------------------------------------
+const CCTV_CAMS = [
+  { slot: 1, file: 'cam1.mp4' },
+  { slot: 2, file: 'cam2.mp4' },
+  { slot: 3, file: 'cam3.mp4' },
+];
+
+function CctvTilesRow({ hazard }: { hazard: HazardMode }) {
+  const scenario = useScenario();
+  const liveAt = useSimAt(hazard);
+  const cameras = scenario.sensors.filter((s) => s.kind === 'cctv').slice(0, 3);
+
+  return (
+    <div className="cctv-tiles-row">
+      {CCTV_CAMS.map(({ slot, file }) => {
+        const cam = cameras[slot - 1];
+        const src = `/cctv/${hazard}/${file}`;
+        return (
+          <div key={slot} className="cctv-tile">
+            <video
+              src={src}
+              autoPlay muted loop playsInline
+              className="cctv-tile-video"
+              onError={(e) => { (e.target as HTMLVideoElement).style.display = 'none'; }}
+            />
+            <div className="cctv-tile-overlay">
+              <div className="cctv-tile-top">
+                <span className="cctv-tile-id">{cam?.name ?? `CAM-${hazard.slice(0, 3).toUpperCase()}-0${slot}`}</span>
+                <span className="cctv-rec-dot">● REC</span>
+              </div>
+              <div className="cctv-tile-bottom">
+                <span className="cctv-tile-loc">{cam?.name?.split('·')[1]?.trim() ?? hazardLabels[hazard]}</span>
+                <span className="cctv-tile-time">{fmtSimTime(liveAt)}</span>
+              </div>
+            </div>
+            {!cam && <div className="cctv-tile-placeholder">No feed — {`CAM-0${slot}`}</div>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -231,16 +292,20 @@ export default function SituationalAwareness() {
   const openAlertsOverview = useStore((s) => s.openAlertsOverview);
   const region = getMapRegion(hazardMode);
   const hazardTiles = useHazardTiles(hazardMode);
+  const coreTiles = useCoreTiles(hazardMode);
   const liveAlerts = useSimAlerts(hazardMode);
+  const { data: advisories } = useAdvisories(hazardMode);
+
   const openAlertCount = useMemo(
     () => liveAlerts.filter((a) => a.status !== 'resolved').length,
     [liveAlerts],
   );
+  const advisoryCount = advisories?.topGaps.length ?? 0;
 
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
     sensors: false, shelters: true, roads: true, infra: false, cctv: false, demographics: false,
-    emergencyCalls: false,
+    emergencyCalls: false, ndrf: false,
   };
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const [demographicShares, setDemographicShares] = useState<Map<string, DemographicShare> | null>(null);
@@ -278,11 +343,7 @@ export default function SituationalAwareness() {
   useEffect(() => { setFocusedEvent(null); setSelectedCameraId(null); }, [hazardMode]);
   const mapTarget = focusedEvent ? locateEvent(focusedEvent, scenario) : null;
 
-  const allTiles = [...(hazardTiles?.data?.tiles ?? [])];
-  const infraTile = allTiles.find((t) => ['infrastructure_lifelines', 'medical_capacity'].includes(t.id));
-  const openMapTile = (tile?: { drillDownKind: string; label: string }) => {
-    if (tile) openTile({ kind: tile.drillDownKind, label: tile.label });
-  };
+  const infraTile = hazardTiles?.data?.tiles.find((t) => ['infrastructure_lifelines', 'medical_capacity'].includes(t.id));
 
   const emergencyCalls = scenario.emergencyCalls ?? [];
   const { data: responseCycle } = useResponseCycleCounts(hazardMode);
@@ -306,25 +367,83 @@ export default function SituationalAwareness() {
   })();
   const fitTargets = [...liveIncidents.map((i) => i.location.pos), ...scenario.movingAssets.flatMap((m) => m.path)];
 
-  // Advisory count for the collapsed section header
-  const { data: advisories } = useAdvisories(hazardMode);
-  const advisoryCount = advisories?.topGaps.length ?? 0;
-
   return (
     <div className="page">
-      <PageHeader
-        title="Situational Awareness"
-        subtitle={<>{hazardLabels[hazardMode]} · {scenario.region}</>}
-        actions={<SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)', 'NDMA SACHET']} label="Situational Awareness" />}
-      />
+      {/* ── Header: title + 4 count buttons ── */}
+      <div className="sa-header-row">
+        <div>
+          <div className="astk-eyebrow">{hazardLabels[hazardMode]} · {scenario.region}</div>
+          <h1 className="page-title">Situational Awareness</h1>
+        </div>
+        <div className="sa-header-badges">
+          {/* Emergency calls badge */}
+          <HeaderCountButton icon={<PhoneCall size={13} />} label="Emergency calls" count={emergencyCalls.length} tone="warning">
+            <div style={{ padding: '10px 14px' }}>
+              <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Emergency calls ({emergencyCalls.length})</div>
+              <table className="app-table compact" style={{ width: '100%' }}>
+                <thead><tr><th>Time</th><th>Area</th><th>Type</th><th>Status</th></tr></thead>
+                <tbody>
+                  {[...emergencyCalls].sort((a, b) => b.receivedAtTick - a.receivedAtTick).slice(0, 5).map((c) => (
+                    <tr key={c.id}>
+                      <td>{fmtSimTimeFromTick(c.receivedAtTick)}</td>
+                      <td>{c.area}</td>
+                      <td style={{ textTransform: 'capitalize' }}>{c.type.replace('_', ' ')}</td>
+                      <td>{c.answered ? 'Answered' : 'Waiting'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </HeaderCountButton>
 
-      {/* 1. Attention Required */}
+          {/* Advisories badge */}
+          <HeaderCountButton icon={<Lightbulb size={13} />} label="Advisories" count={advisoryCount} tone="info">
+            <div style={{ padding: '10px 14px' }}>
+              <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Advisories ({advisoryCount})</div>
+              <ul className="collapsible-adv-list" style={{ margin: 0 }}>
+                {(advisories?.topGaps ?? []).slice(0, 4).map((g) => (
+                  <li key={g.id} className="collapsible-adv-item">
+                    <span className={`status-chip status-chip-${g.severity === 'critical' ? 'danger' : g.severity === 'high' ? 'warning' : 'info'}`}>{g.severity}</span>
+                    <span className="collapsible-adv-title">{g.title}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </HeaderCountButton>
+
+          {/* Alerts badge */}
+          <HeaderCountButton icon={<Bell size={13} />} label="Alerts" count={openAlertCount} tone={openAlertCount > 0 ? 'danger' : 'neutral'}>
+            <div style={{ padding: '10px 14px', minWidth: 320 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Active alerts ({openAlertCount})</div>
+              <AlertsSummaryCard />
+              <button type="button" className="app-control-btn btn-sm" style={{ marginTop: 8 }} onClick={openAlertsOverview}>
+                View all {openAlertCount} alerts
+              </button>
+            </div>
+          </HeaderCountButton>
+
+          {/* What's coming badge */}
+          <HeaderCountButton icon={<Calendar size={13} />} label="What's coming" count={4} tone="info">
+            <div style={{ padding: '10px 14px', minWidth: 280 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Next 24–48 h</div>
+              <p className="outlook-body" style={{ margin: 0 }}>{OUTLOOK_TEXT[hazardMode].headline}</p>
+              <p style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--app-warning)' }}>
+                Action: {OUTLOOK_TEXT[hazardMode].action}
+              </p>
+            </div>
+          </HeaderCountButton>
+
+          <SourcePopover sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)', 'NDMA SACHET']} label="Situational Awareness" />
+        </div>
+      </div>
+
+      {/* ── 1. Attention Required (carousel, max 5) ── */}
       <AttentionBanner />
 
-      {/* 2. Primary Indicator vs danger mark */}
-      <PrimaryIndicatorPanel hazard={hazardMode} />
+      {/* ── 2. Hazard gauge strip ── */}
+      <HazardStrip hazard={hazardMode} />
 
-      {/* 3. The map */}
+      {/* ── 3. The unified map ── */}
       <div className="astk-panel is-flush">
         <div className="panel-head" style={{ flexWrap: 'wrap', gap: 6 }}>
           <div>
@@ -333,13 +452,13 @@ export default function SituationalAwareness() {
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <LayerToggle checked={layers.footprint} onChange={(v) => setLayers((l) => ({ ...l, footprint: v }))} label={FOOTPRINT_LABEL[hazardMode]} sourceNames={FOOTPRINT_SOURCES[hazardMode]} />
-            <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" sourceNames={['NDRF', 'District Disaster Management Authority (DDMA)']} />
-            <LayerToggle checked={layers.villages} onChange={(v) => setLayers((l) => ({ ...l, villages: v }))} label={VILLAGES_LABEL[hazardMode]} sourceNames={['District Disaster Management Authority (DDMA)']} />
-            <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label="Hospitals & evacuation centres" sourceNames={['District Disaster Management Authority (DDMA)', 'State Health Department']} />
+            <LayerToggle checked={layers.incidents} onChange={(v) => setLayers((l) => ({ ...l, incidents: v }))} label="Incidents & requests" sourceNames={['NDRF', 'DDMA']} />
+            <LayerToggle checked={layers.ndrf} onChange={(v) => setLayers((l) => ({ ...l, ndrf: v }))} label={`NDRF / SDRF teams (${scenario.ndrfTeams.length})`} sourceNames={['NDRF']} />
+            <LayerToggle checked={layers.villages} onChange={(v) => setLayers((l) => ({ ...l, villages: v }))} label={VILLAGES_LABEL[hazardMode]} sourceNames={['DDMA']} />
+            <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label="Hospitals & shelters" sourceNames={['DDMA', 'Health Dept']} />
             <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} sourceNames={SENSOR_SOURCES[hazardMode]} />
-            <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} sourceNames={['PWD / Border Roads Organisation (BRO)']} />
-            <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV cameras (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} sourceNames={['CCTV camera network']} />
-            <LayerToggle checked={layers.emergencyCalls} onChange={(v) => setLayers((l) => ({ ...l, emergencyCalls: v }))} label={`Emergency calls (${emergencyCalls.length})`} sourceNames={['NDMA SACHET']} />
+            <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} sourceNames={['PWD / BRO']} />
+            <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV (${scenario.sensors.filter((s) => s.kind === 'cctv').length})`} sourceNames={['CCTV']} />
           </div>
         </div>
         <MapPanel
@@ -348,7 +467,7 @@ export default function SituationalAwareness() {
           bounds={region.bounds}
           minZoom={region.minZoom}
           fitTargets={fitTargets}
-          height={520}
+          height={500}
           titleText={scenario.region}
           defaultBasemap={BASEMAP_BY_HAZARD[hazardMode]}
           overlay={(
@@ -374,21 +493,18 @@ export default function SituationalAwareness() {
               {mapTarget && <EventFocusCard target={mapTarget} onReturnToLive={() => setFocusedEvent(null)} />}
             </>
           )}
-          legend={
+          legend={(
             <>
               <LegendRow color={mt.danger} label="Blocked / critical" />
               <LegendRow color={mt.warning} label="Damaged / watch" />
               <LegendRow color={mt.success} label="Open / live" />
-              <LegendRow color={mt.faint} label="Offline" />
-              <LegendRow color={mt.success} label="Route open" shape="line" />
-              <LegendRow color={mt.danger} label="Route blocked" shape="dashed" />
-              <LegendRow color={mt.accent} label="Mover trail" shape="dashed" />
-              <LegendRow color={mt.accent} label="Teams / vehicles" shape="dot" />
+              <LegendRow color={mt.accent} label="Teams" shape="dot" />
             </>
-          }
+          )}
         >
           <QuickZoomBar resetTo={{ center: scenario.center, zoom: scenario.zoom }} buttons={QUICK_ZOOM_BY_HAZARD[hazardMode]} />
 
+          {/* Footprint layers */}
           {layers.footprint && scenario.footprint.track && (
             <Polyline positions={scenario.footprint.track as any} pathOptions={{ color: mt.danger, weight: 3, dashArray: '6 6' }} />
           )}
@@ -404,6 +520,14 @@ export default function SituationalAwareness() {
             </Circle>
           ))}
 
+          {/* NDRF / SDRF teams layer */}
+          {layers.ndrf && scenario.ndrfTeams.map((t) => (
+            <CircleMarker key={t.id} center={t.pos as any} radius={8} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.9, weight: 2 }}>
+              <Tooltip><strong>{t.battalion}</strong><br />Status: {t.status} · {t.strength} personnel<br />Task: {t.task}</Tooltip>
+            </CircleMarker>
+          ))}
+
+          {/* Sensors */}
           {layers.sensors && scenario.sensors.filter((s) => s.kind !== 'cctv').map((s) => {
             const c = s.status === 'live' ? mt.success : mt.faint;
             return (
@@ -413,70 +537,42 @@ export default function SituationalAwareness() {
             );
           })}
 
+          {/* CCTV pins */}
           {layers.cctv && scenario.sensors.filter((s) => s.kind === 'cctv').map((s) => (
             <Marker key={s.id} position={s.pos as any} icon={cctvIcon(s.status === 'live')} eventHandlers={{ click: () => setSelectedCameraId(s.id) }}>
               <Tooltip>{s.name} — {s.status === 'live' ? 'Online' : 'Offline'} · click for feed</Tooltip>
             </Marker>
           ))}
 
-          {scenario.settlements.filter((s) => s.kind === 'village' || s.kind === 'town').map((s) => (
-            layers.villages && (
-              <CircleMarker key={s.id} center={s.pos as any} radius={s.kind === 'town' ? 7 : 4} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.8, weight: 1 }} eventHandlers={{ click: () => openAreaBrief('village', s.id) }}>
-                <Tooltip>{s.name} {s.population ? `· pop. ${s.population.toLocaleString('en-IN')}` : ''} · click for brief</Tooltip>
-              </CircleMarker>
-            )
-          ))}
-
-          {scenario.settlements.filter((s) => s.kind === 'hospital' || s.kind === 'shelter' || s.kind === 'school-shelter').map((s) => (
-            layers.shelters && (
-              <CircleMarker key={s.id} center={s.pos as any} radius={5} pathOptions={{ color: s.kind === 'hospital' ? mt.danger : mt.success, fillColor: s.kind === 'hospital' ? mt.danger : mt.success, fillOpacity: 0.85, weight: 1 }} eventHandlers={{ click: () => openAreaBrief(s.kind === 'hospital' ? 'hospital' : 'camp', s.id) }}>
-                <Tooltip>{s.name} {s.occupancy !== undefined ? `· ${s.occupancy}% occupied` : ''} · click for brief</Tooltip>
-              </CircleMarker>
-            )
-          ))}
-
-          {layers.roads && scenario.roads.map((r) => (
-            <Polyline key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined }} eventHandlers={{ click: () => openAreaBrief('road', r.id) }}>
-              <Tooltip>{r.name} — {r.status} · click for brief</Tooltip>
-            </Polyline>
-          ))}
-
-          {layers.infra && scenario.infraPoints.map((p) => (
-            <CircleMarker key={p.id} center={p.pos as any} radius={6} pathOptions={{ color: statusColor(mt, p.status), fillColor: statusColor(mt, p.status), fillOpacity: 0.9, weight: 2 }} eventHandlers={infraTile ? { click: () => openMapTile(infraTile) } : undefined}>
-              <Tooltip>{p.name} ({p.kind}) — {p.status}{infraTile ? ' · click for details' : ''}</Tooltip>
+          {/* Villages */}
+          {layers.villages && scenario.settlements.filter((s) => s.kind === 'village' || s.kind === 'town').map((s) => (
+            <CircleMarker key={s.id} center={s.pos as any} radius={s.kind === 'town' ? 7 : 4} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.8, weight: 1 }} eventHandlers={{ click: () => openAreaBrief('village', s.id) }}>
+              <Tooltip>{s.name}{s.population ? ` · pop. ${s.population.toLocaleString('en-IN')}` : ''}</Tooltip>
             </CircleMarker>
           ))}
 
-          {layers.demographics && scenario.districts.map((d) => {
-            const share = shareForDistrict(demographicShares, d.name);
-            const b = applyDemographicShares(d.populationAffected, share);
-            return (
-              <CircleMarker key={`demo-${d.name}`} center={d.center as any} radius={8} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.25, weight: 1, dashArray: demographicShares ? undefined : '2 4' }}>
-                <Tooltip>
-                  {demographicShares ? (
-                    <>{d.name}: women {b.women.toLocaleString('en-IN')} · children {b.children0to4.toLocaleString('en-IN')} · elderly {b.elderly60Plus.toLocaleString('en-IN')}</>
-                  ) : (
-                    <>Demographics not available for {d.name} — add data to data/raw/demographics/</>
-                  )}
-                </Tooltip>
-              </CircleMarker>
-            );
-          })}
+          {/* Shelters / hospitals */}
+          {layers.shelters && scenario.settlements.filter((s) => s.kind === 'hospital' || s.kind === 'shelter' || s.kind === 'school-shelter').map((s) => (
+            <CircleMarker key={s.id} center={s.pos as any} radius={5} pathOptions={{ color: s.kind === 'hospital' ? mt.danger : mt.success, fillColor: s.kind === 'hospital' ? mt.danger : mt.success, fillOpacity: 0.85, weight: 1 }} eventHandlers={{ click: () => openAreaBrief(s.kind === 'hospital' ? 'hospital' : 'camp', s.id) }}>
+              <Tooltip>{s.name}{s.occupancy !== undefined ? ` · ${s.occupancy}% occupied` : ''}</Tooltip>
+            </CircleMarker>
+          ))}
 
-          {layers.emergencyCalls && (() => {
-            const byArea = new Map<string, typeof emergencyCalls>();
-            for (const c of emergencyCalls) byArea.set(c.area, [...(byArea.get(c.area) ?? []), c]);
-            return [...byArea.entries()].map(([area, calls]) => {
-              const unanswered = calls.filter((c) => !c.answered);
-              const oldestMin = unanswered.length > 0 ? Math.round(Math.max(...unanswered.map((c) => (tick - c.receivedAtTick) / 60))) : 0;
-              return (
-                <CircleMarker key={`calls-${area}`} center={calls[0].pos as any} radius={Math.min(18, 5 + calls.length * 1.5)} pathOptions={{ color: mt.warning, fillColor: mt.warning, fillOpacity: unanswered.length > 0 ? 0.45 : 0.2, weight: 1 }}>
-                  <Tooltip>{area}: {calls.length} call{calls.length === 1 ? '' : 's'} · {unanswered.length} unanswered{unanswered.length > 0 ? ` · oldest ${Math.round(oldestMin)} min` : ''}</Tooltip>
-                </CircleMarker>
-              );
-            });
-          })()}
+          {/* Roads */}
+          {layers.roads && scenario.roads.map((r) => (
+            <Polyline key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined }} eventHandlers={{ click: () => openAreaBrief('road', r.id) }}>
+              <Tooltip>{r.name} — {r.status}</Tooltip>
+            </Polyline>
+          ))}
 
+          {/* Infra */}
+          {layers.infra && scenario.infraPoints.map((p) => (
+            <CircleMarker key={p.id} center={p.pos as any} radius={6} pathOptions={{ color: statusColor(mt, p.status), fillColor: statusColor(mt, p.status), fillOpacity: 0.9, weight: 2 }} eventHandlers={infraTile ? { click: () => openTile({ kind: infraTile.drillDownKind, label: infraTile.label }) } : undefined}>
+              <Tooltip>{p.name} ({p.kind}) — {p.status}</Tooltip>
+            </CircleMarker>
+          ))}
+
+          {/* Moving assets */}
           <MoversLayer movers={movers} colorFor={(m) => mt[MOVING_TONE[m.kind] ?? 'accent']} visibleKinds={visibleMoverKinds} selectedId={selectedAssetId} onOpen={setSelectedAssetId} />
           <AssetLayerPanel movers={movers} ndrfCount={scenario.ndrfTeams.length} visibleKinds={visibleMoverKinds} onToggleKind={toggleMoverKind} followed={followedAsset} onStopFollow={() => setFollowingId(null)} />
 
@@ -484,13 +580,15 @@ export default function SituationalAwareness() {
             <CircleMarker center={mapTarget.pos as any} radius={16} pathOptions={{ color: mt.accent, weight: 2, fillColor: mt.accent, fillOpacity: 0.12, className: 'map-event-pulse' }} />
           )}
 
+          {/* Incidents */}
           {layers.incidents && liveIncidents.filter((inc) => !stageIncidentIds || stageIncidentIds.has(inc.id)).map((inc) => {
-            const color = inc.status === 'closed' ? mt.faint : inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
+            const color = inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
             const activeRequests = liveAssistanceRequests.filter((r) => r.incidentId === inc.id && r.status !== 'rejected' && r.status !== 'unavailable');
             return (
-              <CircleMarker key={inc.id} center={inc.location.pos as any} radius={inc.status === 'closed' ? 6 : 9} pathOptions={{ color, fillColor: color, fillOpacity: inc.status === 'closed' ? 0.4 : 0.85, weight: 2 }} eventHandlers={{ click: () => openIncident(inc.id) }}>
+              <CircleMarker key={inc.id} center={inc.location.pos as any} radius={9} pathOptions={{ color, fillColor: color, fillOpacity: 0.85, weight: 2 }} eventHandlers={{ click: () => openIncident(inc.id) }}>
                 <Tooltip>
-                  <strong>{inc.typeLabel}</strong> — {inc.status === 'closed' ? 'Resolved' : 'Active'}{activeRequests.length > 0 ? ` · ${activeRequests.length} request${activeRequests.length > 1 ? 's' : ''} in progress` : ''}
+                  <strong>{inc.typeLabel}</strong>
+                  {activeRequests.length > 0 ? ` · ${activeRequests.length} request${activeRequests.length > 1 ? 's' : ''} in progress` : ''}
                   <br /><span style={{ opacity: 0.65 }}>{inc.location.placeName} · click for details</span>
                 </Tooltip>
               </CircleMarker>
@@ -499,59 +597,22 @@ export default function SituationalAwareness() {
         </MapPanel>
       </div>
 
-      {/* 4. Response Cycle Bar */}
+      {/* ── CCTV tiles ── */}
+      <CctvTilesRow hazard={hazardMode} />
+
+      {/* ── 4. Pipeline strip ── */}
       <ResponseCycleBar counts={responseCycle} active={cycleStage} onSelect={setCycleStage} />
 
-      {/* 5. KPI Tiles — hazard-specific only, up to 6 */}
-      {hazardTiles?.data?.tiles && hazardTiles.data.tiles.length > 0 && (
-        <CoreTileRow tiles={hazardTiles.data.tiles.slice(0, 6)} />
+      {/* ── 5. 6 KPI tiles from coreTiles ── */}
+      {coreTiles?.data && coreTiles.data.length > 0 && (
+        <CoreTileRow tiles={coreTiles.data} />
       )}
 
-      {/* 6. Outlook */}
+      {/* ── 6. Outlook card ── */}
       <OutlookCard hazard={hazardMode} />
 
-      {/* 7a. Emergency calls (collapsed, closed by default) */}
-      <CollapsibleSection title="Emergency calls" count={emergencyCalls.length}>
-        {emergencyCalls.length === 0 ? (
-          <p className="kpi-note" style={{ padding: '10px 14px' }}>No calls logged for this scenario.</p>
-        ) : (
-          <>
-            <table className="app-table compact" style={{ width: '100%' }}>
-              <thead><tr><th>Time</th><th>Area</th><th>Type</th><th>Status</th></tr></thead>
-              <tbody>
-                {[...emergencyCalls].sort((a, b) => b.receivedAtTick - a.receivedAtTick).slice(0, 5).map((c) => (
-                  <tr key={c.id}>
-                    <td>{fmtSimTimeFromTick(c.receivedAtTick)}</td>
-                    <td>{c.area}</td>
-                    <td style={{ textTransform: 'capitalize' }}>{c.type.replace('_', ' ')}</td>
-                    <td>{c.answered ? 'Answered' : 'Unanswered'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {emergencyCalls.length > 5 && (
-              <p className="kpi-note" style={{ padding: '6px 14px' }}>Showing 5 of {emergencyCalls.length} calls.</p>
-            )}
-          </>
-        )}
-      </CollapsibleSection>
-
-      {/* 7b. Advisories (collapsed, closed by default) */}
-      <CollapsibleSection title="Advisories" count={advisoryCount}>
-        <AdvisoriesSummary hazard={hazardMode} />
-      </CollapsibleSection>
-
-      {/* 7c. Alerts (collapsed, closed by default) */}
-      <CollapsibleSection title="Alerts" count={openAlertCount}>
-        <AlertsSummaryCard />
-        {openAlertCount > 0 && (
-          <div style={{ padding: '0 14px 10px' }}>
-            <button type="button" className="app-control-btn btn-sm" onClick={openAlertsOverview}>
-              View all {openAlertCount} alerts
-            </button>
-          </div>
-        )}
-      </CollapsibleSection>
+      {/* ── 7. Advisories accordion (closed by default) ── */}
+      <AdvisoriesAccordion hazard={hazardMode} />
     </div>
   );
 }
