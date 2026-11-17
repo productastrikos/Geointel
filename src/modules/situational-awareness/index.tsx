@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar, Info }
 import { PageHeader } from '../../components/layout/PageHeader';
 import { CoreTileRow } from '../../components/kpi/CoreTileRow';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
+import { ResponsePlanCard } from '../../components/response-plan/ResponsePlanCard';
 import { MapPanel, LegendRow, LayerToggle, QuickZoomBar, type MapBasemap } from '../../components/map/MapPanel';
 import { MoversLayer, AssetLayerPanel } from '../../components/map/MoversLayer';
 import { SelectedAssetCard } from '../../components/map/SelectedAssetCard';
@@ -618,6 +619,9 @@ export default function SituationalAwareness() {
 
       {/* ── 1. Attention Required (carousel, max 5) ── */}
       <AttentionBanner />
+
+      {/* ── 1b. AI Response Plan ── */}
+      <ResponsePlanCard hazard={hazardMode} mode="live" onStageChange={setCycleStage} />
 
       {/* ── 2. Hazard gauge strip ── */}
       <HazardStrip hazard={hazardMode} />

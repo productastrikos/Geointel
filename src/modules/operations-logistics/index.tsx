@@ -1,20 +1,19 @@
 import { useState } from 'react';
 import { InterAgencyPanel } from '../../components/operations/InterAgencyPanel';
 import { SourcePopover } from '../../components/ui/SourcePopover';
-import { Check, Boxes, ListChecks, CheckCircle2, Gauge, Truck, Clock3, Route as RouteIcon, Ban, Stethoscope, HeartHandshake, MapPinOff, PlaneTakeoff, Home, Zap, Handshake, MessageSquare, Construction } from 'lucide-react';
+import { ListChecks, CheckCircle2, Gauge, Truck, Clock3, Route as RouteIcon, Ban, Stethoscope, HeartHandshake, MapPinOff, PlaneTakeoff, Home, Zap, Handshake, MessageSquare, Construction } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Panel, ProgressBar, StatusChip, EmptyState } from '../../components/ui/Primitives';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { AdvisoryStrip } from '../../components/advisory/AdvisoryStrip';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
+import { ResponsePlanCard } from '../../components/response-plan/ResponsePlanCard';
 import { useScenario, useModuleKpis } from '../../api/queries';
 import { partitionKpis } from '../../lib/kpiTiers';
-import { useBuildPlan, type PlanSuggestion } from './queries';
 import { useStore } from '../../store/uiStore';
 import { useNavigate } from 'react-router-dom';
 import { Map } from 'lucide-react';
-import { useCan } from '../../auth/authStore';
 import { fmtSimTime } from '../../lib/format';
 
 const KPI_ICON: Record<string, any> = {
@@ -30,30 +29,12 @@ const KPI_ICON: Record<string, any> = {
 export default function Operations() {
   const scenario = useScenario();
   const hazardMode = useStore((s) => s.hazardMode);
-  const pushToast = useStore((s) => s.pushToast);
   const navigate = useNavigate();
-  const [need, setNeed] = useState('Boats');
-  const [plan, setPlan] = useState<PlanSuggestion | null>(null);
-  const [accepted, setAccepted] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
 
-  const canPlan = useCan('buildPlan');
-  const buildPlan = useBuildPlan();
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'operations');
 
   const { headline: headlineKpis, operational: operationalKpis } = partitionKpis(moduleKpis ?? [], 999);
-  const worstDistrict = [...scenario.districts].sort((a, b) => (b.severity === 'critical' ? 1 : 0) - (a.severity === 'critical' ? 1 : 0))[0];
-  const targetPos = worstDistrict?.center ?? scenario.center;
-
-  function proposePlan() {
-    buildPlan.mutate(
-      { scenarioHazard: hazardMode, need, targetLat: targetPos[0], targetLng: targetPos[1] },
-      {
-        onSuccess: (data) => { setPlan(data); setAccepted(false); },
-        onError: (err) => pushToast({ tone: 'warning', title: 'No match found', body: err instanceof Error ? err.message : 'Try a different need.' }),
-      },
-    );
-  }
 
   return (
     <div className="page">
@@ -71,37 +52,8 @@ export default function Operations() {
       <AttentionBanner module="operations" />
       <AdvisoryStrip pageId="operations" module="operations" />
 
-      {/* Plan builder — compact inline row, before KPIs */}
-      {canPlan && (
-        <div className="astk-panel" style={{ padding: '10px 14px' }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--app-text-muted)', flexShrink: 0 }}>Plan builder</span>
-            <select className="app-select" style={{ flex: '1 1 180px', maxWidth: 220 }} value={need} onChange={(e) => setNeed(e.target.value)}>
-              {[...new Set(scenario.assets.map((a) => a.category))].map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <button className="app-primary-btn btn-sm" onClick={proposePlan} disabled={buildPlan.isPending} type="button">
-              {buildPlan.isPending ? <span className="app-spinner" /> : 'Propose plan'}
-            </button>
-            {plan && (
-              <>
-                <span style={{ fontSize: 12, color: 'var(--app-text)' }}><strong>{plan.assetName}</strong></span>
-                <span style={{ fontSize: 11, color: 'var(--app-text-muted)' }}>{plan.distanceKm} km · ~{plan.etaHours}h ETA</span>
-                {!accepted ? (
-                  <>
-                    <button className="app-primary-btn btn-sm" onClick={() => { setAccepted(true); pushToast({ tone: 'success', title: 'Plan accepted', body: `${plan.assetName} tasked toward ${worstDistrict?.name ?? 'the affected area'}.` }); }} type="button"><Check size={11} /> Accept</button>
-                    <button className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness?preset=routes-convoys')} type="button"><Map size={11} /> Show on map</button>
-                  </>
-                ) : (
-                  <>
-                    <span className="status-chip status-chip-success"><Check size={10} /> Accepted</span>
-                    <button className="app-control-btn btn-sm" onClick={() => navigate('/situational-awareness?preset=routes-convoys')} type="button"><Map size={11} /> Show on map</button>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Response Plan — AI-assisted */}
+      <ResponsePlanCard hazard={hazardMode} mode="log" />
 
       <div className="page-ops-wrap">
         {operationalKpis.length > 0 && (

@@ -2207,6 +2207,41 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
     animation:none !important;
   }
 }
+
+/* ── Response Plan Card ── */
+.rplan-card { padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+.rplan-step-row { display:flex; align-items:center; gap:8px; font-size:12px; }
+.rplan-spinner { width:14px; height:14px; border:2px solid var(--app-border); border-top-color:var(--app-accent); border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
+.rplan-trigger-bar { display:flex; align-items:center; gap:8px; padding:8px 10px; background:var(--app-surface-raised); border-radius:6px; border-left:3px solid var(--app-danger); font-size:12px; }
+.rplan-trigger-label { font-weight:600; flex:1; }
+.rplan-routes { display:flex; flex-direction:column; gap:5px; }
+.rplan-route-row { display:flex; align-items:center; gap:7px; padding:7px 10px; border:1px solid var(--app-border); border-radius:6px; cursor:pointer; transition:background 0.12s; font-size:11.5px; }
+.rplan-route-row:hover:not(.is-unavailable) { background:var(--app-surface-raised); }
+.rplan-route-row.is-selected { border-color:var(--app-accent); background:color-mix(in srgb,var(--app-accent) 8%,transparent); }
+.rplan-route-row.is-unavailable { opacity:0.5; cursor:default; }
+.rplan-route-mode { font-weight:700; min-width:155px; }
+.rplan-route-via { color:var(--app-text-muted); flex:1; font-size:11px; }
+.rplan-route-eta { font-weight:600; white-space:nowrap; }
+.rplan-route-cap { color:var(--app-text-faint); font-size:10.5px; white-space:nowrap; }
+.rplan-rec-chip { background:var(--app-success); color:#fff; border-radius:4px; padding:1px 6px; font-size:10px; font-weight:700; white-space:nowrap; flex-shrink:0; }
+.rplan-risk-chip { border-radius:4px; padding:1px 6px; font-size:10px; font-weight:600; white-space:nowrap; flex-shrink:0; }
+.rplan-risk-low { background:color-mix(in srgb,var(--app-success) 18%,transparent); color:var(--app-success); }
+.rplan-risk-medium { background:color-mix(in srgb,var(--app-warning) 18%,transparent); color:var(--app-warning); }
+.rplan-risk-high { background:color-mix(in srgb,var(--app-danger) 18%,transparent); color:var(--app-danger); font-size:9.5px; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rplan-why { font-size:11px; color:var(--app-text-muted); padding:5px 10px; background:var(--app-surface-raised); border-radius:4px; }
+.rplan-also { display:flex; gap:12px; flex-wrap:wrap; font-size:11.5px; color:var(--app-text-muted); }
+.rplan-also strong { color:var(--app-text); }
+.rplan-agency-list { display:flex; flex-wrap:wrap; gap:6px; }
+.rplan-agency-chip { display:flex; align-items:center; gap:5px; padding:3px 9px; border-radius:20px; font-size:11px; font-weight:600; border:1px solid var(--app-border); }
+.rplan-agency-notified { color:var(--app-text-muted); }
+.rplan-agency-accepted { color:var(--app-info); border-color:var(--app-info); }
+.rplan-agency-en_route { color:var(--app-warning); border-color:var(--app-warning); }
+.rplan-agency-done { color:var(--app-success); border-color:var(--app-success); }
+.rplan-done-bar { display:flex; align-items:center; gap:10px; padding:10px 14px; font-size:12.5px; flex-wrap:wrap; }
+.rplan-done-label { font-weight:600; flex:1; }
+.rplan-steps-breadcrumb { display:flex; align-items:center; gap:3px; font-size:10.5px; color:var(--app-text-faint); }
+.rplan-steps-breadcrumb .is-active { color:var(--app-accent); font-weight:700; }
+.rplan-steps-breadcrumb .is-done { color:var(--app-success); }
 .cctv-tile-loc { font-size:10.5px; color:rgba(255,255,255,0.85); }
 .cctv-tile-time { font-size:10px; color:rgba(255,255,255,0.65); font-variant-numeric:tabular-nums; }
 .cctv-tile-placeholder {
@@ -2268,3 +2303,38 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
   line-height:1.5; background:var(--app-surface-soft);
   border-top:1px solid var(--app-border-soft);
 }
+
+/* ── Response Plan Card ── */
+.rplan-card { padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+.rplan-step-row { display:flex; align-items:center; gap:8px; font-size:12px; }
+.rplan-spinner { width:14px; height:14px; border:2px solid var(--app-border); border-top-color:var(--app-accent); border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
+.rplan-trigger-bar { display:flex; align-items:center; gap:8px; padding:8px 10px; background:var(--app-surface-raised); border-radius:6px; border-left:3px solid var(--app-danger); font-size:12px; }
+.rplan-trigger-label { font-weight:600; flex:1; }
+.rplan-routes { display:flex; flex-direction:column; gap:6px; }
+.rplan-route-row { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--app-border); border-radius:6px; cursor:pointer; transition:background 0.15s; font-size:12px; flex-wrap:wrap; }
+.rplan-route-row:hover { background:var(--app-surface-raised); }
+.rplan-route-row.is-selected { border-color:var(--app-accent); background:color-mix(in srgb, var(--app-accent) 8%, transparent); }
+.rplan-route-row.is-unavailable { opacity:0.5; cursor:default; }
+.rplan-route-mode { font-weight:700; min-width:160px; }
+.rplan-route-via { color:var(--app-text-muted); flex:1; }
+.rplan-route-eta { font-weight:600; white-space:nowrap; }
+.rplan-route-cap { color:var(--app-text-faint); font-size:11px; white-space:nowrap; }
+.rplan-rec-chip { background:var(--app-success); color:#fff; border-radius:4px; padding:1px 6px; font-size:10px; font-weight:700; white-space:nowrap; }
+.rplan-risk-chip { border-radius:4px; padding:1px 6px; font-size:10px; font-weight:600; white-space:nowrap; }
+.rplan-risk-low { background:color-mix(in srgb, var(--app-success) 18%, transparent); color:var(--app-success); }
+.rplan-risk-medium { background:color-mix(in srgb, var(--app-warning) 18%, transparent); color:var(--app-warning); }
+.rplan-risk-high { background:color-mix(in srgb, var(--app-danger) 18%, transparent); color:var(--app-danger); }
+.rplan-why { font-size:11px; color:var(--app-text-muted); padding:4px 10px; background:var(--app-surface-raised); border-radius:4px; }
+.rplan-also { display:flex; gap:10px; flex-wrap:wrap; font-size:11.5px; color:var(--app-text-muted); }
+.rplan-also strong { color:var(--app-text); }
+.rplan-agency-list { display:flex; flex-wrap:wrap; gap:6px; }
+.rplan-agency-chip { display:flex; align-items:center; gap:5px; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:600; border:1px solid var(--app-border); }
+.rplan-agency-notified { color:var(--app-text-muted); }
+.rplan-agency-accepted { color:var(--app-info); border-color:var(--app-info); }
+.rplan-agency-en_route { color:var(--app-warning); border-color:var(--app-warning); }
+.rplan-agency-done { color:var(--app-success); border-color:var(--app-success); }
+.rplan-done-bar { display:flex; align-items:center; gap:10px; padding:10px 14px; font-size:12.5px; }
+.rplan-done-label { font-weight:600; flex:1; }
+.rplan-steps-breadcrumb { display:flex; align-items:center; gap:4px; font-size:10.5px; color:var(--app-text-faint); }
+.rplan-steps-breadcrumb .is-active { color:var(--app-accent); font-weight:700; }
+.rplan-steps-breadcrumb .is-done { color:var(--app-success); }
