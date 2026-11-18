@@ -1,4 +1,4 @@
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { computeKpiStatus, trendDirection, trendPct as trendPctFn } from './kpiStatus.js';
 import type { HazardMode, Horizon, KpiInsight, KpiSeriesPoint, KpiModule, KpiPolarity, ProvenanceType, VerificationStatusValue } from '@shared';
 import { resolveScenarioId, getScenarioRegion } from '../../lib/scenarioRepo.js';
@@ -116,10 +116,10 @@ export async function getKpiInsight(
   const scenarioId = await resolveScenarioId(hazard);
   if (!scenarioId) return null;
 
-  const def = await prisma.scenarioKpi.findUnique({ where: { scenarioId_key: { scenarioId, key: kpiKey } } });
+  const def = await db.scenarioKpi.findUnique({ where: { scenarioId_key: { scenarioId, key: kpiKey } } });
   if (!def) return null;
 
-  const snapshots = await prisma.kpiSnapshot.findMany({ where: { kpiId: def.id }, orderBy: { recordedAt: 'asc' } });
+  const snapshots = await db.kpiSnapshot.findMany({ where: { kpiId: def.id }, orderBy: { recordedAt: 'asc' } });
   if (snapshots.length === 0) return null;
 
   const latest = snapshots[snapshots.length - 1];
@@ -196,7 +196,7 @@ export async function getKpiInsight(
   // fast-forwarded events are written in one batch right at boot, so they correctly cluster near
   // "now" at that time, rather than being spread out by a false 1-tick-equals-1-second assumption.
   const eventsByBucket = new Map<number, string[]>();
-  const notable = await prisma.simulationEvent.findMany({
+  const notable = await db.simulationEvent.findMany({
     where: { scenarioId, kind: { in: NOTABLE_EVENT_KINDS }, createdAt: { gte: new Date(windowStart) } },
     orderBy: { createdAt: 'desc' }, take: 60,
   });
@@ -238,11 +238,11 @@ export async function getKpiInsight(
   const prevPeriodVal = previousBucketed.length ? previousBucketed[previousBucketed.length - 1] : currentValue;
   const vsPreviousPct = prevPeriodVal !== 0 ? Math.round(((currentValue - prevPeriodVal) / prevPeriodVal) * 1000) / 10 : 0;
 
-  const districtRows = await prisma.district.findMany({ where: { scenarioId } });
+  const districtRows = await db.district.findMany({ where: { scenarioId } });
   const all = breakdownByDistrict(kpiKey, def.fmt.toLowerCase(), def.unit ?? undefined, currentValue, districtRows.map((d) => ({ name: d.name, weight: d.populationAffected })));
   const breakdown = district && district !== 'All' ? all.filter((r) => r.label === district) : all;
 
-  const appliedAdvisory = await prisma.advisory.findFirst({ where: { scenarioId, kpiId: kpiKey, appliedAt: { not: null } }, orderBy: { appliedAt: 'desc' } });
+  const appliedAdvisory = await db.advisory.findFirst({ where: { scenarioId, kpiId: kpiKey, appliedAt: { not: null } }, orderBy: { appliedAt: 'desc' } });
   const prevSnapForTrend = snapshots[snapshots.length - 2] ?? latest;
 
   return {

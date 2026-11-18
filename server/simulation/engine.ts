@@ -254,7 +254,7 @@ export function applyAdvisoryToEngine(hazard: HazardMode, kpiKey: string): void 
   if (i) rulesApplyAdvisory(i.state, kpiKey, i.state.tick);
 }
 
-/** A specific asset (matched by its real Postgres id) moves out of Available — mirrors the AssetRequest approval route's DB write. */
+/** A specific asset (matched by its real store id) moves out of Available — mirrors the AssetRequest approval route's DB write. */
 export function deployAssetInEngine(hazard: HazardMode, assetId: string): void {
   const i = engines.get(hazard);
   const asset = i?.state.assets.find((a) => a.id === assetId);

@@ -1,6 +1,6 @@
 # ASTRIKOS GEOINTEL
 
-Multi-Hazard Intelligence & Disaster Response Platform — a map-first command-centre for HADR (Humanitarian Assistance & Disaster Relief) operations, built on the Astrikos UI design system. A React client talks to a real Node/Fastify API backed by PostgreSQL + PostGIS, with JWT auth, role-based access control, and live WebSocket updates. All domain data is **seeded as simulated** and clearly labelled as such in the UI (the "SIMULATED DATA" badge) — see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) for how to point it at a real feed.
+Multi-Hazard Intelligence & Disaster Response Platform — a map-first command-centre for HADR (Humanitarian Assistance & Disaster Relief) operations, built on the Astrikos UI design system. A React client talks to a real Node/Fastify API with an in-memory data store (no database), JWT auth, role-based access control, and live WebSocket updates. All domain data is **seeded as simulated** and clearly labelled as such in the UI (the "SIMULATED DATA" badge) — see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) for how to point it at a real feed.
 
 This is a **single flat repository** — one `package.json` at the root, no npm workspaces, no `/client` package. The frontend lives at `src/`, the API at `server/`, both run from the same root `npm run dev`.
 
@@ -12,11 +12,9 @@ GEOINTEL/
 ├── index.html, vite.config.ts, tailwind.config.js, postcss.config.js
 ├── tsconfig.json (frontend), tsconfig.server.json (server), eslint.config.js
 ├── .env.example, .env, .gitignore, README.md
-├── Dockerfile.client, Dockerfile.server, docker-compose.yml
-├── prisma/                 schema.prisma, migrations/
 ├── public/                 favicon, logo, static images
 ├── simulation/              the isomorphic simulation core (rng, types, state, events, rules, kpiDerive) —
-│                            pure TypeScript, no Prisma/Fastify/DOM, imported by both server/ and src/
+│                            pure TypeScript, no Fastify/DOM, imported by both server/ and src/
 ├── scripts/                 validate-kpis.ts, check-env.ts
 ├── docs/                    KPI_CONTRACT.md, DATA_SOURCES.md, API.md, Astrikos_UI_Theme_26oct26.md
 ├── src/
@@ -108,40 +106,27 @@ These are structural judgement calls made while flattening the repo — flagged 
 ## Stack
 
 - **Client**: React 18, TypeScript, Vite, Tailwind, `theme.css` (full Astrikos token/component system), `react-router-dom`, `zustand` (UI state) + `@tanstack/react-query` (server state), `react-leaflet` + `leaflet.heat`, `recharts`, `lucide-react`.
-- **Server**: Fastify 4, TypeScript (strict, ESM/NodeNext), Zod validation, Prisma 5 + PostgreSQL/PostGIS, `jsonwebtoken` + `bcryptjs`, `@fastify/websocket`, `@fastify/helmet`/`cors`/`rate-limit`, `@fastify/swagger` + `swagger-ui` (API docs), `pdfkit` + `exceljs` + `sharp` (server-side export generation), Vitest for tests.
+- **Server**: Fastify 4, TypeScript (strict, ESM/NodeNext), Zod validation, an in-process in-memory data store (`server/memdb/`, seeded from the fixtures at start-up — no database), `jsonwebtoken` + `bcryptjs`, `@fastify/websocket`, `@fastify/helmet`/`cors`/`rate-limit`, `@fastify/swagger` + `swagger-ui` (API docs), `pdfkit` + `exceljs` + `sharp` (server-side export generation), Vitest for tests.
 - **Shared**: `src/types/` — Zod + plain TypeScript types, imported by the client directly and by the server via the `@shared` path alias (configured in both `tsconfig.json`/`vite.config.ts` and `tsconfig.server.json`; `tsx` resolves it at runtime too).
 
 ## Setup
 
-1. **Install Node.js** (v20+) from [nodejs.org](https://nodejs.org) and **Docker Desktop** from [docker.com](https://www.docker.com/products/docker-desktop/). Start Docker Desktop and wait for it to say "Engine running."
+1. **Install Node.js** (v20+) from [nodejs.org](https://nodejs.org). That is the only prerequisite — there is **no database and no Docker**.
 2. Clone/open this repo, then from the repo root:
    ```
    npm install
    ```
-3. Copy the environment file:
+3. Copy the environment file (defaults work for local dev; run `npm run check:env` to confirm required variables are set):
    ```
    copy .env.example .env
    ```
-   The defaults work out of the box for local dev. Note: the Postgres container listens on **port 5433**, not 5432 — many Windows machines already have a native PostgreSQL service on 5432, and a second service silently steals that port's traffic instead of erroring, which is a confusing failure to debug. If 5433 is also taken on your machine, change `POSTGRES_PORT` and `DATABASE_URL`'s port together in `.env`. Run `npm run check:env` any time to confirm every required variable is set.
-4. Bring up the database:
-   ```
-   npm run db:up
-   ```
-5. Apply the schema (creates every table, enables PostGIS, adds GIST spatial indexes):
-   ```
-   npm run db:migrate
-   ```
-6. Seed the four scenarios, demo users, roles and agencies:
-   ```
-   npm run db:seed
-   ```
-7. Start both the API and the client:
+4. Start both the API and the client:
    ```
    npm run dev
    ```
    Client: http://localhost:5173 · API: http://localhost:4000 · API docs (Swagger UI): http://localhost:4000/docs
 
-Alternative one-command path: `npm run docker:up` builds and runs Postgres, the server and the client all as containers (slower to start, no local Node/npm needed for the app itself — you still need Node installed to run the root npm scripts).
+   The API seeds its in-memory data store from `server/seed/fixtures/` on every start (a few seconds); all changes made while running are lost on restart.
 
 ### Other scripts
 
@@ -241,14 +226,14 @@ npm run test        # from the root — runs the server's Vitest suite
 - `server/test/auth.test.ts` — login success/failure, password hashes never leaked, every role's `/auth/me`, 401 with no/bad token, 403 for the wrong role on several write routes (viewer→approve, analyst→build-plan, non-admin→list-users), refresh-token rotation and reuse-rejection.
 - `server/test/smoke.test.ts` — end-to-end: log in, fetch all four hazard scenarios + their GeoJSON map-layers, assert Gujarat for cyclone and Arunachal Pradesh for the other three.
 
-These run via Fastify's `app.inject()` against the real seeded Postgres database (there's no mocking/fixture-DB layer in this project — see below). Run `npm run db:seed` again afterward before a demo, since a couple of write-path tests (refresh-token rotation) leave bookkeeping rows behind.
+These run via Fastify's `app.inject()` against the in-memory data store, which each test file seeds once from the fixtures (see `server/test/setup.ts`). Run `npm run db:seed` again afterward before a demo, since a couple of write-path tests (refresh-token rotation) leave bookkeeping rows behind.
 
 ## Known simplifications (honest, not silently dropped)
 
-- **No test database / mocking layer.** Server tests run as integration tests against the same seeded dev Postgres instance, not an isolated test DB. Fine for this project's scope; a real CI setup would spin up a disposable Postgres per run.
+- **No test database / mocking layer.** Server tests run as integration tests against the same in-memory store the app uses, seeded from the fixtures once per test file.
 - **KPI forecast is a linear trend + fixed confidence band**, computed from the trailing snapshot window — not a real statistical/ML forecast model.
 - **NDRF team and moving-asset (team/vehicle/boat/helicopter) positions are not animated by the engine itself** — teams keep their seeded position; only status/duty-hours/rescues are live. Moving-asset path interpolation still happens (ported from the old demo clock, now inside `server/simulation/engine.ts`), it just isn't driven by the entity-state rules.
-- **Relief camps / `ReliefCamp` table for the `/relief/gaps` heat layer stay Postgres-sourced**, not yet re-pointed at the engine's live `reliefCamps` (which uses different, scenario-scoped ids from the fixture, not the separate `ReliefCamp` table's own uuids) — wiring that cleanly needs a shared id scheme between the two, left as a follow-up.
+- **Relief camps (`ReliefCamp`) for the `/relief/gaps` heat layer are read from the seeded in-memory store**, not yet re-pointed at the live engine state.
 - **Operational-insight rows are seeded, not live-derived.** The ten table KPIs' rows (`OperationalInsightRow`) are still generated once at seed time, not recomputed every tick from engine state — the KPI *values* (the card itself) are live; the *table rows* behind `displayType: 'table'` KPIs are not, yet.
 - **`SimulationEvent`/`SimulationSnapshot` history is cleared whenever a fresh engine instance starts** (server boot, or an explicit Reset) so tick numbers from different server lifetimes never collide in the replay log — but nothing prunes history *within* one long-running lifetime, so a demo left running for days would accumulate rows indefinitely. Fine for a dev/demo deployment; add a retention job before anything long-lived.
 - **30-minute CPU/memory soak has been run end-to-end** against the real server process (all 4 hazard engines live): 5 min at 60x speed held ~17% of one core with working-set memory moving 222→267MB; 30 min at 1x held ~18% of one core with working-set memory moving ~305→582MB on a normal GC sawtooth (repeated drops to ~380-455MB), no crash, `/health` OK throughout. No runaway growth observed in either window, consistent with the existing in-process 24h-simulated memory-flatness test (`simulation/longRun.test.ts`) — but both windows are still short relative to a multi-day demo deployment; re-run a longer soak before trusting it at that scale.
@@ -265,4 +250,4 @@ These run via Fastify's `app.inject()` against the real seeded Postgres database
 - Map tiles default to Esri's free, no-API-key basemaps — World Street Map (light theme) and Dark Gray Canvas (dark theme, base + a separate labels/boundaries "reference" layer) — both label places in English everywhere, including India (verified against real tiles: "Panipat", "Rohtak", "Gurgaon", never local script). CARTO's free basemaps now require an API key (every CARTO tile came back as an "API key required" placeholder once tested) — `VITE_MAP_TILE_URL` overrides the light-theme layer for a production tile provider with its own key before any real deployment at scale; Esri's free tier is rate-limited and not meant for high-traffic production use either.
 - Arunachal Pradesh's and Gujarat's district boundaries (`src/data/geo/*.geojson`, used by Situational Awareness's India national overview) come from the community-curated `udit-001/india-maps-data` GitHub repository (2011 census district lines, coordinates rounded to ~11m precision to keep the bundle small) — that repository carries no explicit license and is not an official government source, so treat these boundaries as illustrative, not survey-grade, and re-source them from an authoritative dataset (e.g. Survey of India) before any real deployment.
 - Moving-asset motion on the map (boats/helicopters/vehicles/teams) is a client-side visual glide, deliberately faster than the real simulation tick rate, so it reads clearly at 1x — see `src/components/map/MovingMarker.tsx`. The real per-tick position logic in `simulation/rules.ts` (`advanceMovers`) is untouched; only the on-screen rendering is exaggerated for legibility.
-- The Docker images (`Dockerfile.client`, `Dockerfile.server`) run in **dev mode** (`npm run dev:web` / `npm run dev:api` inside the container) for fast local iteration — a real deployment needs proper multi-stage production Dockerfiles.
+- Deployment is a plain Node process (`npm run start:api`) plus the built frontend (`npm run start:web`) — see `Deploy.md`; there is no database or container setup.

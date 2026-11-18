@@ -1,4 +1,4 @@
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 
 /**
  * The brief's acceptance check: "the validation script reports zero missing
@@ -9,7 +9,7 @@ import { prisma } from '../../db.js';
  * Throws (and seed/run.ts exits non-zero) if anything is missing.
  */
 export async function validateKpiContract(): Promise<void> {
-  const kpis = await prisma.scenarioKpi.findMany({ include: { scenario: true, snapshots: { take: 1 } } });
+  const kpis = await db.scenarioKpi.findMany({ include: { scenario: true, snapshots: { take: 1 } } });
   const problems: string[] = [];
 
   for (const k of kpis) {

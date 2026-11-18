@@ -1,4 +1,4 @@
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
 import type { AdvisorySummary, HazardMode, Severity } from '@shared';
 
@@ -14,8 +14,8 @@ export async function computeAdvisorySummary(hazard: HazardMode): Promise<Adviso
   const scenarioId = await resolveScenarioId(hazard);
   if (!scenarioId) return null;
 
-  const gaps = await prisma.gap.findMany({ where: { scenarioId }, orderBy: { severity: 'desc' } });
-  const relief = await prisma.reliefDistribution.findMany({ where: { scenarioId } });
+  const gaps = await db.gap.findMany({ where: { scenarioId }, orderBy: { severity: 'desc' } });
+  const relief = await db.reliefDistribution.findMany({ where: { scenarioId } });
 
   const criticalDistrictCount = relief.filter((r) =>
     ADVISORY_CONFIG.criticalReliefGapSeverities.includes(r.gapSeverity.toLowerCase() as Severity),

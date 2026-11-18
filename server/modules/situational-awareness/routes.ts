@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema } from '@shared';
 import { getScenarioData } from '../../lib/scenarioRepo.js';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 
 export async function scenarioRoutes(app: FastifyInstance) {
   app.get('/', { preHandler: authenticate }, async (_req, reply) => {
-    const rows = await prisma.scenario.findMany({ select: { hazard: true, title: true, region: true } });
+    const rows = await db.scenario.findMany({ select: { hazard: true, title: true, region: true } });
     reply.send(rows.map((r) => ({ hazard: r.hazard.toLowerCase(), title: r.title, region: r.region })));
   });
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 
 const EXPECTED_REGION: Record<string, string> = {
   cyclone: 'Gujarat', flood: 'Arunachal Pradesh', landslide: 'Arunachal Pradesh', seismic: 'Arunachal Pradesh',
@@ -25,7 +25,7 @@ describe('e2e smoke: login, switch hazard modes, check map layers', () => {
     expect(login.statusCode).toBe(200);
     accessToken = login.json().accessToken;
   });
-  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  afterAll(async () => { await app.close(); await db.$disconnect(); });
 
   for (const hazard of ['cyclone', 'flood', 'landslide', 'seismic'] as const) {
     it(`${hazard}: scenario + map-layers both load with the right region`, async () => {

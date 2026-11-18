@@ -1,6 +1,6 @@
 import { createInitialState, advanceTick, deriveKpis, PHASE_TICKS, DEFAULT_BOOT_PHASE } from '@simulation';
 import type { HazardMode, KpiPolarity } from '@shared';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { loadBaselineFromDb } from '../lib/scenarioRepo.js';
 import { kpiHistory } from './lib/rng.js';
 
@@ -79,7 +79,7 @@ export async function calibrateKpis(hazards: HazardMode[]): Promise<void> {
     while (state.tick < peak) state = advanceTick(state).state;
     const live = deriveKpis(state);
 
-    const rows = await prisma.scenarioKpi.findMany({ where: { scenarioId: loaded.scenarioId } });
+    const rows = await db.scenarioKpi.findMany({ where: { scenarioId: loaded.scenarioId } });
     const now = Date.now();
     let n = 0;
     for (const row of rows) {
@@ -89,14 +89,14 @@ export async function calibrateKpis(hazards: HazardMode[]): Promise<void> {
 
       const target = FIXED_TARGET[row.key] ?? relativeTarget(hazard, row.key, polarity, v);
       const th = FIXED_THRESHOLDS[row.key] ?? thresholdsFor(polarity, target);
-      await prisma.scenarioKpi.update({
+      await db.scenarioKpi.update({
         where: { id: row.id },
         data: { target, thresholdWarning: th.warning ?? null, thresholdCritical: th.critical ?? null },
       });
 
-      await prisma.kpiSnapshot.deleteMany({ where: { kpiId: row.id, source: 'SEED' } });
+      await db.kpiSnapshot.deleteMany({ where: { kpiId: row.id, source: 'SEED' } });
       const history = kpiHistory(`${hazard}:${row.key}`, v);
-      await prisma.kpiSnapshot.createMany({
+      await db.kpiSnapshot.createMany({
         data: history.map((h) => {
           const recordedAt = new Date(now - h.hoursAgo * 3600 * 1000);
           return { kpiId: row.id, value: h.value, recordedAt, source: 'SEED' as const, tick: -Math.round(h.hoursAgo * 3600), simulatedAt: recordedAt };

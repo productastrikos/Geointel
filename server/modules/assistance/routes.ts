@@ -3,7 +3,7 @@ import {
   assistanceRequestListQuerySchema, assistanceRequestCreateSchema, assistanceRequestActionSchema,
   assistanceDemoRejectedPathSchema,
 } from '@shared';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { broadcast } from '../../plugins/websocket.js';
@@ -52,7 +52,7 @@ export async function assistanceRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Incident or assistance type not found.' });
       return;
     }
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: { userId: req.authUser!.id, action: 'assistance_request.create', entityType: 'AssistanceRequest', entityId: request.id, metadata: { incidentId: body.data.incidentId, assistanceType: body.data.assistanceType } },
     });
     broadcast(body.data.scenarioHazard, 'assistance.updated', request);
@@ -67,13 +67,13 @@ export async function assistanceRoutes(app: FastifyInstance) {
       reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard is required.' });
       return;
     }
-    const user = await prisma.user.findUnique({ where: { id: req.authUser!.id }, select: { name: true } });
+    const user = await db.user.findUnique({ where: { id: req.authUser!.id }, select: { name: true } });
     const request = approveAssistanceRequestInEngine(body.data.scenarioHazard, id, user?.name ?? req.authUser!.id);
     if (!request) {
       reply.code(404).send({ error: 'not_found', message: 'Assistance request not found.' });
       return;
     }
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'assistance_request.approve', entityType: 'AssistanceRequest', entityId: id, metadata: { outcome: request.status } } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'assistance_request.approve', entityType: 'AssistanceRequest', entityId: id, metadata: { outcome: request.status } } });
     broadcast(body.data.scenarioHazard, 'assistance.updated', request);
     reply.send(request);
   });
@@ -92,7 +92,7 @@ export async function assistanceRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'No further alternative is available for this request.' });
       return;
     }
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'assistance_request.alternative', entityType: 'AssistanceRequest', entityId: request.id, metadata: { supersedes: id } } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'assistance_request.alternative', entityType: 'AssistanceRequest', entityId: request.id, metadata: { supersedes: id } } });
     broadcast(body.data.scenarioHazard, 'assistance.updated', request);
     reply.code(201).send(request);
   });
@@ -110,7 +110,7 @@ export async function assistanceRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Incident not found.' });
       return;
     }
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: { userId: req.authUser!.id, action: 'assistance_request.demo_rejected_path', entityType: 'AssistanceRequest', entityId: result.rejected.id, metadata: { incidentId: body.data.incidentId, alternativeId: result.alternative?.id } },
     });
     broadcast(body.data.scenarioHazard, 'assistance.updated', result.rejected);

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema } from '@shared';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
 import { readLinkCheckStatus, resolveLinkStatus } from '../../seed/linkCheckStatus.js';
@@ -16,7 +16,7 @@ export async function sourceRoutes(app: FastifyInstance) {
       return;
     }
     const scenarioId = await resolveScenarioId(hazard.data);
-    const rows = await prisma.source.findMany({
+    const rows = await db.source.findMany({
       where: { OR: [{ scenarioId: null }, { scenarioId: scenarioId ?? undefined }] },
       orderBy: { sortOrder: 'asc' },
     });

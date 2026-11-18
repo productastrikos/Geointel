@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { ensureEngine } from '../simulation/engine.js';
 import { advanceTick, deriveOperationalInsights, liveResponseTimeByDistrict, liveSuppliesDeliveredVsPlanned } from '@simulation';
 import type { HazardMode } from '@shared';
@@ -14,7 +14,7 @@ const CHECKPOINT_TICKS = [300, 1000, 3000, 6000];
  * changed as the scenario advanced.
  */
 describe('operational tables and after-action charts stay alive across a long run', () => {
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => { await db.$disconnect(); });
 
   for (const hazard of HAZARDS) {
     it(`${hazard}: Pending deliveries, Blocked routes and Resource shortages each have at least one row at ticks 300/1000/3000/6000`, async () => {

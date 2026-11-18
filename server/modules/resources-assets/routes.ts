@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema, assetRequestCreateSchema, assetRequestDecisionSchema } from '@shared';
 import { deriveHumanitarianNeeds, SPHERE_STANDARDS } from '@simulation';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
@@ -42,7 +42,7 @@ export async function assetRoutes(app: FastifyInstance) {
     }
     const user = req.authUser!;
     const where = user.role === 'agency_officer' ? { scenarioId, requestedByUserId: user.id } : { scenarioId };
-    const rows = await prisma.assetRequest.findMany({
+    const rows = await db.assetRequest.findMany({
       where, orderBy: { createdAt: 'desc' },
       include: { asset: true, requestedBy: { select: { name: true } }, decidedBy: { select: { name: true } } },
     });
@@ -65,16 +65,16 @@ export async function assetRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Scenario not found.' });
       return;
     }
-    const nearest = await prisma.asset.findFirst({
+    const nearest = await db.asset.findFirst({
       where: { scenarioId, category: { equals: body.data.category, mode: 'insensitive' }, status: 'AVAILABLE' },
     });
-    const request = await prisma.assetRequest.create({
+    const request = await db.assetRequest.create({
       data: {
         scenarioId, category: body.data.category, notes: body.data.notes,
         requestedByUserId: req.authUser!.id, assetId: nearest?.id,
       },
     });
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'asset_request.create', entityType: 'AssetRequest', entityId: request.id } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'asset_request.create', entityType: 'AssetRequest', entityId: request.id } });
     reply.code(201).send({ id: request.id, status: request.status, suggestedAssetId: nearest?.id ?? null });
   });
 
@@ -85,23 +85,23 @@ export async function assetRoutes(app: FastifyInstance) {
       reply.code(400).send({ error: 'validation_error', message: body.error.issues[0]?.message ?? 'Invalid request.' });
       return;
     }
-    const request = await prisma.assetRequest.findUnique({ where: { id }, include: { scenario: true } });
+    const request = await db.assetRequest.findUnique({ where: { id }, include: { scenario: true } });
     if (!request) {
       reply.code(404).send({ error: 'not_found', message: 'Request not found.' });
       return;
     }
     const assetId = body.data.assetId ?? request.assetId ?? undefined;
     const statusDb = body.data.decision === 'Approved' ? 'APPROVED' : 'REJECTED';
-    const updated = await prisma.assetRequest.update({
+    const updated = await db.assetRequest.update({
       where: { id },
       data: { status: statusDb as never, decidedByUserId: req.authUser!.id, decidedAt: new Date(), assetId },
     });
     if (body.data.decision === 'Approved' && assetId) {
-      await prisma.asset.update({ where: { id: assetId }, data: { status: 'EN_ROUTE' } });
+      await db.asset.update({ where: { id: assetId }, data: { status: 'EN_ROUTE' } });
       const hazardWire = request.scenario.hazard.toLowerCase() as 'cyclone' | 'flood' | 'landslide' | 'seismic';
       deployAssetInEngine(hazardWire, assetId);
     }
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: { userId: req.authUser!.id, action: `asset_request.${body.data.decision.toLowerCase()}`, entityType: 'AssetRequest', entityId: id },
     });
     reply.send({ id: updated.id, status: body.data.decision });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { resetResponsePlansForTests } from '../modules/response-plans/routes.js';
 
 async function login(app: FastifyInstance, email: string) {
@@ -18,7 +18,7 @@ const PLAN = {
 describe('response plan approvals (a Commander must authorise before a plan runs)', () => {
   let app: FastifyInstance;
   beforeAll(async () => { app = await buildApp(); await app.ready(); });
-  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  afterAll(async () => { await app.close(); await db.$disconnect(); });
   beforeEach(() => resetResponsePlansForTests());
 
   it('an agency officer’s plan is pending, not approved', async () => {

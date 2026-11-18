@@ -24,8 +24,10 @@ import { simulationRoutes } from './modules/simulation/routes.js';
 import { alertRoutes } from './modules/alerts/routes.js';
 import { assistanceRoutes } from './modules/assistance/routes.js';
 import { responsePlanRoutes } from './modules/response-plans/routes.js';
+import { initDb } from './db.js';
 
 export async function buildApp() {
+  await initDb(); // fill the in-memory store from the seed fixtures (no database)
   const app = Fastify({
     logger: {
       level: env.nodeEnv === 'development' ? 'info' : 'warn',

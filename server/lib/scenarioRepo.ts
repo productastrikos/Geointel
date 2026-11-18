@@ -1,6 +1,5 @@
-import { Prisma } from '@prisma/client';
-import { prisma } from '../db.js';
-import { latLngSelect, rowToLatLng } from './geo.js';
+import { db } from '../db.js';
+import { rowToLatLng } from './geo.js';
 import { computeKpiStatus, trendDirection, trendPct as computeTrendPct } from '../modules/kpis/kpiStatus.js';
 import { getEngine } from '../simulation/engine.js';
 import {
@@ -16,7 +15,7 @@ import type {
   ReadinessCell, OutcomeKpi, KpiPolarity, KpiModule, KpiThresholdInfo,
 } from '@shared';
 import type { ScenarioBaseline, SimulationState } from '@simulation';
-import type { KpiModuleKey } from '@prisma/client';
+import type { KpiModuleKey } from '../db.js';
 
 const hazardToDb: Record<HazardMode, string> = { cyclone: 'CYCLONE', flood: 'FLOOD', landslide: 'LANDSLIDE', seismic: 'SEISMIC' };
 const hazardFromDb: Record<string, HazardMode> = { CYCLONE: 'cyclone', FLOOD: 'flood', LANDSLIDE: 'landslide', SEISMIC: 'seismic' };
@@ -56,7 +55,7 @@ function istAtLocal(tick: number): string {
  * since then moved the live tick to something earlier than when it was sent.
  */
 async function liveCommsMessages(scenarioId: string, hazard: HazardMode, state: SimulationState): Promise<CommsMessage[]> {
-  const rows = await prisma.message.findMany({ where: { channel: { scenarioId } }, orderBy: { sentAt: 'asc' } });
+  const rows = await db.message.findMany({ where: { channel: { scenarioId } }, orderBy: { sentAt: 'asc' } });
   const peakAtMs = new Date(istAtLocal(PHASE_TICKS[hazard][DEFAULT_BOOT_PHASE])).getTime();
   const nowAtMs = new Date(state.at).getTime();
   return rows.map((m) => {
@@ -73,12 +72,12 @@ async function liveCommsMessages(scenarioId: string, hazard: HazardMode, state: 
 }
 
 export async function resolveScenarioId(hazard: HazardMode): Promise<string | null> {
-  const row = await prisma.scenario.findUnique({ where: { hazard: hazardToDb[hazard] as never }, select: { id: true } });
+  const row = await db.scenario.findUnique({ where: { hazard: hazardToDb[hazard] as never }, select: { id: true } });
   return row?.id ?? null;
 }
 
 export async function getScenarioRegion(scenarioId: string): Promise<string> {
-  const row = await prisma.scenario.findUnique({ where: { id: scenarioId }, select: { region: true } });
+  const row = await db.scenario.findUnique({ where: { id: scenarioId }, select: { region: true } });
   return row?.region ?? '';
 }
 
@@ -90,12 +89,12 @@ export async function getScenarioRegion(scenarioId: string): Promise<string> {
  * (`kpiInsight.ts`, same rule) and the REST/export payloads that read this function in agreement.
  */
 export async function loadModuleKpis(scenarioId: string, moduleDb: KpiModuleKey, hazard: HazardMode): Promise<KpiTileDef[]> {
-  const defs = await prisma.scenarioKpi.findMany({ where: { scenarioId, module: moduleDb } });
+  const defs = await db.scenarioKpi.findMany({ where: { scenarioId, module: moduleDb } });
   const engine = getEngine(hazard);
   const liveKpis = engine ? deriveKpis(engine.state) : null;
   const out: KpiTileDef[] = [];
   for (const k of defs) {
-    const [previous] = await prisma.kpiSnapshot.findMany({ where: { kpiId: k.id }, orderBy: { recordedAt: 'desc' }, take: 1 });
+    const [previous] = await db.kpiSnapshot.findMany({ where: { kpiId: k.id }, orderBy: { recordedAt: 'desc' }, take: 1 });
     const value = liveKpis?.[k.key] ?? previous?.value ?? 0;
     const polarity = k.polarity.toLowerCase() as KpiPolarity;
     const { status, reason } = computeKpiStatus(k.label, value, k.unit ?? undefined, polarity, k.target, k.thresholdWarning, k.thresholdCritical);
@@ -115,52 +114,39 @@ export async function loadModuleKpis(scenarioId: string, moduleDb: KpiModuleKey,
 }
 
 /**
- * Reads every entity straight from Postgres — the pre-engine implementation, kept as the ONE-TIME
+ * Reads every entity straight from the in-memory store — the pre-engine implementation, kept as the ONE-TIME
  * baseline loader the simulation engine bootstraps from at startup (brief: "seeding sets the initial
  * state, not final numbers"). Not used per-request once an engine instance exists for a hazard —
- * `getScenarioData` below reads the live, in-memory state instead. Returning real Postgres UUIDs here
+ * `getScenarioData` below reads the live, in-memory state instead. Returning real store ids (UUIDs) here
  * (rather than the fixture files' own, cross-hazard-colliding id strings) is what lets the engine's
  * in-memory entity ids match what mutation routes (asset approval, team task updates) already expect.
  */
 export async function loadBaselineFromDb(hazard: HazardMode): Promise<{ scenarioId: string; baseline: ScenarioBaseline } | null> {
-  const scenario = await prisma.scenario.findUnique({ where: { hazard: hazardToDb[hazard] as never } });
+  const scenario = await db.scenario.findUnique({ where: { hazard: hazardToDb[hazard] as never } });
   if (!scenario) return null;
   const id = scenario.id;
 
-  const [centerRow] = await prisma.$queryRaw<{ lat: number; lng: number }[]>(
-    Prisma.sql`SELECT ${latLngSelect('center')} FROM "Scenario" WHERE id = ${id}`,
-  );
+  const centerRow = { lat: scenario.lat as number, lng: scenario.lng as number };
 
-  const districtRows = await prisma.$queryRaw<Array<{ name: string; populationAffected: number; severity: string; lat: number; lng: number }>>(
-    Prisma.sql`SELECT name, "populationAffected", severity, ${latLngSelect('center')} FROM "District" WHERE "scenarioId" = ${id}`,
-  );
+  const districtRows = (await db.district.findMany({ where: { scenarioId: id } })) as Array<{ name: string; populationAffected: number; severity: string; lat: number; lng: number }>;
   const districts: District[] = districtRows.map((r) => ({
     name: r.name, populationAffected: r.populationAffected, severity: severityFromDb[r.severity], center: rowToLatLng(r),
   }));
 
-  const sensorRows = await prisma.$queryRaw<Array<{ id: string; kind: string; name: string; status: string; reading: string | null; lat: number; lng: number }>>(
-    Prisma.sql`SELECT s.id, s.kind, s.name, s.status, lr.reading, ${latLngSelect('s.pos')}
-      FROM "Sensor" s
-      LEFT JOIN LATERAL (
-        SELECT reading FROM "SensorReading" WHERE "sensorId" = s.id ORDER BY "recordedAt" DESC LIMIT 1
-      ) lr ON true
-      WHERE s."scenarioId" = ${id}`,
-  );
+  const latestReading = new Map<string, string>();
+  for (const rd of await db.sensorReading.findMany({ where: { sensor: { scenarioId: id } }, orderBy: { recordedAt: 'asc' } })) latestReading.set(rd.sensorId, rd.reading);
+  const sensorRows = (await db.sensor.findMany({ where: { scenarioId: id } })).map((x: { id: string; kind: string; name: string; status: string; lat: number; lng: number }) => ({ ...x, reading: latestReading.get(x.id) ?? null }));
   const sensors: Sensor[] = sensorRows.map((r) => ({
     id: r.id, kind: r.kind.toLowerCase() as Sensor['kind'], name: r.name, status: r.status.toLowerCase() as Sensor['status'],
     reading: r.reading ?? undefined, pos: rowToLatLng(r),
   }));
 
-  const villageRows = await prisma.$queryRaw<Array<{ id: string; name: string; kind: string; population: number | null; occupancy: number | null; lat: number; lng: number }>>(
-    Prisma.sql`SELECT id, name, kind, population, occupancy, ${latLngSelect('pos')} FROM "Village" WHERE "scenarioId" = ${id}`,
-  );
+  const villageRows = (await db.village.findMany({ where: { scenarioId: id } })) as Array<{ id: string; name: string; kind: string; population: number | null; occupancy: number | null; lat: number; lng: number }>;
   const settlements: SettlementPoint[] = villageRows.map((r) => ({
     id: r.id, name: r.name, kind: settlementKindFromDb[r.kind], population: r.population ?? undefined, occupancy: r.occupancy ?? undefined, pos: rowToLatLng(r),
   }));
 
-  const infraRows = await prisma.$queryRaw<Array<{ id: string; kind: string; name: string; status: string; path: unknown; lat: number | null; lng: number | null }>>(
-    Prisma.sql`SELECT id, kind, name, status, path, ${latLngSelect('pos')} FROM "Infrastructure" WHERE "scenarioId" = ${id}`,
-  );
+  const infraRows = (await db.infrastructure.findMany({ where: { scenarioId: id } })) as Array<{ id: string; kind: string; name: string; status: string; path: unknown; lat: number | null; lng: number | null }>;
   const roads: InfraLink[] = [];
   const infraPoints: InfraPoint[] = [];
   for (const r of infraRows) {
@@ -173,107 +159,94 @@ export async function loadBaselineFromDb(hazard: HazardMode): Promise<{ scenario
     }
   }
 
-  const utilities: UtilityStatus[] = (await prisma.utilityStatus.findMany({ where: { scenarioId: id } }))
+  const utilities: UtilityStatus[] = (await db.utilityStatus.findMany({ where: { scenarioId: id } }))
     .map((u) => ({ district: u.district, power: u.power, telecom: u.telecom, water: u.water }));
 
-  const movingAssets: MovingAsset[] = (await prisma.movingAsset.findMany({ where: { scenarioId: id } }))
+  const movingAssets: MovingAsset[] = (await db.movingAsset.findMany({ where: { scenarioId: id } }))
     .map((m) => ({ id: m.id, kind: movingKindFromDb[m.kind], name: m.name, path: m.path as [number, number][] }));
 
-  const fp = await prisma.hazardFootprint.findUnique({ where: { scenarioId: id } });
+  const fp = await db.hazardFootprint.findUnique({ where: { scenarioId: id } });
   const footprint: HazardFootprint = fp
     ? { kind: hazardFromDb[fp.kind], track: fp.track as never, cone: fp.cone as never, extent: fp.extent as never, zones: fp.zones as never }
     : { kind: hazard };
 
-  const alerts: AlertItem[] = (await prisma.alert.findMany({ where: { scenarioId: id }, orderBy: { time: 'asc' } }))
+  const alerts: AlertItem[] = (await db.alert.findMany({ where: { scenarioId: id }, orderBy: { time: 'asc' } }))
     .map((a) => ({ id: a.id, severity: alertSeverityFromDb[a.severity], title: a.title, meaning: a.meaning, action: a.action, time: a.time.toISOString(), acknowledged: a.acknowledged }));
 
-  const timeline: TimelineEvent[] = (await prisma.timelineEvent.findMany({ where: { scenarioId: id }, orderBy: { hour: 'asc' } }))
+  const timeline: TimelineEvent[] = (await db.timelineEvent.findMany({ where: { scenarioId: id }, orderBy: { hour: 'asc' } }))
     .map((t) => ({ hour: t.hour, text: t.text }));
 
-  const incidents: IncidentReport[] = (await prisma.incident.findMany({ where: { scenarioId: id }, orderBy: { time: 'asc' } }))
+  const incidents: IncidentReport[] = (await db.incident.findMany({ where: { scenarioId: id }, orderBy: { time: 'asc' } }))
     .map((i) => ({ id: i.id, time: i.time.toISOString(), location: i.location, text: i.text }));
 
-  const assetRows = await prisma.$queryRaw<Array<{ id: string; name: string; category: string; status: string; custodian: string; requestableBy: string; qty: number | null; ownerName: string | null; lat: number; lng: number }>>(
-    Prisma.sql`SELECT a.id, a.name, a.category, a.status, a.custodian, a."requestableBy", a.qty, ag.name as "ownerName", ${latLngSelect('a.pos')}
-      FROM "Asset" a LEFT JOIN "Agency" ag ON ag.id = a."ownerAgencyId" WHERE a."scenarioId" = ${id}`,
-  );
+  const assetRows = (await db.asset.findMany({ where: { scenarioId: id }, include: { ownerAgency: true } })).map((a: { ownerAgency: { name: string } | null; id: string; name: string; category: string; status: string; custodian: string; requestableBy: string; qty: number | null; lat: number; lng: number }) => ({ ...a, ownerName: a.ownerAgency?.name ?? null }));
   const assets: Asset[] = assetRows.map((r) => ({
     id: r.id, name: r.name, category: r.category, status: assetStatusFromDb[r.status], owner: r.ownerName ?? 'Unassigned',
     custodian: r.custodian, requestableBy: r.requestableBy, qty: r.qty ?? undefined, pos: rowToLatLng(r),
   }));
 
-  const stock: StockItem[] = (await prisma.stockLevel.findMany({ where: { scenarioId: id } }))
+  const stock: StockItem[] = (await db.stockLevel.findMany({ where: { scenarioId: id } }))
     .map((s) => ({ id: s.id, name: s.name, pct: s.pct, hoursLeft: s.hoursLeft, tone: toneFromDb[s.tone] as StockItem['tone'] }));
 
-  const ndrfRows = await prisma.$queryRaw<Array<{ id: string; battalion: string; responseHrs: number; strength: number; specialisation: string; equipment: unknown; task: string; status: string; rescues: number; lat: number; lng: number }>>(
-    Prisma.sql`SELECT id, battalion, "responseHrs", strength, specialisation, equipment, task, status, rescues, ${latLngSelect('pos')} FROM "NdrfTeam" WHERE "scenarioId" = ${id}`,
-  );
+  const ndrfRows = (await db.ndrfTeam.findMany({ where: { scenarioId: id } })) as Array<{ id: string; battalion: string; responseHrs: number; strength: number; specialisation: string; equipment: unknown; task: string; status: string; rescues: number; lat: number; lng: number }>;
   const ndrfTeams: NdrfTeam[] = ndrfRows.map((r) => ({
     id: r.id, battalion: r.battalion, responseHrs: r.responseHrs, strength: r.strength, specialisation: r.specialisation,
     equipment: r.equipment as string[], task: r.task, status: teamStatusFromDb[r.status], rescues: r.rescues, pos: rowToLatLng(r),
   }));
 
-  const agencies: AgencyRow[] = (await prisma.agencyRow.findMany({ where: { scenarioId: id } }))
+  const agencies: AgencyRow[] = (await db.agencyRow.findMany({ where: { scenarioId: id } }))
     .map((a) => ({ name: a.name, role: a.role, tasks: a.tasks, liaison: a.liaison }));
 
-  const channels = await prisma.channel.findMany({ where: { scenarioId: id } });
+  const channels = await db.channel.findMany({ where: { scenarioId: id } });
   const commsChannels: CommsChannel[] = channels.map((c) => ({ id: c.id, name: c.name, fallback: commsFallbackFromDb[c.fallback], priority: commsPriorityFromDb[c.priority] }));
-  const messages = await prisma.message.findMany({ where: { channel: { scenarioId: id } }, orderBy: { sentAt: 'asc' } });
+  const messages = await db.message.findMany({ where: { channel: { scenarioId: id } }, orderBy: { sentAt: 'asc' } });
   const commsMessages: CommsMessage[] = messages.map((m) => ({ id: m.id, channelId: m.channelId, time: m.sentAt.toISOString(), from: m.fromLabel, text: m.text, ack: m.ack }));
 
-  const supplyRoutes: SupplyRoute[] = (await prisma.logisticsRoute.findMany({ where: { scenarioId: id } }))
+  const supplyRoutes: SupplyRoute[] = (await db.logisticsRoute.findMany({ where: { scenarioId: id } }))
     .map((r) => ({ id: r.id, name: r.name, path: r.path as [number, number][], status: r.status as 'open' | 'blocked', alternatePath: r.alternatePath as never }));
 
-  const stagingRows = await prisma.$queryRaw<Array<{ id: string; name: string; kind: string; lat: number; lng: number }>>(
-    Prisma.sql`SELECT id, name, kind, ${latLngSelect('pos')} FROM "StagingArea" WHERE "scenarioId" = ${id}`,
-  );
+  const stagingRows = (await db.stagingArea.findMany({ where: { scenarioId: id } })) as Array<{ id: string; name: string; kind: string; lat: number; lng: number }>;
   const stagingAreas: StagingArea[] = stagingRows.map((r) => ({ id: r.id, name: r.name, kind: r.kind as StagingArea['kind'], pos: rowToLatLng(r) }));
 
-  const convoyRows = await prisma.$queryRaw<Array<{ id: string; origin: string; destination: string; eta: Date; load: string; lat: number; lng: number }>>(
-    Prisma.sql`SELECT id, origin, destination, eta, load, ${latLngSelect('pos')} FROM "Convoy" WHERE "scenarioId" = ${id}`,
-  );
+  const convoyRows = (await db.convoy.findMany({ where: { scenarioId: id } })) as Array<{ id: string; origin: string; destination: string; eta: Date; load: string; lat: number; lng: number }>;
   const convoys: Convoy[] = convoyRows.map((r) => ({ id: r.id, origin: r.origin, destination: r.destination, eta: r.eta.toISOString(), load: r.load, pos: rowToLatLng(r) }));
 
-  const cutoffRows = await prisma.$queryRaw<Array<{ id: string; name: string; people: number; access: string; etaHrs: number; lat: number; lng: number }>>(
-    Prisma.sql`SELECT id, name, people, access, "etaHrs", ${latLngSelect('pos')} FROM "CutoffVillage" WHERE "scenarioId" = ${id}`,
-  );
+  const cutoffRows = (await db.cutoffVillage.findMany({ where: { scenarioId: id } })) as Array<{ id: string; name: string; people: number; access: string; etaHrs: number; lat: number; lng: number }>;
   const cutoffVillages: CutoffVillage[] = cutoffRows.map((r) => ({ id: r.id, name: r.name, people: r.people, access: cutoffAccessFromDb[r.access], etaHrs: r.etaHrs, pos: rowToLatLng(r) }));
 
-  const reliefProgress: ReliefDistrictProgress[] = (await prisma.reliefDistribution.findMany({ where: { scenarioId: id } }))
+  const reliefProgress: ReliefDistrictProgress[] = (await db.reliefDistribution.findMany({ where: { scenarioId: id } }))
     .map((r) => ({ district: r.district, familiesIdentified: r.familiesIdentified, familiesReached: r.familiesReached, gapSeverity: severityFromDb[r.gapSeverity] }));
 
-  const tempo: TempoItem[] = (await prisma.tempoItem.findMany({ where: { scenarioId: id } }))
+  const tempo: TempoItem[] = (await db.tempoItem.findMany({ where: { scenarioId: id } }))
     .map((t) => ({ phase: tempoPhaseFromDb[t.phase], startHr: t.startHr, endHr: t.endHr, tone: toneFromDb[t.tone] as TempoItem['tone'] }));
 
-  const outcomeKpis: OutcomeKpi[] = (await prisma.outcomeKpi.findMany({ where: { scenarioId: id } }))
+  const outcomeKpis: OutcomeKpi[] = (await db.outcomeKpi.findMany({ where: { scenarioId: id } }))
     .map((o) => ({ id: o.key, label: o.label, value: o.value, unit: o.unit ?? undefined, tone: toneFromDb[o.tone] as OutcomeKpi['tone'], fmt: fmtFromDb[o.fmt] }));
 
-  const execChartRow = await prisma.execChart.findUnique({ where: { scenarioId: id } });
+  const execChartRow = await db.execChart.findUnique({ where: { scenarioId: id } });
   const execCharts = (execChartRow?.data as ScenarioData['execCharts']) ?? {
     responseTimeByDistrict: [], rescuesPerHour: [], evacuationProgress: [], suppliesDeliveredVsPlanned: [], agencyWorkload: [],
   };
 
-  const gapRows = await prisma.$queryRaw<Array<{ id: string; title: string; location: string; impact: string; rootCause: string; severity: string; lat: number; lng: number }>>(
-    Prisma.sql`SELECT id, title, location, impact, "rootCause", severity, ${latLngSelect('pos')} FROM "Gap" WHERE "scenarioId" = ${id}`,
-  );
+  const gapRows = (await db.gap.findMany({ where: { scenarioId: id } })) as Array<{ id: string; title: string; location: string; impact: string; rootCause: string; severity: string; lat: number; lng: number }>;
   const gaps: GapItem[] = gapRows.map((r) => ({ id: r.id, title: r.title, location: r.location, impact: r.impact, rootCause: r.rootCause, severity: severityFromDb[r.severity], pos: rowToLatLng(r) }));
 
-  const trainingRows = await prisma.trainingRecommendation.findMany({ where: { gap: { scenarioId: id } } });
+  const trainingRows = await db.trainingRecommendation.findMany({ where: { gap: { scenarioId: id } } });
   const training: TrainingItem[] = trainingRows.map((t) => ({ gapId: t.gapId, recommendation: t.recommendation, kind: t.kind }));
 
-  const readiness: ReadinessCell[] = (await prisma.readinessScore.findMany({ where: { scenarioId: id } }))
+  const readiness: ReadinessCell[] = (await db.readinessScore.findMany({ where: { scenarioId: id } }))
     .map((r) => ({ district: r.district, agency: r.agency, rag: ragFromDb[r.rag] }));
 
-  const trainingCalendar = (await prisma.trainingCalendarItem.findMany({ where: { scenarioId: id } }))
+  const trainingCalendar = (await db.trainingCalendarItem.findMany({ where: { scenarioId: id } }))
     .map((t) => ({ month: t.month, activity: t.activity }));
 
-  const differentlyNextTime = (await prisma.differentlyNextTimeItem.findMany({ where: { scenarioId: id }, orderBy: { sortOrder: 'asc' } }))
+  const differentlyNextTime = (await db.differentlyNextTimeItem.findMany({ where: { scenarioId: id }, orderBy: { sortOrder: 'asc' } }))
     .map((t) => t.text);
 
   // Per-KPI warning/critical/target/polarity — the alert engine's "crossed critical" rule needs this
   // on `state` itself (isomorphic, no server-only catalog import), so it's read once here and carried
   // on the baseline exactly like `districts` is.
-  const kpiRows = await prisma.scenarioKpi.findMany({ where: { scenarioId: id } });
+  const kpiRows = await db.scenarioKpi.findMany({ where: { scenarioId: id } });
   const kpiThresholds: Record<string, KpiThresholdInfo> = {};
   for (const k of kpiRows) {
     if (k.thresholdWarning === null || k.thresholdCritical === null) continue;

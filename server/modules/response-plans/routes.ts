@@ -4,7 +4,7 @@ import {
   responsePlanCreateSchema, responsePlanDecisionSchema, hazardModeSchema, planOwnerAgency, agencyMatchesOwner,
   type HazardMode, type ResponsePlanApproval, type ResponsePlanActor,
 } from '@shared';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { broadcast } from '../../plugins/websocket.js';
@@ -35,7 +35,7 @@ function listFor(hazard: HazardMode): ResponsePlanApproval[] {
 }
 
 async function actorFor(userId: string, role: ResponsePlanActor['role']): Promise<ResponsePlanActor> {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, agency: { select: { name: true } } } });
+  const u = await db.user.findUnique({ where: { id: userId }, select: { name: true, agency: { select: { name: true } } } });
   return { id: userId, name: u?.name ?? userId, role, agency: u?.agency?.name ?? null };
 }
 
@@ -99,7 +99,7 @@ export async function responsePlanRoutes(app: FastifyInstance) {
     if (rows.length > MAX_PER_HAZARD) rows.splice(0, rows.length - MAX_PER_HAZARD);
     plans.set(plan.hazard, rows);
 
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: { userId: user.id, action: 'response_plan.request', entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel } },
     });
     broadcast(plan.hazard, 'plan.updated', plan);
@@ -139,7 +139,7 @@ export async function responsePlanRoutes(app: FastifyInstance) {
     if (plan.decidedBy.id === plan.requestedBy.id) plan.selfAuthorised = true;
     if (body.data.note) plan.note = body.data.note;
 
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: { userId: user.id, action: `response_plan.${plan.status}`, entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel, proposedRoute: plan.proposedRouteLabel, note: body.data.note } },
     });
     broadcast(plan.hazard, 'plan.updated', plan);
@@ -173,7 +173,7 @@ export async function responsePlanRoutes(app: FastifyInstance) {
     plan.status = 'approved';
     plan.acceptedBy = actor;
     plan.acceptedAt = new Date().toISOString();
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: { userId: user.id, action: 'response_plan.accepted', entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel, ownerAgency: plan.ownerAgency } },
     });
     broadcast(plan.hazard, 'plan.updated', plan);

@@ -1,12 +1,12 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { resetEngine } from '../simulation/engine.js';
 import { loadModuleKpis } from '../lib/scenarioRepo.js';
 import { generateAdvisoriesForScenario } from '../modules/kpis/advisoryEngine.js';
 import { resolveScenarioId } from '../lib/scenarioRepo.js';
 import { KPI_CATALOG } from '../seed/kpiCatalog.js';
 import type { HazardMode, KpiModule } from '@shared';
-import type { KpiModuleKey } from '@prisma/client';
+import type { KpiModuleKey } from '../db.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
 const MODULE_TO_DB: Record<KpiModule, KpiModuleKey> = {
@@ -28,7 +28,7 @@ function assertClean(label: string, text: string | null | undefined) {
 }
 
 describe('casualty removal (KPI rebuild rule 2): no deaths/injured/missing counts on any rendered tile or advisory', () => {
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => { await db.$disconnect(); });
 
   it('the active KPI catalog itself no longer defines confirmed_casualties or missing_persons', () => {
     const keys = KPI_CATALOG.map((k) => k.key);

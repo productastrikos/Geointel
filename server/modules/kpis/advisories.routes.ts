@@ -5,7 +5,7 @@ import { generateAdvisoriesForScenario, topAdvisoriesForModule, advisoryForKpi }
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { applyAdvisoryToEngine } from '../../simulation/engine.js';
 
 async function requireScenario(query: Record<string, string>, reply: import('fastify').FastifyReply) {
@@ -69,7 +69,7 @@ export async function advisoryRoutes(app: FastifyInstance) {
       return;
     }
     // Overlay persisted apply-state, if this advisory was already applied.
-    const applied = await prisma.advisory.findFirst({ where: { scenarioId: resolved.scenarioId, kpiId }, orderBy: { createdAt: 'desc' } });
+    const applied = await db.advisory.findFirst({ where: { scenarioId: resolved.scenarioId, kpiId }, orderBy: { createdAt: 'desc' } });
     if (applied?.appliedAt) {
       reply.send({ ...detail, applied: true, appliedResultType: applied.appliedResultType ?? undefined, appliedResultId: applied.appliedResultId ?? undefined });
       return;
@@ -92,7 +92,7 @@ export async function advisoryRoutes(app: FastifyInstance) {
     // advisoryId format: "kpi:<scenarioKpiId>" or "kpi:<scenarioKpiId>:ontrack" — see advisoryEngine.ts
     const parts = body.data.advisoryId.split(':');
     const scenarioKpiId = parts[1];
-    const kpi = scenarioKpiId ? await prisma.scenarioKpi.findUnique({ where: { id: scenarioKpiId } }) : null;
+    const kpi = scenarioKpiId ? await db.scenarioKpi.findUnique({ where: { id: scenarioKpiId } }) : null;
     if (!kpi) {
       reply.code(404).send({ error: 'not_found', message: 'Advisory not found.' });
       return;
@@ -112,26 +112,26 @@ export async function advisoryRoutes(app: FastifyInstance) {
     let appliedResultId: string | null = null;
 
     if (kpi.module === 'RESOURCES') {
-      const req2 = await prisma.assetRequest.create({
+      const req2 = await db.assetRequest.create({
         data: { scenarioId, category: kpi.label, notes: `Auto-raised from advisory on "${kpi.label}" (${ADVISORY_SOURCE})`, requestedByUserId: req.authUser!.id },
       });
       appliedResultType = 'AssetRequest'; appliedResultId = req2.id;
     } else if (kpi.module === 'NDRF') {
-      const team = await prisma.ndrfTeam.findFirst({ where: { scenarioId, status: 'ASSIGNED' } });
+      const team = await db.ndrfTeam.findFirst({ where: { scenarioId, status: 'ASSIGNED' } });
       if (team) {
-        await prisma.ndrfTeam.update({ where: { id: team.id }, data: { status: 'EN_ROUTE' } });
-        await prisma.teamAssignment.create({ data: { teamId: team.id, task: team.task, status: 'EN_ROUTE' } });
+        await db.ndrfTeam.update({ where: { id: team.id }, data: { status: 'EN_ROUTE' } });
+        await db.teamAssignment.create({ data: { teamId: team.id, task: team.task, status: 'EN_ROUTE' } });
         appliedResultType = 'NdrfTask'; appliedResultId = team.id;
       } else {
-        const item = await prisma.operationsPlanItem.create({ data: { scenarioId, need: kpi.label, createdByUserId: req.authUser!.id } });
+        const item = await db.operationsPlanItem.create({ data: { scenarioId, need: kpi.label, createdByUserId: req.authUser!.id } });
         appliedResultType = 'OperationsPlanItem'; appliedResultId = item.id;
       }
     } else {
-      const item = await prisma.operationsPlanItem.create({ data: { scenarioId, need: kpi.label, createdByUserId: req.authUser!.id } });
+      const item = await db.operationsPlanItem.create({ data: { scenarioId, need: kpi.label, createdByUserId: req.authUser!.id } });
       appliedResultType = 'OperationsPlanItem'; appliedResultId = item.id;
     }
 
-    const advisory = await prisma.advisory.create({
+    const advisory = await db.advisory.create({
       data: {
         scenarioId, kpiId: kpi.key, module: kpi.module, sourceRuleKey: `rule.${kpi.key}`,
         text: detail.whatIsHappening,
@@ -142,7 +142,7 @@ export async function advisoryRoutes(app: FastifyInstance) {
         appliedResultType, appliedResultId,
       },
     });
-    await prisma.auditLog.create({
+    await db.auditLog.create({
       data: { userId: req.authUser!.id, action: 'advisory.apply', entityType: 'Advisory', entityId: advisory.id, metadata: { kpiKey: kpi.key, appliedResultType, appliedResultId } },
     });
 

@@ -1,4 +1,4 @@
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { computeKpiStatus, trendDirection, trendPct } from './kpiStatus.js';
 import { deriveKpis } from '@simulation';
 import type { SimulationState } from '@simulation';
@@ -79,7 +79,7 @@ function severityFor(status: string): Severity {
 }
 
 export async function generateAdvisoriesForScenario(scenarioId: string, hazard?: HazardMode): Promise<AdvisoryDetail[]> {
-  const kpis = await prisma.scenarioKpi.findMany({
+  const kpis = await db.scenarioKpi.findMany({
     where: { scenarioId },
     include: { snapshots: { orderBy: { recordedAt: 'desc' }, take: 2 } },
   });
@@ -146,7 +146,7 @@ export async function advisoryForKpi(scenarioId: string, kpiKey: string, hazard?
   if (found) return found;
 
   // KPI is on-track — still return a (low-severity) informational advisory so the drawer always has content.
-  const k = await prisma.scenarioKpi.findUnique({ where: { scenarioId_key: { scenarioId, key: kpiKey } } });
+  const k = await db.scenarioKpi.findUnique({ where: { scenarioId_key: { scenarioId, key: kpiKey } } });
   if (!k) return null;
   return {
     id: `kpi:${k.id}:ontrack`,

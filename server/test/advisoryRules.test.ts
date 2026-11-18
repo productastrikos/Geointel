@@ -1,14 +1,14 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { computeAdvisorySummary, ADVISORY_CONFIG } from '../modules/kpis/advisoryRules.js';
 
 /**
- * Integration tests against the seeded dev database (no mocking layer in
- * this project — see README "Known simplifications"). Run `npm run db:seed`
- * first; these tests only read data, so they are safe to re-run.
+ * Integration tests against the seeded in-memory store (no mocking layer in
+ * this project — see README "Known simplifications"). The store is seeded
+ * automatically (server/test/setup.ts); these tests only read data.
  */
 describe('advisoryRules.computeAdvisorySummary', () => {
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => { await db.$disconnect(); });
 
   it('resolves a summary for all four seeded hazard scenarios', async () => {
     for (const hazard of ['cyclone', 'flood', 'landslide', 'seismic'] as const) {
@@ -30,8 +30,8 @@ describe('advisoryRules.computeAdvisorySummary', () => {
   });
 
   it('criticalDistrictCount only counts high/critical relief gaps, per config thresholds', async () => {
-    const scenario = await prisma.scenario.findUnique({ where: { hazard: 'FLOOD' } });
-    const relief = await prisma.reliefDistribution.findMany({ where: { scenarioId: scenario!.id } });
+    const scenario = await db.scenario.findUnique({ where: { hazard: 'FLOOD' } });
+    const relief = await db.reliefDistribution.findMany({ where: { scenarioId: scenario!.id } });
     const expected = relief.filter((r) => ADVISORY_CONFIG.criticalReliefGapSeverities.includes(r.gapSeverity.toLowerCase() as never)).length;
 
     const summary = await computeAdvisorySummary('flood');

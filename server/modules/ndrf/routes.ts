@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema, teamStatusUpdateSchema } from '@shared';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES, assertOwnAgencyOrElevated } from '../../plugins/rbac.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
@@ -17,7 +17,7 @@ export async function ndrfRoutes(app: FastifyInstance) {
       reply.code(400).send({ error: 'validation_error', message: body.error.issues[0]?.message ?? 'Invalid status.' });
       return;
     }
-    const team = await prisma.ndrfTeam.findUnique({ where: { id: teamId }, include: { scenario: true } });
+    const team = await db.ndrfTeam.findUnique({ where: { id: teamId }, include: { scenario: true } });
     if (!team) {
       reply.code(404).send({ error: 'not_found', message: 'Team not found.' });
       return;
@@ -27,9 +27,9 @@ export async function ndrfRoutes(app: FastifyInstance) {
       return;
     }
     const dbStatus = statusWireToDb[body.data.status];
-    const updated = await prisma.ndrfTeam.update({ where: { id: teamId }, data: { status: dbStatus as never } });
-    await prisma.teamAssignment.create({ data: { teamId, task: team.task, status: dbStatus as never, completedAt: body.data.status === 'Completed' ? new Date() : null } });
-    await prisma.auditLog.create({
+    const updated = await db.ndrfTeam.update({ where: { id: teamId }, data: { status: dbStatus as never } });
+    await db.teamAssignment.create({ data: { teamId, task: team.task, status: dbStatus as never, completedAt: body.data.status === 'Completed' ? new Date() : null } });
+    await db.auditLog.create({
       data: { userId: req.authUser!.id, action: 'ndrf_task.update', entityType: 'NdrfTeam', entityId: teamId, metadata: { from: team.status, to: dbStatus } },
     });
 
@@ -48,8 +48,8 @@ export async function ndrfRoutes(app: FastifyInstance) {
       return;
     }
     const scenarioId = await resolveScenarioId(hazard.data);
-    const teamIds = (await prisma.ndrfTeam.findMany({ where: { scenarioId: scenarioId ?? '' }, select: { id: true } })).map((t) => t.id);
-    const rows = await prisma.teamAssignment.findMany({ where: { teamId: { in: teamIds } }, orderBy: { startedAt: 'desc' }, take: 100 });
+    const teamIds = (await db.ndrfTeam.findMany({ where: { scenarioId: scenarioId ?? '' }, select: { id: true } })).map((t) => t.id);
+    const rows = await db.teamAssignment.findMany({ where: { teamId: { in: teamIds } }, orderBy: { startedAt: 'desc' }, take: 100 });
     reply.send(rows);
   });
 }

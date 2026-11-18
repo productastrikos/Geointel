@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 
 describe('auth + RBAC', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => { app = await buildApp(); await app.ready(); });
-  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  afterAll(async () => { await app.close(); await db.$disconnect(); });
 
   async function login(email: string, password = 'Demo1234!') {
     const res = await app.inject({ method: 'POST', url: '/auth/login', payload: { email, password } });

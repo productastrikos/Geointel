@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { ensureEngine } from '../simulation/engine.js';
 import { deriveKpis } from '@simulation';
 
@@ -15,7 +15,7 @@ describe('assistance requests API (brief: role enforcement, same-tick consistenc
   let app: FastifyInstance;
 
   beforeAll(async () => { app = await buildApp(); await app.ready(); });
-  afterAll(async () => { await app.close(); await prisma.$disconnect(); });
+  afterAll(async () => { await app.close(); await db.$disconnect(); });
 
   async function firstOpenIncidentId(hazard: string): Promise<string> {
     const engine = await ensureEngine(hazard as never);

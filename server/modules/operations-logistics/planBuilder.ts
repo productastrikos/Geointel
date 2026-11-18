@@ -1,4 +1,4 @@
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
 import { ensureEngine } from '../../simulation/engine.js';
 import { haversineKm } from '@simulation';
@@ -43,7 +43,7 @@ export async function suggestPlan(hazard: HazardMode, need: string, target: LatL
 
   const scenarioId = await resolveScenarioId(hazard);
   const nearestRoute = scenarioId
-    ? await prisma.logisticsRoute.findFirst({ where: { scenarioId, status: 'open' }, select: { name: true } })
+    ? await db.logisticsRoute.findFirst({ where: { scenarioId, status: 'open' }, select: { name: true } })
     : null;
 
   return {

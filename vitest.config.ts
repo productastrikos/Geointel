@@ -6,6 +6,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       exclude: ['**/node_modules/**', 'dist/**', 'dist-server/**'],
+      setupFiles: ['server/test/setup.ts'],
+      hookTimeout: 120_000,
     },
   }),
 );

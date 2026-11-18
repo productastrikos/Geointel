@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema } from '@shared';
 import { liveResponseTimeByDistrict, liveSuppliesDeliveredVsPlanned } from '@simulation';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
 import { getEngine } from '../../simulation/engine.js';
@@ -49,8 +49,8 @@ export async function afterActionRoutes(app: FastifyInstance) {
     if (!resolved) return;
     const { scenarioId, hazard } = resolved;
     const [outcomeKpis, execChart] = await Promise.all([
-      prisma.outcomeKpi.findMany({ where: { scenarioId } }),
-      prisma.execChart.findUnique({ where: { scenarioId } }),
+      db.outcomeKpi.findMany({ where: { scenarioId } }),
+      db.execChart.findUnique({ where: { scenarioId } }),
     ]);
 
     const staticCharts = execChart?.data as Record<string, unknown> | null;
@@ -60,7 +60,7 @@ export async function afterActionRoutes(app: FastifyInstance) {
       // Four of the five series are now computed live off the real engine state / event log, so the
       // chart genuinely moves as the scenario runs rather than replaying a fixed seed curve. Agency
       // workload stays the static seed figure for now — out of scope for this pass.
-      const events = await prisma.simulationEvent.findMany({ where: { scenarioId }, orderBy: { tick: 'asc' } });
+      const events = await db.simulationEvent.findMany({ where: { scenarioId }, orderBy: { tick: 'asc' } });
       const onsetTick = events.find((e) => e.kind === 'hazard.onset' || e.kind === 'main_shock')?.tick ?? 0;
       const rescuePerHour = bucketEventsByHour(events.filter((e) => e.kind === 'team.rescue'), onsetTick, 'give');
       const evacPerHour = bucketEventsByHour(events.filter((e) => e.kind === 'village.evacuated'), onsetTick, 'delta');
@@ -89,10 +89,10 @@ export async function afterActionRoutes(app: FastifyInstance) {
   app.get('/gaps', { preHandler: authenticate }, async (req, reply) => {
     const resolved = await scenarioIdOr404(req.query as Record<string, string>, reply);
     if (!resolved) return;
-    const gaps = await prisma.gap.findMany({ where: { scenarioId: resolved.scenarioId }, include: { training: true } });
+    const gaps = await db.gap.findMany({ where: { scenarioId: resolved.scenarioId }, include: { training: true } });
     reply.send(gaps.map((g) => ({
       id: g.id, title: g.title, location: g.location, impact: g.impact, rootCause: g.rootCause, severity: severityFromDb[g.severity],
-      training: g.training.map((t) => ({ recommendation: t.recommendation, kind: t.kind })),
+      training: g.training.map((t: { recommendation: string; kind: string }) => ({ recommendation: t.recommendation, kind: t.kind })),
     })));
   });
 
@@ -101,9 +101,9 @@ export async function afterActionRoutes(app: FastifyInstance) {
     if (!resolved) return;
     const scenarioId = resolved.scenarioId;
     const [readiness, calendar, differently] = await Promise.all([
-      prisma.readinessScore.findMany({ where: { scenarioId } }),
-      prisma.trainingCalendarItem.findMany({ where: { scenarioId } }),
-      prisma.differentlyNextTimeItem.findMany({ where: { scenarioId }, orderBy: { sortOrder: 'asc' } }),
+      db.readinessScore.findMany({ where: { scenarioId } }),
+      db.trainingCalendarItem.findMany({ where: { scenarioId } }),
+      db.differentlyNextTimeItem.findMany({ where: { scenarioId }, orderBy: { sortOrder: 'asc' } }),
     ]);
     reply.send({
       readiness: readiness.map((r) => ({ district: r.district, agency: r.agency, rag: ragFromDb[r.rag] })),
@@ -123,7 +123,7 @@ export async function afterActionRoutes(app: FastifyInstance) {
     if (!resolved) return;
     const scenarioId = resolved.scenarioId;
 
-    const events = await prisma.simulationEvent.findMany({ where: { scenarioId }, orderBy: { tick: 'asc' } });
+    const events = await db.simulationEvent.findMany({ where: { scenarioId }, orderBy: { tick: 'asc' } });
     const onset = events.find((e) => e.kind === 'hazard.onset' || e.kind === 'main_shock');
     const firstRescue = events.find((e) => e.kind === 'rescue.first');
     const onsetTick = onset?.tick ?? 0;

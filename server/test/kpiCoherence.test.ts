@@ -1,10 +1,10 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { resetEngine } from '../simulation/engine.js';
 import { loadModuleKpis } from '../lib/scenarioRepo.js';
 import { deriveKpis, advanceTick } from '@simulation';
 import type { HazardMode, KpiModule, KpiPolarity, KpiStatusValue } from '@shared';
-import type { KpiModuleKey } from '@prisma/client';
+import type { KpiModuleKey } from '../db.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
 const CHECKPOINT_TICKS = [0, 50, 100, 150, 200];
@@ -15,7 +15,7 @@ const MODULE_TO_DB: Record<KpiModule, KpiModuleKey> = {
 const MODULES = Object.keys(MODULE_TO_DB) as KpiModule[];
 
 describe('cross-KPI coherence at a fresh Peak response boot', () => {
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => { await db.$disconnect(); });
 
   it('flood: river level above the danger mark implies real inundation, and the headline counts stay internally consistent', async () => {
     const engine = await resetEngine('flood');
@@ -90,7 +90,7 @@ function expectedBandStatus(
 }
 
 describe('KPI status always matches the active threshold band shown on the card', () => {
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => { await db.$disconnect(); });
 
   for (const hazard of HAZARDS) {
     it(`${hazard}: every KPI's status equals the band its own value/thresholds/polarity put it in, at 5 checkpoints over 200 ticks from Peak response boot`, async () => {

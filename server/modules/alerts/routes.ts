@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   alertListQuerySchema, alertActionSchema, alertAssignSchema, alertResolveSchema, alertSnoozeSchema, alertApplyActionSchema,
 } from '@shared';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { broadcast } from '../../plugins/websocket.js';
@@ -59,13 +59,13 @@ export async function alertRoutes(app: FastifyInstance) {
       reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard is required.' });
       return;
     }
-    const user = await prisma.user.findUnique({ where: { id: req.authUser!.id }, select: { email: true } });
+    const user = await db.user.findUnique({ where: { id: req.authUser!.id }, select: { email: true } });
     const alert = acknowledgeAlertInEngine(body.data.scenarioHazard, id, user?.email ?? req.authUser!.id);
     if (!alert) {
       reply.code(404).send({ error: 'not_found', message: 'Alert not found.' });
       return;
     }
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.acknowledge', entityType: 'Alert', entityId: id } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.acknowledge', entityType: 'Alert', entityId: id } });
     broadcast(body.data.scenarioHazard, 'alert.updated', alert);
     reply.send(alert);
   });
@@ -82,7 +82,7 @@ export async function alertRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Alert not found.' });
       return;
     }
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.assign', entityType: 'Alert', entityId: id, metadata: { agency: body.data.agency } } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.assign', entityType: 'Alert', entityId: id, metadata: { agency: body.data.agency } } });
     broadcast(body.data.scenarioHazard, 'alert.updated', alert);
     reply.send(alert);
   });
@@ -99,7 +99,7 @@ export async function alertRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Alert not found.' });
       return;
     }
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.escalate', entityType: 'Alert', entityId: id, metadata: { severity: alert.severity } } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.escalate', entityType: 'Alert', entityId: id, metadata: { severity: alert.severity } } });
     broadcast(body.data.scenarioHazard, 'alert.updated', alert);
     reply.send(alert);
   });
@@ -116,7 +116,7 @@ export async function alertRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Alert not found.' });
       return;
     }
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.resolve', entityType: 'Alert', entityId: id, metadata: { note: body.data.note } } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.resolve', entityType: 'Alert', entityId: id, metadata: { note: body.data.note } } });
     broadcast(body.data.scenarioHazard, 'alert.updated', alert);
     reply.send(alert);
   });
@@ -152,7 +152,7 @@ export async function alertRoutes(app: FastifyInstance) {
       reply.code(404).send({ error: 'not_found', message: 'Alert not found.' });
       return;
     }
-    await prisma.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.apply_action', entityType: 'Alert', entityId: id, metadata: { actionText: body.data.actionText, ownerAgency: body.data.ownerAgency } } });
+    await db.auditLog.create({ data: { userId: req.authUser!.id, action: 'alert.apply_action', entityType: 'Alert', entityId: id, metadata: { actionText: body.data.actionText, ownerAgency: body.data.ownerAgency } } });
     const engine = await ensureEngine(body.data.scenarioHazard);
     const alert = engine?.state.alerts.find((a) => a.id === id);
     if (alert) broadcast(body.data.scenarioHazard, 'alert.updated', alert);

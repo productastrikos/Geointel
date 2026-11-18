@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { hazardModeSchema } from '@shared';
-import { prisma } from '../../db.js';
+import { db } from '../../db.js';
 import { authenticate } from '../../plugins/auth.js';
 import { resolveScenarioId } from '../../lib/scenarioRepo.js';
 import { ensureEngine } from '../../simulation/engine.js';
@@ -19,7 +19,7 @@ export async function reliefRoutes(app: FastifyInstance) {
   app.get('/distributions', { preHandler: authenticate }, async (req, reply) => {
     const scenarioId = await hazardScenarioId(req.query as Record<string, string>, reply);
     if (scenarioId === null) return;
-    const rows = await prisma.reliefDistribution.findMany({ where: { scenarioId } });
+    const rows = await db.reliefDistribution.findMany({ where: { scenarioId } });
     reply.send(rows.map((r) => ({
       district: r.district, familiesIdentified: r.familiesIdentified, familiesReached: r.familiesReached,
       gapSeverity: r.gapSeverity.toLowerCase(),

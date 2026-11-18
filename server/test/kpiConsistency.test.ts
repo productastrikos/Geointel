@@ -1,12 +1,12 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { prisma } from '../db.js';
+import { db } from '../db.js';
 import { ensureEngine, resetEngine } from '../simulation/engine.js';
 import { loadModuleKpis } from '../lib/scenarioRepo.js';
 import { getKpiInsight } from '../modules/kpis/kpiInsight.js';
 import { deriveKpis, advanceTick } from '@simulation';
 import { KPI_CATALOG } from '../seed/kpiCatalog.js';
 import type { HazardMode, KpiModule } from '@shared';
-import type { KpiModuleKey } from '@prisma/client';
+import type { KpiModuleKey } from '../db.js';
 
 const HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
 const CHECKPOINT_TICKS = [0, 50, 100, 150, 200];
@@ -26,7 +26,7 @@ const MODULES = Object.keys(MODULE_TO_DB) as KpiModule[];
  * key per module — at 5 checkpoints across 200 ticks, for all 4 hazards.
  */
 describe('KPI value consistency: card and drawer/API agree with the live engine, every tick', () => {
-  afterAll(async () => { await prisma.$disconnect(); });
+  afterAll(async () => { await db.$disconnect(); });
 
   for (const hazard of HAZARDS) {
     it(`${hazard}: loadModuleKpis (card) matches deriveKpis for every catalog key, at 5 checkpoints over 200 ticks`, async () => {
