@@ -131,6 +131,11 @@ export const responsePlanDecisionSchema = z.object({
   scenarioHazard: hazardModeSchema,
   decision: z.enum(['approve', 'reject']),
   note: z.string().max(300).optional(),
+  /** The mode the authority authorises — defaults to the one proposed; may be switched (e.g. helicopter → boat). */
+  routeId: z.string().min(1).max(40).optional(),
+  routeLabel: z.string().min(1).max(120).optional(),
+  routeVia: z.string().max(160).optional(),
+  etaH: z.number().min(0).max(240).optional(),
 });
 export type ResponsePlanDecisionInput = z.infer<typeof responsePlanDecisionSchema>;
 
@@ -175,3 +180,15 @@ export const userCreateSchema = z.object({
   agencyId: z.string().uuid().nullable().optional(),
 });
 export type UserCreateInput = z.infer<typeof userCreateSchema>;
+
+/** The agency that operates a response mode — its officer accepts the tasking. Helicopters are the Air Force's; every
+ * other mode (boat, bus, road convoy, foot team, vessel) is coordinated by NDRF as lead responder. */
+export function planOwnerAgency(routeId: string): 'IAF' | 'NDRF' {
+  return routeId === 'heli' ? 'IAF' : 'NDRF';
+}
+/** Does a user's agency name (e.g. "Indian Air Force", "NDRF") match a plan's owner agency code? */
+export function agencyMatchesOwner(agencyName: string | null | undefined, owner: string): boolean {
+  const a = (agencyName ?? '').toLowerCase();
+  if (!a) return false;
+  return owner === 'IAF' ? /air force|iaf/.test(a) : a.includes(owner.toLowerCase());
+}

@@ -35,7 +35,7 @@ export function PlanTrackerDock() {
   const mine = plans
     .filter((p) => !dismissed.has(p.id))
     .filter((p) => isConcernedWith(user, p))
-    // Approvers answer pending plans in the approval prompt; they track the ones that are running.
+    // Approvers answer plans waiting for a mode decision in the approval prompt; everything else they follow here.
     .filter((p) => !(isApprover && p.status === 'pending'));
 
   if (mine.length === 0) return null;
@@ -44,18 +44,23 @@ export function PlanTrackerDock() {
     <div className="plan-dock" aria-live="polite">
       {mine.slice(0, 2).map((p) => {
         const dismiss = () => setDismissed((s) => new Set(s).add(p.id));
-        if (p.status === 'pending') {
+        if (p.status === 'pending' || p.status === 'authorised') {
+          const authorised = p.status === 'authorised';
           return (
             <div className="plan-dock-card is-waiting" key={p.id}>
               <div className="plan-dock-head">
-                <Hourglass size={14} /><strong>Plan awaiting Commander approval</strong>
+                <Hourglass size={14} /><strong>{authorised ? `Pending · waiting for ${p.ownerAgency ?? 'NDRF'} acceptance` : 'Pending · waiting for Commander'}</strong>
                 <button type="button" className="plan-dock-x" onClick={dismiss} aria-label="Hide"><X size={13} /></button>
               </div>
               <div className="plan-dock-sub">
                 <span className="status-chip status-chip-warning">{hazardLabels[p.hazard]}</span>
                 {p.routeLabel} · proposed by {p.requestedBy.name} at {hhmm(p.requestedAt)}
               </div>
-              <div className="plan-dock-sub">Nothing starts until a Commander approves it. You will be updated here.</div>
+              <div className="plan-dock-sub">
+                {authorised
+                  ? `Mode authorised by ${p.decidedBy?.name ?? 'the Commander'}. Nothing starts until the ${p.ownerAgency ?? 'NDRF'} officer accepts the tasking.`
+                  : 'Nothing starts until a Commander authorises the mode. You will be updated here.'}
+              </div>
             </div>
           );
         }

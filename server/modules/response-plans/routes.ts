@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import {
-  responsePlanCreateSchema, responsePlanDecisionSchema, hazardModeSchema,
+  responsePlanCreateSchema, responsePlanDecisionSchema, hazardModeSchema, planOwnerAgency, agencyMatchesOwner,
   type HazardMode, type ResponsePlanApproval, type ResponsePlanActor,
 } from '@shared';
 import { prisma } from '../../db.js';
@@ -10,10 +10,10 @@ import { requireRole, CAPABILITIES } from '../../plugins/rbac.js';
 import { broadcast } from '../../plugins/websocket.js';
 
 /**
- * AI-assisted response plans need a Commander's authorisation before they run. A plan proposed by an
- * Agency Officer is stored `pending` and pushed live to every connected client; it only becomes
- * `approved` (and so only starts executing) when a Commander/Admin decides. A plan proposed by a
- * Commander/Admin is the authority's own decision, so it is recorded as approved at once.
+ * AI-assisted response plans need an authority's authorisation of the MODE (helicopter, boat, bus…)
+ * before they run. Every plan is stored `pending` and pushed live to every connected client; it only
+ * becomes `approved` (and so only starts executing) when a Commander/Admin authorises it — confirming
+ * the proposed mode or switching to another. A Commander/Admin who proposed it authorises it themselves.
  *
  * Held in memory like the rest of the live scenario state — an unanswered request lapses after
  * PENDING_TTL_MS so a stale ask never nags the Commander forever; every decision is also audit-logged.
@@ -29,7 +29,7 @@ function listFor(hazard: HazardMode): ResponsePlanApproval[] {
   const now = Date.now();
   const rows = plans.get(hazard) ?? [];
   for (const p of rows) {
-    if (p.status === 'pending' && now - Date.parse(p.requestedAt) > PENDING_TTL_MS) p.status = 'expired';
+    if ((p.status === 'pending' || p.status === 'authorised') && now - Date.parse(p.requestedAt) > PENDING_TTL_MS) p.status = 'expired';
   }
   return rows;
 }
@@ -66,7 +66,7 @@ export async function responsePlanRoutes(app: FastifyInstance) {
     const cutoff = Date.now() - ACTIVE_WINDOW_MS;
     const out: ResponsePlanApproval[] = [];
     for (const hazard of hazardModeSchema.options) {
-      out.push(...listFor(hazard).filter((p) => p.status === 'pending' || (p.status === 'approved' && Date.parse(p.decidedAt ?? p.requestedAt) >= cutoff)));
+      out.push(...listFor(hazard).filter((p) => p.status === 'pending' || p.status === 'authorised' || (p.status === 'approved' && Date.parse(p.acceptedAt ?? p.decidedAt ?? p.requestedAt) >= cutoff)));
     }
     out.sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt));
     reply.send(out);
@@ -81,7 +81,6 @@ export async function responsePlanRoutes(app: FastifyInstance) {
     }
     const user = req.authUser!;
     const requestedBy = await actorFor(user.id, user.role);
-    const authority = APPROVER_ROLES.includes(user.role);
     const now = new Date().toISOString();
 
     const plan: ResponsePlanApproval = {
@@ -90,8 +89,10 @@ export async function responsePlanRoutes(app: FastifyInstance) {
       routeId: body.data.routeId, routeLabel: body.data.routeLabel, routeVia: body.data.routeVia,
       etaH: body.data.etaH, trigger: body.data.trigger, agencies: body.data.agencies,
       requestedBy, requestedAt: now,
-      status: authority ? 'approved' : 'pending',
-      ...(authority ? { selfAuthorised: true, decidedBy: requestedBy, decidedAt: now } : {}),
+      // Every plan waits for an authority to authorise the mode (helicopter / boat / bus…) — even one
+      // proposed by a Commander or Admin, who then confirm it themselves in the next step.
+      status: 'pending',
+      ownerAgency: planOwnerAgency(body.data.routeId),
     };
     const rows = plans.get(plan.hazard) ?? [];
     rows.push(plan);
@@ -99,7 +100,7 @@ export async function responsePlanRoutes(app: FastifyInstance) {
     plans.set(plan.hazard, rows);
 
     await prisma.auditLog.create({
-      data: { userId: user.id, action: authority ? 'response_plan.self_authorise' : 'response_plan.request', entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel } },
+      data: { userId: user.id, action: 'response_plan.request', entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel } },
     });
     broadcast(plan.hazard, 'plan.updated', plan);
     reply.code(201).send(plan);
@@ -123,13 +124,57 @@ export async function responsePlanRoutes(app: FastifyInstance) {
       return;
     }
     const user = req.authUser!;
-    plan.status = body.data.decision === 'approve' ? 'approved' : 'rejected';
+    plan.status = body.data.decision === 'approve' ? 'authorised' : 'rejected';
+    // The authority authorises a mode — normally the one proposed, but they may switch it.
+    if (body.data.decision === 'approve' && body.data.routeId && body.data.routeId !== plan.routeId) {
+      plan.proposedRouteLabel = plan.routeLabel;
+      plan.routeId = body.data.routeId;
+      plan.routeLabel = body.data.routeLabel ?? plan.routeLabel;
+      plan.routeVia = body.data.routeVia ?? plan.routeVia;
+      plan.etaH = body.data.etaH ?? plan.etaH;
+      plan.ownerAgency = planOwnerAgency(plan.routeId);
+    }
     plan.decidedBy = await actorFor(user.id, user.role);
     plan.decidedAt = new Date().toISOString();
+    if (plan.decidedBy.id === plan.requestedBy.id) plan.selfAuthorised = true;
     if (body.data.note) plan.note = body.data.note;
 
     await prisma.auditLog.create({
-      data: { userId: user.id, action: `response_plan.${plan.status}`, entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel, note: body.data.note } },
+      data: { userId: user.id, action: `response_plan.${plan.status}`, entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel, proposedRoute: plan.proposedRouteLabel, note: body.data.note } },
+    });
+    broadcast(plan.hazard, 'plan.updated', plan);
+    reply.send(plan);
+  });
+
+  // Accept the tasking — the officer of the agency that operates the chosen mode (or an Admin). Until then the
+  // plan stays `authorised` (shown as pending to everyone); this is the moment execution starts.
+  app.post('/:id/accept', { preHandler: [authenticate, requireRole(['admin', 'agency_officer'])] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const hazard = hazardModeSchema.safeParse((req.body as Record<string, string> | undefined)?.scenarioHazard);
+    if (!hazard.success) {
+      reply.code(400).send({ error: 'validation_error', message: 'scenarioHazard is required.' });
+      return;
+    }
+    const plan = listFor(hazard.data).find((p) => p.id === id);
+    if (!plan) {
+      reply.code(404).send({ error: 'not_found', message: 'Response plan not found.' });
+      return;
+    }
+    if (plan.status !== 'authorised') {
+      reply.code(409).send({ error: 'conflict', message: plan.status === 'pending' ? 'A Commander must authorise the mode first.' : `This plan was already ${plan.status}.` });
+      return;
+    }
+    const user = req.authUser!;
+    const actor = await actorFor(user.id, user.role);
+    if (user.role !== 'admin' && !agencyMatchesOwner(actor.agency, plan.ownerAgency ?? 'NDRF')) {
+      reply.code(403).send({ error: 'forbidden', message: `Only the ${plan.ownerAgency ?? 'NDRF'} officer can accept this tasking.` });
+      return;
+    }
+    plan.status = 'approved';
+    plan.acceptedBy = actor;
+    plan.acceptedAt = new Date().toISOString();
+    await prisma.auditLog.create({
+      data: { userId: user.id, action: 'response_plan.accepted', entityType: 'ResponsePlan', entityId: plan.id, metadata: { hazard: plan.hazard, route: plan.routeLabel, ownerAgency: plan.ownerAgency } },
     });
     broadcast(plan.hazard, 'plan.updated', plan);
     reply.send(plan);

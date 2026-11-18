@@ -337,10 +337,11 @@ export interface AssistanceRequestHistoryEntry {
   note?: string;
 }
 
-/** An AI-assisted response plan waiting on, or already given, a Commander's authorisation. The plan
- * only starts executing once its status is `approved`; `expired` is derived on read for a request
+/** An AI-assisted response plan. `pending` = waiting for a Commander/Admin to authorise the mode;
+ * `authorised` = mode authorised, waiting for the owning agency's officer to accept the tasking;
+ * `approved` = accepted and executing. The plan only starts executing once its status is `approved`; `expired` is derived on read for a request
  * nobody answered in time. */
-export type ResponsePlanStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+export type ResponsePlanStatus = 'pending' | 'authorised' | 'approved' | 'rejected' | 'expired';
 export interface ResponsePlanActor { id: string; name: string; role: Role; agency?: string | null }
 export interface ResponsePlanApproval {
   id: string;
@@ -354,8 +355,14 @@ export interface ResponsePlanApproval {
   requestedBy: ResponsePlanActor;
   requestedAt: string;
   status: ResponsePlanStatus;
-  /** True when a Commander/Admin proposed the plan themselves — they are the authority, so it starts at once. */
+  /** True when the Commander/Admin who authorised the mode is also the one who proposed it. */
   selfAuthorised?: boolean;
+  /** The agency whose asset flies/sails/drives the chosen mode — its officer must accept the tasking before the plan runs. */
+  ownerAgency?: string;
+  acceptedBy?: ResponsePlanActor;
+  acceptedAt?: string;
+  /** Set when the authority switched the mode — the mode that was originally proposed. */
+  proposedRouteLabel?: string;
   decidedBy?: ResponsePlanActor;
   decidedAt?: string;
   note?: string;

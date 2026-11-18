@@ -134,3 +134,23 @@
 .plan-dock-head .status-chip { margin-left:auto; }
 .plan-dock-head .status-chip + .plan-dock-x { margin-left:4px; }
 .plan-dock-sub { font-size:11.5px; color:var(--app-text-muted); line-height:1.4; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+
+/* Mode choice (authorise helicopter / boat / bus) */
+.mode-choice { display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+.mode-choice-row {
+  display:flex; align-items:center; gap:8px; padding:6px 9px; border-radius:7px; text-align:left; cursor:pointer; font-size:12px;
+  background:var(--app-surface); border:1px solid var(--app-border); color:var(--app-text);
+}
+.mode-choice-row:hover:not(:disabled) { background:var(--app-surface-soft); }
+.mode-choice-row:disabled { opacity:.5; cursor:not-allowed; }
+.mode-choice-row.is-on { border-color:var(--app-accent); background:color-mix(in srgb, var(--app-accent) 9%, var(--app-surface)); }
+.mode-choice-row.is-on > svg { color:var(--app-accent); }
+.mode-choice-row > svg { flex-shrink:0; color:var(--app-text-faint); }
+.mode-choice-name { font-weight:600; flex:0 0 auto; }
+.mode-choice-meta { color:var(--app-text-muted); font-size:11px; margin-left:auto; text-align:right; }
+.mode-choice-tag { font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:1px 6px; border-radius:999px; background:var(--app-surface-soft); border:1px solid var(--app-border); color:var(--app-text-muted); }
+.plan-status-chip { display:inline-flex; align-items:center; gap:5px; }
+.plan-notice.is-agency { border-color:var(--app-info); box-shadow:0 14px 40px rgba(0,0,0,0.34), 0 0 0 4px color-mix(in srgb, var(--app-info) 22%, transparent); }
+.plan-notice.is-agency .plan-notice-head { background:color-mix(in srgb, var(--app-info) 16%, transparent); }
+.plan-notice.is-agency .plan-notice-head svg { color:var(--app-info); }
+.plan-notice.is-agency .plan-notice-count { background:var(--app-info); color:#fff; }

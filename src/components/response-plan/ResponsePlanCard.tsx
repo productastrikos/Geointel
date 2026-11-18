@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronRight, Radio, Zap, ShieldCheck, Hourglass, ShieldX, Info, X, Send, Clock } from 'lucide-react';
+import { ModeChoice } from './ModeChoice';
 import { useScenario } from '../../api/queries';
 import { fmtSimTimeFromTick } from '../../lib/format';
 import { useSimTick } from '../../store/simulationStore';
@@ -7,10 +8,10 @@ import { useAuthStore } from '../../auth/authStore';
 import { useStore } from '../../store/uiStore';
 import { usePlanStore, type AgencyStatus, type PlanStep } from '../../store/planStore';
 import { AGENCIES, ROUTES, WHY, RISK_LABEL, recommendedRoute, execProgress, type RouteOpt } from './planConfig';
-import type { HazardMode, ResponsePlanApproval } from '@shared';
+import { planOwnerAgency, agencyMatchesOwner, type HazardMode, type ResponsePlanApproval } from '@shared';
 
 const STEP_ORDER: PlanStep[] = ['survey', 'locate', 'decide', 'awaiting', 'executing'];
-const CRUMBS = ['Survey', 'Locate', 'Propose', 'Approval', 'Execute'] as const;
+const CRUMBS = ['Survey', 'Locate', 'Propose', 'Authorise mode', 'Agency accepts', 'Execute'] as const;
 
 export interface ResponsePlanCardProps {
   hazard: HazardMode;
@@ -35,7 +36,9 @@ export function ResponsePlanCard({ hazard, mode, embedded }: ResponsePlanCardPro
   const restart = usePlanStore((s) => s.restart);
 
   const myId = useAuthStore((s) => s.user?.id);
+  const myAgency = useAuthStore((s) => s.user?.agencyName);
   const [busy, setBusy] = useState(false);
+  const [pickId, setPickId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const executing = progress?.step === 'executing';
   useEffect(() => {
@@ -44,10 +47,17 @@ export function ResponsePlanCard({ hazard, mode, embedded }: ResponsePlanCardPro
     return () => clearInterval(t);
   }, [executing]);
 
-  async function decideInline(plan: ResponsePlanApproval, decision: 'approve' | 'reject') {
+  async function decideInline(plan: ResponsePlanApproval, decision: 'approve' | 'reject', route?: RouteOpt) {
     setBusy(true);
-    try { await usePlanStore.getState().decide(plan, decision, decision === 'reject' ? 'Rejected from the plan panel' : undefined); }
+    try { await usePlanStore.getState().decide(plan, decision, decision === 'reject' ? 'Rejected from the plan panel' : undefined, route); }
     catch (err) { useStore.getState().pushToast({ tone: 'danger', title: 'Could not record the decision', body: err instanceof Error ? err.message : undefined }); }
+    finally { setBusy(false); }
+  }
+
+  async function acceptInline(plan: ResponsePlanApproval) {
+    setBusy(true);
+    try { await usePlanStore.getState().accept(plan); }
+    catch (err) { useStore.getState().pushToast({ tone: 'danger', title: 'Could not accept the tasking', body: err instanceof Error ? err.message : undefined }); }
     finally { setBusy(false); }
   }
 
@@ -89,11 +99,19 @@ export function ResponsePlanCard({ hazard, mode, embedded }: ResponsePlanCardPro
   const { step, triggerLabel, selectedId, submitting, error, planId } = progress;
   const selected = routes.find((r) => r.id === selectedId) ?? recRoute;
   const mine: ResponsePlanApproval | undefined = approvals?.find((p) => p.id === planId);
-  const crumbIdx = step === 'awaiting' || step === 'rejected' ? 3 : step === 'executing' ? 4 : STEP_ORDER.indexOf(step);
+  const authorisedMode = mine?.status === 'authorised';
+  const crumbIdx = step === 'rejected' ? 3 : step === 'awaiting' ? (authorisedMode ? 4 : 3) : step === 'executing' ? 5 : STEP_ORDER.indexOf(step);
+  const owner = mine?.ownerAgency ?? 'NDRF';
+  const canAccept = !!mine && (role === 'admin' || (role === 'agency_officer' && agencyMatchesOwner(myAgency, owner)));
+  const pick = routes.find((r) => r.id === (pickId ?? mine?.routeId)) ?? selected;
   const planAgencies = mine?.agencies ?? agencies;
   const exec = step === 'executing' ? execProgress(planAgencies, elapsedMs(mine, now)) : null;
   const finished = !!exec?.finished;
   const crumbDone = finished ? CRUMBS.length : crumbIdx;
+  const statusChip = step === 'awaiting'
+    ? (authorisedMode ? { tone: 'warning', text: `Pending · ${owner} to accept` } : { tone: 'warning', text: 'Pending · Commander to authorise' })
+    : step === 'executing' ? (finished ? { tone: 'success', text: 'Complete' } : { tone: 'info', text: 'Executing' })
+      : step === 'rejected' ? { tone: 'danger', text: 'Rejected' } : null;
 
   const nearestShelter = scenario.settlements
     .filter((s) => (s.kind === 'shelter' || s.kind === 'school-shelter') && (s.occupancy ?? 100) < 90)
@@ -109,6 +127,7 @@ export function ResponsePlanCard({ hazard, mode, embedded }: ResponsePlanCardPro
             <div className="astk-eyebrow">AI-assisted · Estimate</div>
             <h3 className="panel-title" style={{ marginBottom: 0 }}>AI-Assisted Response Plan</h3>
           </div>
+          {statusChip && <span className={`status-chip status-chip-${statusChip.tone} plan-status-chip`}>{statusChip.text}</span>}
         </div>
 
         <div className="rplan-trigger-bar">
@@ -143,35 +162,56 @@ export function ResponsePlanCard({ hazard, mode, embedded }: ResponsePlanCardPro
             {error && <div className="rplan-error" role="alert"><Info size={12} /> {error}</div>}
             {canPropose ? (
               <button type="button" className="app-primary-btn btn-sm" disabled={submitting} onClick={() => submit(hazard)}>
-                {isApprover ? <><ShieldCheck size={12} /> Authorise &amp; execute</> : <><Hourglass size={12} /> Propose plan · send to Commander</>}
+                <Send size={12} /> Propose {selected.mode} plan{isApprover ? '' : ' · send to Commander'}
               </button>
             ) : (
               <div className="rplan-note"><ShieldX size={12} /> Read-only — only an Agency Officer or Commander can put a plan forward.</div>
             )}
             <span className="rplan-note">
-              {isApprover
-                ? 'As Commander your authorisation starts the plan immediately.'
-                : canPropose ? 'It will not start until a Commander approves it.' : ''}
+              {canPropose ? `The mode must be authorised by a Commander, then accepted by the ${planOwnerAgency(selected.id)} officer, before it runs.` : ''}
             </span>
           </div>
         )}
 
-        {step === 'awaiting' && (
+        {step === 'awaiting' && !authorisedMode && (
           <div className="rplan-banner is-waiting" role="status">
             <Hourglass size={15} />
             <div>
-              <strong>{mine && mine.requestedBy.id !== myId ? `Commander approval needed — proposed by ${mine.requestedBy.name}` : 'Waiting for Commander approval'}</strong>
+              <strong>{mine && mine.requestedBy.id !== myId ? `Pending — ${mine.requestedBy.name} proposes ${mine.routeLabel}` : `Pending — ${mine?.routeLabel ?? 'plan'} awaiting Commander authorisation`}</strong>
               <span>
-                {mine ? `Request ${mine.id} sent by ${mine.requestedBy.name} at ${hhmm(mine.requestedAt)}. ` : ''}
-                {isApprover ? 'Nothing starts until you authorise it.' : 'Nothing starts until a Commander authorises this plan — the Commander has been notified on screen.'}
+                {mine ? `Request ${mine.id} sent at ${hhmm(mine.requestedAt)}. ` : ''}
+                {isApprover ? 'Choose the mode to authorise — nothing starts until you do.' : 'Nothing starts until a Commander authorises the mode — the Commander has been notified on screen.'}
               </span>
               {isApprover && mine && (
+                <>
+                  <ModeChoice hazard={hazard} value={pick.id} proposedId={mine.routeId} onChange={setPickId} />
+                  <div className="rplan-actions" style={{ marginTop: 8 }}>
+                    <button type="button" className="app-primary-btn btn-sm" disabled={busy || !!pick.unavailable} onClick={() => void decideInline(mine, 'approve', pick)}>
+                      <ShieldCheck size={12} /> Authorise {pick.mode}
+                    </button>
+                    <button type="button" className="app-control-btn btn-sm" disabled={busy} onClick={() => void decideInline(mine, 'reject')}>
+                      <X size={12} /> Reject
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {step === 'awaiting' && authorisedMode && mine && (
+          <div className="rplan-banner is-waiting" role="status">
+            <Hourglass size={15} />
+            <div>
+              <strong>Pending — {mine.routeLabel} authorised, waiting for the {owner} officer to accept</strong>
+              <span>
+                {mine.decidedBy ? `Authorised by ${mine.decidedBy.name} at ${hhmm(mine.decidedAt)}` : 'Authorised'}
+                {mine.proposedRouteLabel ? ` (switched from ${mine.proposedRouteLabel})` : ''}. The plan stays pending for everyone until the {owner} officer accepts the tasking.
+              </span>
+              {canAccept && (
                 <div className="rplan-actions" style={{ marginTop: 8 }}>
-                  <button type="button" className="app-primary-btn btn-sm" disabled={busy} onClick={() => void decideInline(mine, 'approve')}>
-                    <Check size={12} /> Approve &amp; start plan
-                  </button>
-                  <button type="button" className="app-control-btn btn-sm" disabled={busy} onClick={() => void decideInline(mine, 'reject')}>
-                    <X size={12} /> Reject
+                  <button type="button" className="app-primary-btn btn-sm" disabled={busy} onClick={() => void acceptInline(mine)}>
+                    <Check size={12} /> Accept tasking &amp; start plan
                   </button>
                 </div>
               )}
@@ -319,7 +359,7 @@ export function hhmm(iso: string | undefined): string {
 /** Milliseconds since the plan was authorised (0 until then). */
 export function elapsedMs(plan: ResponsePlanApproval | undefined, now: number): number {
   if (!plan || plan.status !== 'approved') return 0;
-  return Math.max(0, now - Date.parse(plan.decidedAt ?? plan.requestedAt));
+  return Math.max(0, now - Date.parse(plan.acceptedAt ?? plan.decidedAt ?? plan.requestedAt));
 }
 
 export function PlanTracker({ plan, exec, routeEta, onReplay }: {
@@ -344,7 +384,10 @@ export function PlanTracker({ plan, exec, routeEta, onReplay }: {
       <ol className="rplan-timeline">
         <li><Send size={11} /><span><strong>Proposed</strong> by {plan.requestedBy.name}{plan.requestedBy.agency ? ` (${plan.requestedBy.agency})` : ''}</span><time>{hhmm(plan.requestedAt)}</time></li>
         {authorised?.decidedBy && (
-          <li className="is-ok"><ShieldCheck size={11} /><span><strong>{plan.selfAuthorised ? 'Authorised' : 'Approved'}</strong> by {authorised.decidedBy.name} ({authorised.decidedBy.role === 'admin' ? 'Admin' : 'Commander'})</span><time>{hhmm(authorised.decidedAt)}</time></li>
+          <li className="is-ok"><ShieldCheck size={11} /><span><strong>Mode authorised</strong> · {plan.routeLabel}{plan.proposedRouteLabel ? ` (was ${plan.proposedRouteLabel})` : ''} by {authorised.decidedBy.name} ({authorised.decidedBy.role === 'admin' ? 'Admin' : 'Commander'})</span><time>{hhmm(authorised.decidedAt)}</time></li>
+        )}
+        {authorised?.acceptedBy && (
+          <li className="is-ok"><Check size={11} /><span><strong>Accepted</strong> by {authorised.acceptedBy.name}{authorised.ownerAgency ? ` (${authorised.ownerAgency})` : ''}</span><time>{hhmm(authorised.acceptedAt)}</time></li>
         )}
         <li className={exec.finished ? 'is-ok' : ''}><Clock size={11} /><span><strong>{exec.finished ? 'Execution complete' : 'Executing'}</strong> · {plan.routeLabel}{plan.routeVia ? ` · ${plan.routeVia}` : ''}</span></li>
       </ol>
