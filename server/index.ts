@@ -8,7 +8,7 @@ async function main() {
 
   try {
     await app.listen({ port: env.port, host: env.host });
-    app.log.info(`API docs at http://localhost:${env.port}/docs`);
+    app.log.info(`API docs at /docs (port ${env.port})`);
     await startAllEngines();
     app.log.info(`GEOINTEL API ready on :${env.port} (in-memory data, started in ${Date.now() - started} ms)`);
   } catch (err) {

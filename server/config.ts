@@ -16,7 +16,7 @@ export const env = {
   jwtRefreshSecret: required('JWT_REFRESH_SECRET', 'dev_refresh_secret_change_me'),
   jwtAccessTtl: process.env.JWT_ACCESS_TTL ?? '15m',
   jwtRefreshTtl: process.env.JWT_REFRESH_TTL ?? '7d',
-  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  corsOrigin: process.env.CORS_ORIGIN ?? (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173'),
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? 200),
   rateLimitWindow: process.env.RATE_LIMIT_WINDOW ?? '1 minute',
   /** Set TRUST_PROXY=true behind nginx so rate limiting sees each visitor's real IP (X-Forwarded-For). */
@@ -24,6 +24,10 @@ export const env = {
   simClockEnabled: (process.env.SIM_CLOCK_ENABLED ?? 'true') === 'true',
   simClockTickMs: Number(process.env.SIM_CLOCK_TICK_MS ?? 4000),
 };
+
+if (env.nodeEnv === 'production' && !env.corsOrigin) {
+  throw new Error('CORS_ORIGIN is not set — set it to the frontend origin, e.g. https://geointel.astrikos.xyz (see Deploy.md).');
+}
 
 // Never run a production server signing tokens with the well-known development secrets.
 if (env.nodeEnv === 'production' && (DEV_SECRETS.includes(env.jwtAccessSecret) || DEV_SECRETS.includes(env.jwtRefreshSecret))) {

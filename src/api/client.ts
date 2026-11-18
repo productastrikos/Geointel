@@ -1,10 +1,12 @@
 import type { AuthTokens, AuthUser } from '@shared';
 
-/** Production builds default to the same host the page was served from, on the API port (4361), so a
- *  build made without VITE_API_URL still talks to the right backend. Dev keeps localhost:4000. */
-const PROD_API_PORT = 4361;
-const API_URL: string = (import.meta.env.VITE_API_URL as string | undefined)
-  ?? (import.meta.env.PROD ? `${window.location.protocol}//${window.location.hostname}:${PROD_API_PORT}` : 'http://localhost:4000');
+/** Backend REST base URL and socket base URL come from the environment only (VITE_API_URL,
+ *  VITE_SOCKET_URL — set per environment in .env.development / .env.production). One backend port serves
+ *  both: REST at the root, the live socket at /ws. */
+const trimSlash = (v: string | undefined) => (v ?? '').replace(/\/+$/, '');
+const API_URL: string = trimSlash(import.meta.env.VITE_API_URL as string | undefined);
+const SOCKET_URL: string = trimSlash(import.meta.env.VITE_SOCKET_URL as string | undefined) || API_URL;
+if (!API_URL) console.error('VITE_API_URL is not set — the app cannot reach its backend. Set it in .env.production and rebuild.');
 
 interface Session {
   accessToken: string;
@@ -122,9 +124,9 @@ export async function logout() {
  * request logger redacts the `Authorization` header). The caller sends the access token as this
  * socket's first message instead — see `useLiveUpdates.ts`'s `onopen`. */
 export function wsUrl(hazard: string): string {
-  const prodWs = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.hostname}:${PROD_API_PORT}/ws`;
-  const base = (import.meta.env.VITE_WS_URL as string | undefined) ?? (import.meta.env.PROD ? prodWs : 'ws://localhost:4000/ws');
-  return `${base}?hazard=${hazard}`;
+  // https://host[:port] -> wss://host[:port]/ws (same port as the REST API)
+  const base = (SOCKET_URL || window.location.origin).replace(/^http/i, 'ws');
+  return `${base}/ws?hazard=${hazard}`;
 }
 
 export { API_URL };
