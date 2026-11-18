@@ -13,7 +13,7 @@
 }
 .lgn-grid {
   position: relative; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 56px;
-  padding: 36px clamp(24px, 4vw, 64px) 28px; max-width: 1760px; margin: 0 auto; align-items: stretch;
+  padding: 36px clamp(24px, 3vw, 56px) 28px; width: 100%; align-items: stretch;
 }
 
 /* Left — brand */
