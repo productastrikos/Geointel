@@ -5,28 +5,27 @@
 | **URL** | `geointel.astrikos.xyz` |
 | **Frontend** | port **3361** — static `dist/` served by `vite preview` (`npm run start:web`) |
 | **Backend** | port **4361** — Fastify API + WebSocket (`/ws`) via `tsx` (`npm run start:api`) |
-| **Database** | PostgreSQL 16 **with PostGIS** (the init migration runs `CREATE EXTENSION postgis`) |
-| **Runtime** | Node 20+ (developed on 20/24), npm |
+| **Database** | PostgreSQL 16 **with PostGIS**, port 5432 (the init migration runs `CREATE EXTENSION postgis`) |
+| **Runtime** | Node 20+, npm |
 | **API docs** | `http://geointel.astrikos.xyz:4361/docs` (Swagger), health: `/health` |
 
 The browser talks to the API directly on port 4361 (REST + `ws://…:4361/ws`). `VITE_*` values are
-baked in at **build** time; if they are missing, a production build falls back to
-`<page protocol>//<page host>:4361`.
+baked in at **build** time, so `.env` must be in place before `npm run build`.
 
-## Deploy from scratch (condensed — full explanation in `Deploy.md`)
+## Deploy from scratch (same commands, same order as `Deploy.md` §4)
 
 ```bash
-# 0. Database (PostGIS required). Docker option:
+# 0. Database (PostGIS required)
 docker run -d --name geointel-pg --restart unless-stopped \
-  -e POSTGRES_USER=geointel -e POSTGRES_PASSWORD='<strong-password>' -e POSTGRES_DB=geointel \
-  -p 127.0.0.1:5433:5432 -v geointel_pgdata:/var/lib/postgresql/data postgis/postgis:16-3.4-alpine
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=geointel \
+  -p 127.0.0.1:5432:5432 -v geointel_pgdata:/var/lib/postgresql/data postgis/postgis:16-3.4-alpine
 
 # 1. Code
 git clone <repo-url> geointel && cd geointel        # or: unzip geointel.zip && cd geointel
 npm install
 
-# 2. Environment (see Deploy.md for every variable)
-cp .env.example .env && nano .env
+# 2. Environment — copy .env.production to .env BEFORE building
+cp .env.production .env
 
 # 3. Database schema + seed data
 npx prisma generate
@@ -43,21 +42,24 @@ pm2 start npm --name geointel-web -- run start:web
 pm2 save && pm2 startup
 ```
 
-## Production `.env` (minimum)
+## Production `.env` (`.env.production`)
 
 ```ini
 NODE_ENV=production
 PORT=4361
 HOST=0.0.0.0
-DATABASE_URL="postgresql://geointel:<strong-password>@localhost:5433/geointel?schema=public"
-JWT_ACCESS_SECRET=<openssl rand -hex 48>
-JWT_REFRESH_SECRET=<a different openssl rand -hex 48>
-CORS_ORIGIN=https://geointel.astrikos.xyz          # exact browser origin (scheme + host, no trailing slash)
-VITE_API_URL=https://geointel.astrikos.xyz:4361
-VITE_WS_URL=wss://geointel.astrikos.xyz:4361/ws
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=geointel
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/geointel
+JWT_ACCESS_SECRET=astrikos-geointel-access-secret-2024
+JWT_REFRESH_SECRET=astrikos-geointel-refresh-secret-2024
+CORS_ORIGIN=http://geointel.astrikos.xyz:3361
+VITE_API_URL=http://geointel.astrikos.xyz:4361
+VITE_WS_URL=ws://geointel.astrikos.xyz:4361/ws
 ```
 
-Use `http://` / `ws://` instead of `https://` / `wss://` if the site is served without TLS.
+(The file also sets token TTLs, rate limit and simulation clock — see `Deploy.md` §5.)
 
 ## Health checks
 
@@ -69,5 +71,4 @@ curl -I http://localhost:3361/               # 200
 ## Logins after seeding
 
 `admin` / `Astrikos2026`; `commander@`, `officer.ndrf@`, `officer.iaf@`, `analyst@`, `viewer@geointel.demo` /
-`Demo1234!`. These are demo credentials shown on the login page — change or remove before exposing the site
-publicly (see `Deploy.md` §7).
+`Demo1234!`. Demo credentials shown on the login page — change or remove before public exposure (`Deploy.md` §7).
