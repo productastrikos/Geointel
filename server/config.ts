@@ -19,6 +19,8 @@ export const env = {
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? 200),
   rateLimitWindow: process.env.RATE_LIMIT_WINDOW ?? '1 minute',
+  /** Set TRUST_PROXY=true behind nginx so rate limiting sees each visitor's real IP (X-Forwarded-For). */
+  trustProxy: (process.env.TRUST_PROXY ?? 'false') === 'true',
   simClockEnabled: (process.env.SIM_CLOCK_ENABLED ?? 'true') === 'true',
   simClockTickMs: Number(process.env.SIM_CLOCK_TICK_MS ?? 4000),
 };

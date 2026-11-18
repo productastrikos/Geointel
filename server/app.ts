@@ -29,6 +29,7 @@ import { initDb } from './db.js';
 export async function buildApp() {
   await initDb(); // fill the in-memory store from the seed fixtures (no database)
   const app = Fastify({
+    trustProxy: env.trustProxy,
     logger: {
       level: env.nodeEnv === 'development' ? 'info' : 'warn',
       transport: env.nodeEnv === 'development' ? { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' } } : undefined,
