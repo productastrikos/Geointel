@@ -86,6 +86,10 @@ export function suggestedAssistanceType(incidentType: string): string {
   return match?.type ?? 'specialist_rescue';
 }
 
+/** Asset categories that can carry a response out (boats, aircraft, ground transport, heavy equipment,
+ * rescue equipment, specialist teams) — relief supplies, comms and power are not substitutes. */
+const SUBSTITUTE_CATEGORY = /boat|craft|helicopter|air|vehicle|truck|transport|heavy equipment|specialist|^equipment$/i;
+
 function speedKmH(resourceKind: 'asset' | 'ndrf_team', category?: string): number {
   if (category && /helicopter|air/i.test(category)) return 150;
   if (category && /boat|cutter|craft|vessel/i.test(category)) return 22;
@@ -103,7 +107,16 @@ export function buildRouteOptions(
 ): AssistanceRouteOption[] {
   const tmpl = ASSISTANCE_TYPES[assistanceType];
   const matchingAssets = state.assets.filter((a) => tmpl.categoryMatch.test(a.category));
-  const assetPool = (matchingAssets.length > 0 ? matchingAssets : state.assets).filter((a) => !excludeIds.includes(a.id));
+  // At Peak response most matching resources are already out on tasks. When none of them is idle, offer
+  // idle rescue-capable assets of other kinds as substitutes (an idle vehicle or helicopter for a boat
+  // request) — a real control room re-tasks what it has rather than leaving the incident unserved.
+  // Never a busy resource: one asset, one mission at a time.
+  const noneIdle = !matchingAssets.some((a) => a.status === 'Available');
+  const substitutes = noneIdle
+    ? state.assets.filter((a) => a.status === 'Available' && !tmpl.categoryMatch.test(a.category) && SUBSTITUTE_CATEGORY.test(a.category))
+    : [];
+  const candidates = matchingAssets.length > 0 || substitutes.length > 0 ? [...matchingAssets, ...substitutes] : state.assets;
+  const assetPool = candidates.filter((a) => !excludeIds.includes(a.id));
   const teamPool = state.ndrfTeams.filter((t) => t.status !== 'Completed' && !excludeIds.includes(t.id));
 
   const assetOptions: AssistanceRouteOption[] = assetPool.map((a) => {

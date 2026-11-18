@@ -113,7 +113,10 @@ function shelterOvercrowdedRule(state: SimulationState): AlertCondition[] {
 }
 
 function stockLowRule(state: SimulationState): AlertCondition[] {
-  return state.stock.filter((s) => s.hoursLeft < 48).map((s) => ({
+  // Days of cover only means something for consumables (food, water, medicines). Tarpaulins, rescue
+  // kits and satellite phones are issued out, not burned on a clock, so "0.3 days of cover" was a
+  // false Critical that dominated the Attention banner.
+  return state.stock.filter((s) => /food|water|medic/i.test(s.name) && s.hoursLeft < 48).map((s) => ({
     dedupeKey: `stock:${s.id}`, rule: 'stock_low', severity: (s.hoursLeft < 24 ? 'critical' : 'medium') as AlertSeverityValue,
     module: 'resources' as const, title: `${s.name} below 2 days of cover`,
     summary: `${s.name} has ${Math.round(s.hoursLeft)}h of cover left (${Math.round(s.pct)}%).`,

@@ -1,6 +1,6 @@
 import type { SimulationState } from './types.js';
 import type { HazardMode } from '@shared';
-import { rescueAssetKind } from './hazardTiles.js';
+import { rescueAssetKind, RESCUE_KINDS, rescueKindCount } from './hazardTiles.js';
 
 /** Same compressed scale the rest of this engine already uses for simulated hours (duty hours, road
  * clearance, mover ETAs) — duplicated locally per this codebase's convention rather than imported,
@@ -74,7 +74,7 @@ export function coreTileMetricSnapshot(state: SimulationState): Record<string, n
   const hourTicks = hoursToTicks(1);
   const callsLastHour = state.emergencyCalls.filter((c) => state.tick - c.receivedAtTick < hourTicks).length;
 
-  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
+  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category, a.name) !== undefined);
   const readyPct = rescueAssets.length > 0 ? Math.round((100 * rescueAssets.filter((a) => a.status === 'Available').length) / rescueAssets.length) : NO_TREND_DATA;
 
   return {
@@ -246,10 +246,14 @@ function shelterOccupancyTile(state: SimulationState): CoreTile {
  * boats/helicopters/vehicles subset `rescueAssetKind` already classifies for the drill-down, so the
  * Core tile and its drill-down never disagree about what's being counted. */
 function responseCapacityTile(state: SimulationState): CoreTile {
-  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
-  const boats = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'boat');
-  const helis = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'helicopter');
-  const vehicles = rescueAssets.filter((a) => rescueAssetKind(a.category) === 'vehicle');
+  const rescueAssets = state.assets.filter((a) => rescueAssetKind(a.category, a.name) !== undefined);
+  // Only the kinds this hazard actually has — "0 boats · 0 helicopters · 0 vehicles" on an earthquake
+  // page is noise; its capacity is equipment sets, ambulances and search teams.
+  const breakdown = RESCUE_KINDS
+    .map((k) => ({ k, n: rescueAssets.filter((a) => rescueAssetKind(a.category, a.name) === k).length }))
+    .filter((x) => x.n > 0)
+    .map((x) => rescueKindCount(x.k, x.n))
+    .join(' · ');
   const readyCount = rescueAssets.filter((a) => a.status === 'Available').length;
   const totalCount = rescueAssets.length;
   const readyPct = totalCount > 0 ? Math.round((100 * readyCount) / totalCount) : 100;
@@ -266,9 +270,9 @@ function responseCapacityTile(state: SimulationState): CoreTile {
 
   return {
     id: 'response_capacity', label: 'Response Capacity (Asset Readiness)', status,
-    reason: totalCount === 0 ? 'No boats/helicopters/vehicles tracked for this hazard.' : `${readyCount} of ${totalCount} boats/helicopters/vehicles ready now.`,
-    value: totalCount === 0 ? 'No data yet' : `${readyCount} ready / ${totalCount} total`,
-    sub: `${boats.length} boats · ${helis.length} helicopters · ${vehicles.length} vehicles`,
+    reason: totalCount === 0 ? 'No rescue assets are tracked for this hazard.' : `${readyCount} of ${totalCount} rescue assets ready now.`,
+    value: totalCount === 0 ? 'None tracked' : `${readyCount} ready / ${totalCount} total`,
+    sub: breakdown,
     trend: trendFor(state, 'response_capacity', totalCount > 0 ? readyPct : NO_TREND_DATA),
     drillDownKind: 'rescue_assets_ready',
   };
@@ -340,7 +344,9 @@ function interagencyRequestsTile(state: SimulationState): CoreTile {
     const elapsedAtClose = r.fulfilled ? r.fulfilledAtTick! - r.createdAtTick : state.tick - r.createdAtTick;
     if (elapsedAtClose <= r.slaTicks) onTime++;
     if (!r.fulfilled && state.tick - r.createdAtTick > r.slaTicks) {
-      oldestOverdueHr = Math.max(oldestOverdueHr, ticksToHours(state.tick - r.createdAtTick));
+      // How far PAST its own response target — not its total age, which read "overdue by 9.4h" for a
+      // request that was only ~1.5h late.
+      oldestOverdueHr = Math.max(oldestOverdueHr, ticksToHours(state.tick - r.createdAtTick - r.slaTicks));
     }
   }
   const pct = Math.round((100 * onTime) / generic.length);

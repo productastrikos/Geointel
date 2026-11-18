@@ -35,15 +35,30 @@ function hashStr(s: string): number {
 // ---- Rescue-asset classification (one source, shared with drillDowns.ts's own breakdown — never a
 // second, independently-drifting copy of this regex) ----
 
-/** A boat/helicopter/vehicle tracked as a "rescue asset" for the Rescue Assets Ready tile — a
- * deliberate SUBSET of `state.assets` (excludes engineering/medical/specialist categories, which the
- * Resources & Assets module's "All assets" panel counts in full) and entirely separate from NDRF
- * teams (counted by battalion, not by vehicle, in the NDRF module and "Teams active" stat). */
-export function rescueAssetKind(category: string): 'boat' | 'helicopter' | 'vehicle' | undefined {
-  if (/boat|craft|cutter/i.test(category)) return 'boat';
+export type RescueAssetKind = 'boat' | 'helicopter' | 'vehicle' | 'equipment' | 'team';
+
+/** What counts as a "rescue asset" for the Response Capacity tile — the things that actually carry a
+ * response out. The original boats/helicopters/vehicles-only rule read 0 on Seismic (whose assets are
+ * USAR kits, ambulances and search teams) and 1 on Landslide, so equipment sets and specialist/medical
+ * teams count too. Still a deliberate SUBSET of `state.assets` (relief supplies, power and comms are not
+ * rescue capacity) and separate from NDRF battalions, which the NDRF module counts. */
+export function rescueAssetKind(category: string, name = ''): RescueAssetKind | undefined {
+  if (/boat|craft/i.test(category)) return 'boat';
   if (/helicopter|air/i.test(category)) return 'helicopter';
-  if (/vehicle|truck|ambulance/i.test(category)) return 'vehicle';
+  if (/vehicle|truck|transport|logistics|heavy equipment/i.test(category) || /ambulance/i.test(name)) return 'vehicle';
+  if (/specialist/i.test(category) || (/medical/i.test(category) && /team/i.test(name))) return 'team';
+  if (/^equipment$/i.test(category)) return 'equipment';
   return undefined;
+}
+
+const RESCUE_KIND_NAMES: Record<RescueAssetKind, [string, string]> = {
+  boat: ['boat', 'boats'], helicopter: ['helicopter', 'helicopters'], vehicle: ['vehicle', 'vehicles'],
+  equipment: ['equipment set', 'equipment sets'], team: ['specialist team', 'specialist teams'],
+};
+export const RESCUE_KINDS = Object.keys(RESCUE_KIND_NAMES) as RescueAssetKind[];
+/** "1 vehicle", "2 vehicles". */
+export function rescueKindCount(kind: RescueAssetKind, n: number): string {
+  return `${n} ${RESCUE_KIND_NAMES[kind][n === 1 ? 0 : 1]}`;
 }
 
 // ---- Shared village-level helpers (brief rule 3: quantify rescue in villages/sites, never people) ----

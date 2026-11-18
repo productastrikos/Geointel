@@ -398,6 +398,9 @@ function OutlookCard({ hazard }: { hazard: HazardMode }) {
       </div>
       <p className="outlook-body">{cfg.headline}</p>
       <p className="outlook-body" style={{ marginTop: 6, fontWeight: 600 }}>Recommended action: {cfg.action}</p>
+      <ul className="outlook-items">
+        {cfg.items.map((it) => <li key={it}>{it}</li>)}
+      </ul>
     </div>
   );
 }

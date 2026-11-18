@@ -384,18 +384,24 @@ const ON_SITE = new Set(['deployed', 'completed']);
 /** Cumulative funnel: the incidents (this run, open or closed) that have reached each stage. Shared by
  * the bar's counts and the SA page's stage filter so a click always shows exactly the counted set. */
 export function stageReachedIds(
-  incidents: { id: string }[],
+  incidents: { id: string; status?: string }[],
   requests: { incidentId: string; status: string; assistanceType: string }[],
 ): Record<CycleStage, Set<string>> {
   const out: Record<CycleStage, Set<string>> = {
     survey: new Set(), locate: new Set(), decide: new Set(), dispatch: new Set(),
     shelter: new Set(), sustain: new Set(), review: new Set(),
   };
+  const stillOpen = new Set(incidents.filter((i) => i.status === 'open').map((i) => i.id));
   for (const i of incidents) { out.survey.add(i.id); out.locate.add(i.id); }
   for (const r of requests) {
     out.decide.add(r.incidentId);
     if (DISPATCHED.has(r.status)) out.dispatch.add(r.incidentId);
-    if (ON_SITE.has(r.status)) (r.assistanceType === 'medical_team' ? out.sustain : out.shelter).add(r.incidentId);
+    if (ON_SITE.has(r.status)) {
+      // Shelter = non-medical response on scene; Sustain = care that continues after arrival — a medical
+      // team, or any on-scene response at an incident that is still open (support is ongoing).
+      if (r.assistanceType !== 'medical_team') out.shelter.add(r.incidentId);
+      if (r.assistanceType === 'medical_team' || stillOpen.has(r.incidentId)) out.sustain.add(r.incidentId);
+    }
     if (r.status === 'completed') out.review.add(r.incidentId);
   }
   return out;

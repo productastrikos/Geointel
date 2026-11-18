@@ -77,7 +77,10 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
   // up to a capped share of `vulnerable`) or 35% of total population (seismic/landslide displacement
   // trends toward the full population instead) — covers both evacuation patterns with real headroom.
   const estimatedMaxEvacuees = Math.max(totalVulnerable * 1.4, totalVillagePopulation * 0.35);
-  const capacityPerCamp = shelterSettlements.length > 0 ? Math.max(200, Math.round(estimatedMaxEvacuees / shelterSettlements.length)) : 300;
+  // Landslide and earthquake displace most of a small population into only a handful of camps, so the
+  // 1:1 estimate left them completely full ("100% occupied") — give those hazards real headroom.
+  const campHeadroom = hazard === 'landslide' || hazard === 'seismic' ? 1.8 : 1;
+  const capacityPerCamp = shelterSettlements.length > 0 ? Math.max(200, Math.round((estimatedMaxEvacuees * campHeadroom) / shelterSettlements.length)) : 300;
   const reliefCamps: LiveReliefCamp[] = shelterSettlements.map((s) => {
     const capacity = Math.round(capacityPerCamp * (0.85 + rngInt(rng, 0, 30) / 100));
     return { id: s.id, name: s.name, pos: s.pos, capacity, assignedFrom: {}, occupancy: 0, washCompliant: false };

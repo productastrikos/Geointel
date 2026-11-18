@@ -350,7 +350,7 @@ function routesDrillDown(state: SimulationState, kind: string, title: string): D
 }
 
 function rescueAssetsDrillDown(state: SimulationState): DrillDownContent {
-  const relevant = state.assets.filter((a) => rescueAssetKind(a.category) !== undefined);
+  const relevant = state.assets.filter((a) => rescueAssetKind(a.category, a.name) !== undefined);
   const rows: DrillDownRow[] = relevant.map((a) => ({
     cells: [a.name, a.category, a.status, a.owner],
     status: a.status === 'Available' ? 'green' : a.status === 'Under repair' ? 'red' : 'amber',

@@ -65,7 +65,7 @@ describe('Core tiles (KPI rebuild Stage 1, expanded per demo-review follow-up): 
           0,
           ...generic
             .filter((r) => !r.fulfilled && state.tick - r.createdAtTick > r.slaTicks)
-            .map((r) => (state.tick - r.createdAtTick) / (400 / 72)),
+            .map((r) => (state.tick - r.createdAtTick - r.slaTicks) / (400 / 72)),
         );
         expect(oldestOverdueHr).toBeCloseTo(maxGenericOverdueHr, 1);
       }

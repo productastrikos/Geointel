@@ -438,8 +438,13 @@ function advanceEmergencyCalls(state: SimulationState) {
   const openCount = state.emergencyCalls.filter((c) => !c.answered).length;
   const totalNeed = state.villages.reduce((s, v) => s + Math.max(0, v.population - v.evacuated - v.rescued), 0);
   const needScale = Math.min(1, totalNeed / Math.max(1, state.districtsTotal * 2000));
+  // The tile reads "calls in the last hour" and an hour is only ~5.5 ticks, so a purely random spawn
+  // left whole hours empty ("0 last hour", then "Down 100%") in the middle of a live response. A real
+  // control room keeps taking calls; never let a gap run past ~45 minutes of simulated time.
+  const lastCallTick = state.emergencyCalls.reduce((m, c) => Math.max(m, c.receivedAtTick), -Infinity);
+  const overdueForCall = state.tick - lastCallTick >= 4;
   const spawnChance = 0.15 + 0.35 * needScale;
-  if (openCount < EMERGENCY_CALL_MAX_OPEN && state.villages.length > 0 && rng() < spawnChance) {
+  if (openCount < EMERGENCY_CALL_MAX_OPEN && state.villages.length > 0 && (overdueForCall || rng() < spawnChance)) {
     const village = state.villages[Math.floor(rng() * state.villages.length)];
     state.emergencyCalls.push({
       id: `call-${state.tick}-${Math.floor(rng() * 1e6)}`,

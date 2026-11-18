@@ -133,11 +133,11 @@ export const cyclone: Omit<ScenarioData, 'kpis'> = {
     { id: 'as14', name: 'Medicines (essential kits)', category: 'Medical', status: 'Deployed', pos: [21.65, 69.62], owner: 'Health Dept', custodian: 'Civil Hospital Porbandar', requestableBy: 'CMO', qty: 6400 },
   ],
   stock: [
-    { id: 'st1', name: 'Food packets', pct: 100, hoursLeft: 140, tone: 'success' },
-    { id: 'st2', name: 'Drinking water', pct: 100, hoursLeft: 150, tone: 'success' },
+    { id: 'st1', name: 'Food packets', pct: 100, hoursLeft: 240, tone: 'success' },
+    { id: 'st2', name: 'Drinking water', pct: 100, hoursLeft: 250, tone: 'success' },
     { id: 'st3', name: 'Tarpaulins', pct: 44, hoursLeft: 10, tone: 'danger' },
     { id: 'st4', name: 'Rescue boats', pct: 80, hoursLeft: 48, tone: 'success' },
-    { id: 'st5', name: 'Medicines', pct: 100, hoursLeft: 120, tone: 'success' },
+    { id: 'st5', name: 'Medicines', pct: 100, hoursLeft: 230, tone: 'success' },
     { id: 'st6', name: 'Satellite phones', pct: 68, hoursLeft: 30, tone: 'success' },
   ],
   ndrfTeams: [

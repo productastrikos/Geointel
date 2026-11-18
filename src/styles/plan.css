@@ -85,3 +85,6 @@
 
 /* The plan popover needs more room than the small count popovers (which cap at 440px). */
 .hdr-popover:has(.rplan-card) { max-width:none; width:min(800px, 94vw); }
+/* Outlook card: the key points sit under the headline so the card is as full as the Advisories list beside it. */
+.outlook-items { margin:10px 0 0; padding:10px 0 0 18px; border-top:1px solid var(--app-border-soft); display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--app-text-muted); line-height:1.45; }
+.outlook-items li::marker { color:var(--hz-accent, var(--app-accent)); }
