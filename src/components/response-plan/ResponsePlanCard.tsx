@@ -63,7 +63,8 @@ export function ResponsePlanCard({ hazard, mode, embedded }: ResponsePlanCardPro
 
   // The Operations log can be the first page opened — make sure "authorised by" has data to show.
   useEffect(() => {
-    if (mode === 'log') void usePlanStore.getState().loadApprovals(hazard);
+    // Also on every open of the live panel, so a plan that vanished server-side never leaves it stuck.
+    void usePlanStore.getState().loadApprovals(hazard);
   }, [mode, hazard]);
 
   const routes = ROUTES[hazard];
@@ -235,7 +236,23 @@ export function ResponsePlanCard({ hazard, mode, embedded }: ResponsePlanCardPro
         )}
 
         {step === 'executing' && mine && exec && (
-          <PlanTracker plan={mine} exec={exec} routeEta={selected.etaH} onReplay={() => restart(hazard)} />
+          <PlanTracker plan={mine} exec={exec} routeEta={selected.etaH} onReplay={canPropose ? () => restart(hazard) : undefined} />
+        )}
+
+        {/* The plan this panel was following is gone (e.g. the server restarted) — let the user start afresh. */}
+        {(step === 'executing' || step === 'awaiting') && !mine && (
+          <div className="rplan-banner is-waiting" role="status">
+            <Info size={15} />
+            <div>
+              <strong>This plan is no longer on the server</strong>
+              <span>It was cleared or has expired. Start a new plan to choose a route and propose it again.</span>
+              {canPropose && (
+                <div className="rplan-actions" style={{ marginTop: 8 }}>
+                  <button type="button" className="app-primary-btn btn-sm" onClick={() => restart(hazard)}><Send size={12} /> Propose a new plan</button>
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
         {showRoutes && (
@@ -392,9 +409,11 @@ export function PlanTracker({ plan, exec, routeEta, onReplay }: {
         <li className={exec.finished ? 'is-ok' : ''}><Clock size={11} /><span><strong>{exec.finished ? 'Execution complete' : 'Executing'}</strong> · {plan.routeLabel}{plan.routeVia ? ` · ${plan.routeVia}` : ''}</span></li>
       </ol>
       <AgencyList agencies={plan.agencies} statusMap={exec.status} />
-      {exec.finished && onReplay && (
+      {onReplay && (
         <div className="rplan-actions">
-          <button type="button" className="app-ghost-btn btn-sm" onClick={onReplay}>Replay plan</button>
+          <button type="button" className="app-primary-btn btn-sm" onClick={onReplay}>
+            <Send size={12} /> {exec.finished ? 'Propose a new plan' : 'Propose another plan'}
+          </button>
         </div>
       )}
     </div>

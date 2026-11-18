@@ -184,6 +184,13 @@ export const usePlanStore = create<PlanState>((set, get) => {
       try {
         const rows = await apiJson<ResponsePlanApproval[]>(`/response-plans?scenarioHazard=${h}`);
         set((s) => ({ approvals: { ...s.approvals, [h]: rows.slice(0, 20) } }));
+        // The plan this browser was following no longer exists on the server (restart / expiry) — start afresh.
+        const followed = cur(h).planId;
+        if (followed && !rows.some((r) => r.id === followed) && (cur(h).step === 'awaiting' || cur(h).step === 'executing')) {
+          dismissed.add(followed);
+          patch(h, { ...fresh(h), triggerLabel: cur(h).triggerLabel });
+          runAnalysis(h);
+        }
         const active = rows.find(attachable);
         if (active && cur(h).planId === null) attach(active);
       } catch { /* the plan list is a convenience — the card still works without it */ }
