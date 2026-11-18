@@ -37,7 +37,7 @@ interface PlanState {
   submit: (hazard: HazardMode) => Promise<void>;
   applyApproval: (plan: ResponsePlanApproval) => void;
   decide: (plan: ResponsePlanApproval, decision: 'approve' | 'reject', note?: string) => Promise<void>;
-  loadApprovals: (hazard: HazardMode, myUserId?: string) => Promise<void>;
+  loadApprovals: (hazard: HazardMode) => Promise<void>;
 }
 
 // Animation timers live outside the store: they're per hazard and must survive the plan popover being
@@ -57,22 +57,30 @@ export const usePlanStore = create<PlanState>((set, get) => {
   function runAnalysis(h: HazardMode) {
     clearTimers(h);
     patch(h, { step: 'survey', agencyStatus: {}, doneCount: 0, error: null });
-    later(h, 1500, () => patch(h, { step: 'locate' }));
+    later(h, 1500, () => { if (cur(h).step === 'survey') patch(h, { step: 'locate' }); });
     later(h, 3000, () => { if (cur(h).step === 'locate') patch(h, { step: 'decide' }); });
   }
 
-  /** Only ever called once a plan is `approved` — the execution timeline of agency acknowledgements. */
+  /** Only ever entered once a plan is `approved`. Agency progress is derived from the approval time
+   *  (see execProgress), so it needs no timers and is identical for every viewer. */
   function startExecution(h: HazardMode) {
     clearTimers(h);
-    const agencies = AGENCIES[h];
-    patch(h, { step: 'executing', doneCount: 0, agencyStatus: Object.fromEntries(agencies.map((a) => [a, 'notified' as const])) });
-    agencies.forEach((a, i) => {
-      const base = i * 600;
-      later(h, 1500 + base, () => patch(h, { agencyStatus: { ...cur(h).agencyStatus, [a]: 'accepted' } }));
-      later(h, 3000 + base, () => patch(h, { agencyStatus: { ...cur(h).agencyStatus, [a]: 'en_route' } }));
-      later(h, 5000 + base, () => patch(h, { agencyStatus: { ...cur(h).agencyStatus, [a]: 'done' }, doneCount: cur(h).doneCount + 1 }));
-    });
-    later(h, 5000 + agencies.length * 600 + 1000, () => patch(h, { step: 'done' }));
+    patch(h, { step: 'executing', doneCount: 0, agencyStatus: {} });
+  }
+
+  /** Plans a person has replayed — never re-attach to these. */
+  const dismissed = new Set<string>();
+  const RECENT_MS = 10 * 60 * 1000;
+  function attachable(plan: ResponsePlanApproval): boolean {
+    if (dismissed.has(plan.id)) return false;
+    if (plan.status === 'pending') return true;
+    return plan.status === 'approved' && Date.now() - Date.parse(plan.decidedAt ?? plan.requestedAt) < RECENT_MS;
+  }
+  /** Follow a plan someone else proposed (or authorised): show it waiting, or executing, in this browser too. */
+  function attach(plan: ResponsePlanApproval) {
+    const h = plan.hazard;
+    clearTimers(h);
+    patch(h, { planId: plan.id, step: plan.status === 'approved' ? 'executing' : 'awaiting', selectedId: plan.routeId, error: null });
   }
 
   function remember(plan: ResponsePlanApproval) {
@@ -93,6 +101,8 @@ export const usePlanStore = create<PlanState>((set, get) => {
     },
 
     restart: (h) => {
+      const old = cur(h).planId;
+      if (old) dismissed.add(old);
       patch(h, { ...fresh(h), triggerLabel: cur(h).triggerLabel });
       runAnalysis(h);
     },
@@ -128,7 +138,13 @@ export const usePlanStore = create<PlanState>((set, get) => {
       const before = get().approvals[h]?.find((p) => p.id === plan.id);
       remember(plan);
       const p = cur(h);
-      if (p.planId !== plan.id || before?.status === plan.status) return;
+      // A plan someone else proposed (or authorised) — follow it in this browser as well.
+      if (p.planId !== plan.id) {
+        const free = p.planId === null || p.step === 'idle' || p.step === 'survey' || p.step === 'locate' || p.step === 'decide' || p.step === 'done';
+        if (free && attachable(plan)) attach(plan);
+        return;
+      }
+      if (before?.status === plan.status) return;
       const toast = useStore.getState().pushToast;
       if (plan.status === 'approved' && p.step === 'awaiting') {
         toast({ tone: 'success', title: 'Plan authorised', body: `${plan.decidedBy?.name ?? 'The Commander'} approved the response plan — execution has started.` });
@@ -151,15 +167,12 @@ export const usePlanStore = create<PlanState>((set, get) => {
 
     // On (re)load: pick up approvals for the log view, and re-attach to my own still-pending request
     // so a page refresh doesn't make a submitted plan look like it never went anywhere.
-    loadApprovals: async (h, myUserId) => {
+    loadApprovals: async (h) => {
       try {
         const rows = await apiJson<ResponsePlanApproval[]>(`/response-plans?scenarioHazard=${h}`);
         set((s) => ({ approvals: { ...s.approvals, [h]: rows.slice(0, 20) } }));
-        const mine = myUserId ? rows.find((r) => r.status === 'pending' && r.requestedBy.id === myUserId) : undefined;
-        if (mine && cur(h).planId === null) {
-          clearTimers(h);
-          patch(h, { planId: mine.id, step: 'awaiting' });
-        }
+        const active = rows.find(attachable);
+        if (active && cur(h).planId === null) attach(active);
       } catch { /* the plan list is a convenience — the card still works without it */ }
     },
   };

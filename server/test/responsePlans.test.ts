@@ -81,4 +81,18 @@ describe('response plan approvals (a Commander must authorise before a plan runs
     const denied = await app.inject({ method: 'GET', url: '/response-plans/pending', headers: officer });
     expect(denied.statusCode).toBe(403);
   });
+
+  it('/active is readable by any signed-in user and lists waiting plus recently authorised ones', async () => {
+    const officer = await login(app, 'officer.ndrf@geointel.demo');
+    const cmd = await login(app, 'commander@geointel.demo');
+    const viewer = await login(app, 'viewer@geointel.demo');
+    const created = (await app.inject({ method: 'POST', url: '/response-plans', headers: officer, payload: PLAN })).json();
+    let active = (await app.inject({ method: 'GET', url: '/response-plans/active', headers: viewer })).json();
+    expect(active.find((p: { id: string }) => p.id === created.id)?.status).toBe('pending');
+    await app.inject({ method: 'POST', url: `/response-plans/${created.id}/decision`, headers: cmd, payload: { scenarioHazard: 'flood', decision: 'approve' } });
+    active = (await app.inject({ method: 'GET', url: '/response-plans/active', headers: officer })).json();
+    expect(active.find((p: { id: string }) => p.id === created.id)?.status).toBe('approved');
+    const anon = await app.inject({ method: 'GET', url: '/response-plans/active' });
+    expect(anon.statusCode).toBe(401);
+  });
 });

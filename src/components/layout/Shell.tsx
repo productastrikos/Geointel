@@ -19,6 +19,7 @@ import { ScenarioBoundary } from './ScenarioBoundary';
 import { useLiveUpdates } from '../../hooks/useLiveUpdates';
 import { ChatBot } from '../chatbot/ChatBot';
 import { PlanApprovalNotice } from '../response-plan/PlanApprovalNotice';
+import { PlanTrackerDock } from '../response-plan/PlanTrackerDock';
 
 export function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -70,6 +71,7 @@ export function Shell() {
         <AreaBriefDrawer />
         <RequestAssistanceForm />
         <PlanApprovalNotice />
+        <PlanTrackerDock />
         {presentationMode && <PresentationOverlay />}
         <ChatBot />
       </ScenarioBoundary>

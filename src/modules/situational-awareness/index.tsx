@@ -272,7 +272,11 @@ function usePortalPopover(id: string, openId: string | null, setOpenId: (v: stri
     if (!isOpen) return;
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpenId(null); }
     function onOutside(e: MouseEvent) {
-      if (btnRef.current?.contains(e.target as Node)) return;
+      const t = e.target as HTMLElement | null;
+      if (btnRef.current?.contains(t as Node)) return;
+      // The popover is portaled to <body>, so a click on its own content is "outside" the button —
+      // without this guard every click inside a panel (calls, plan, roster…) closed it.
+      if (t?.closest?.('.hdr-popover')) return;
       setOpenId(null);
     }
     document.addEventListener('keydown', onKey);
@@ -575,7 +579,7 @@ export default function SituationalAwareness() {
       .filter((i) => i.status === 'open')
       .sort((a, b) => (b.severity === 'critical' ? 1 : 0) - (a.severity === 'critical' ? 1 : 0))[0];
     usePlanStore.getState().begin(hazardMode, worst ? `${worst.typeLabel} · ${worst.location.placeName}` : undefined);
-    void usePlanStore.getState().loadApprovals(hazardMode, userId);
+    void usePlanStore.getState().loadApprovals(hazardMode);
     // Only re-run when the hazard (or login) changes — incidents updating must not restart the analysis.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hazardMode, userId]);

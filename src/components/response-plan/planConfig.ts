@@ -70,3 +70,38 @@ export function recommendedRoute(hazard: HazardMode): RouteOpt {
 }
 
 export const RISK_LABEL: Record<RouteRisk, string> = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
+
+// ---------------------------------------------------------------------------
+// Execution timeline — derived from the moment the plan was authorised, so every viewer
+// (Commander, Admin, the proposing officer, the agencies concerned) sees the same progress.
+// ---------------------------------------------------------------------------
+export type AgencyProgress = 'notified' | 'accepted' | 'en_route' | 'done';
+const ACCEPT_MS = 3000, ROUTE_MS = 8000, DONE_MS = 16000, STAGGER_MS = 2500;
+
+export function execProgress(agencies: string[], elapsedMs: number) {
+  const status: Record<string, AgencyProgress> = {};
+  let done = 0;
+  agencies.forEach((a, i) => {
+    const t = elapsedMs - i * STAGGER_MS;
+    status[a] = t >= DONE_MS ? 'done' : t >= ROUTE_MS ? 'en_route' : t >= ACCEPT_MS ? 'accepted' : 'notified';
+    if (status[a] === 'done') done += 1;
+  });
+  return { status, done, total: agencies.length, finished: done === agencies.length };
+}
+
+/** Is this signed-in user someone who needs to follow the plan? */
+export function isConcernedWith(
+  user: { id: string; role: string; agencyName?: string | null } | null | undefined,
+  plan: { requestedBy: { id: string }; agencies: string[] },
+): boolean {
+  if (!user) return false;
+  if (user.role === 'admin' || user.role === 'commander') return true;
+  if (plan.requestedBy.id === user.id) return true;
+  if (user.role !== 'agency_officer') return false;
+  const mine = (user.agencyName ?? '').toLowerCase();
+  if (!mine) return false;
+  return plan.agencies.some((a) => {
+    const n = a.toLowerCase();
+    return mine.includes(n) || n.includes(mine) || (n === 'iaf' && /air force/.test(mine));
+  });
+}

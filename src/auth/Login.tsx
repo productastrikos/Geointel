@@ -43,8 +43,21 @@ export default function Login() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--app-bg)', padding: 16 }}>
-      <div className="astk-panel astk-aurora" style={{ width: '100%', maxWidth: 420, padding: 32 }}>
+    <div style={{ position: 'relative', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--app-bg)', padding: 16, overflow: 'hidden' }}>
+      {/* Background photo at 50% opacity, behind the sign-in panel */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundImage: `url(${import.meta.env.BASE_URL}login-bg.webp)`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          opacity: 0.5,
+          pointerEvents: 'none',
+        }}
+      />
+      <div className="astk-panel astk-aurora" style={{ position: 'relative', width: '100%', maxWidth: 420, padding: 32 }}>
         <div className="astk-lockup" style={{ marginBottom: 24 }}>
           <span className="astk-lockup-rule" />
           <div className="astk-lockup-text">

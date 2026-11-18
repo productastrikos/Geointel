@@ -20,6 +20,7 @@ import { broadcast } from '../../plugins/websocket.js';
  */
 const PENDING_TTL_MS = 30 * 60 * 1000;
 const MAX_PER_HAZARD = 50;
+const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
 const plans = new Map<HazardMode, ResponsePlanApproval[]>();
 
 const APPROVER_ROLES = CAPABILITIES.approveAssistanceRequest;
@@ -55,6 +56,19 @@ export async function responsePlanRoutes(app: FastifyInstance) {
     const out: ResponsePlanApproval[] = [];
     for (const hazard of hazardModeSchema.options) out.push(...listFor(hazard).filter((p) => p.status === 'pending'));
     out.sort((a, b) => Date.parse(a.requestedAt) - Date.parse(b.requestedAt));
+    reply.send(out);
+  });
+
+  // Every hazard's plans that are still worth following — waiting for a decision, or authorised in the
+  // last 10 minutes. Any signed-in user may read it; the client shows each person only the plans they
+  // are concerned with (Admin, Commander, the proposer, the agencies named in the plan).
+  app.get('/active', { preHandler: authenticate }, async (_req, reply) => {
+    const cutoff = Date.now() - ACTIVE_WINDOW_MS;
+    const out: ResponsePlanApproval[] = [];
+    for (const hazard of hazardModeSchema.options) {
+      out.push(...listFor(hazard).filter((p) => p.status === 'pending' || (p.status === 'approved' && Date.parse(p.decidedAt ?? p.requestedAt) >= cutoff)));
+    }
+    out.sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt));
     reply.send(out);
   });
 

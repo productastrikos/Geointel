@@ -88,3 +88,49 @@
 /* Outlook card: the key points sit under the headline so the card is as full as the Advisories list beside it. */
 .outlook-items { margin:10px 0 0; padding:10px 0 0 18px; border-top:1px solid var(--app-border-soft); display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--app-text-muted); line-height:1.45; }
 .outlook-items li::marker { color:var(--hz-accent, var(--app-accent)); }
+/* Full-width stepper: Survey, Locate, Propose, Approval, Execute */
+.rplan-stepper { display:flex; align-items:center; gap:0; padding:8px 4px; border-top:1px solid var(--app-border-soft); border-bottom:1px solid var(--app-border-soft); }
+.rplan-stepper-step { display:flex; align-items:center; gap:6px; flex:1 1 0; min-width:0; font-size:11.5px; color:var(--app-text-faint); }
+.rplan-stepper-step:last-child { flex:0 0 auto; }
+.rplan-stepper-dot {
+  display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; flex-shrink:0;
+  font-size:10px; font-weight:700; border:1.5px solid var(--app-border); background:var(--app-surface);
+}
+.rplan-stepper-label { white-space:nowrap; font-weight:600; }
+.rplan-stepper-sep { margin-left:auto; margin-right:6px; opacity:.5; flex-shrink:0; }
+.rplan-stepper-step.is-active { color:var(--app-accent); }
+.rplan-stepper-step.is-active .rplan-stepper-dot { border-color:var(--app-accent); color:var(--app-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--app-accent) 20%, transparent); }
+.rplan-stepper-step.is-done { color:var(--app-success); }
+.rplan-stepper-step.is-done .rplan-stepper-dot { background:var(--app-success); border-color:var(--app-success); color:#fff; }
+.rplan-stepper-step.is-rejected { color:var(--app-danger); }
+.rplan-stepper-step.is-rejected .rplan-stepper-dot { border-color:var(--app-danger); color:var(--app-danger); }
+.rplan-propose { padding:2px 0; }
+
+/* Plan tracking (panel + dock) */
+.rplan-tracker { display:flex; flex-direction:column; gap:8px; }
+.rplan-progress { height:6px; border-radius:999px; background:var(--app-surface-soft); overflow:hidden; border:1px solid var(--app-border-soft); }
+.rplan-progress > span { display:block; height:100%; background:var(--app-success); border-radius:999px; transition:width .6s ease; }
+.rplan-timeline { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:var(--app-text-muted); }
+.rplan-timeline li { display:flex; align-items:center; gap:7px; }
+.rplan-timeline li svg { flex-shrink:0; color:var(--app-text-faint); }
+.rplan-timeline li.is-ok svg { color:var(--app-success); }
+.rplan-timeline strong { color:var(--app-text); }
+.rplan-timeline time { margin-left:auto; font-variant-numeric:tabular-nums; color:var(--app-text-faint); font-size:10.5px; }
+
+.plan-dock { position:fixed; bottom:24px; right:84px; z-index:1150; width:min(380px, calc(100vw - 108px)); display:flex; flex-direction:column; gap:10px; }
+.plan-dock-card {
+  padding:11px 13px; border-radius:12px; display:flex; flex-direction:column; gap:8px;
+  background:var(--app-bg-elevated); border:1px solid var(--app-info); box-shadow:0 10px 30px rgba(0,0,0,0.28);
+  animation:plan-dock-in .22s cubic-bezier(.22,1,.36,1);
+}
+.plan-dock-card.is-waiting { border-color:var(--app-warning); }
+.plan-dock-card.is-done { border-color:var(--app-success); }
+@keyframes plan-dock-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+.plan-dock-head { display:flex; align-items:center; gap:7px; font-size:12.5px; }
+.plan-dock-head > svg { color:var(--app-info); flex-shrink:0; }
+.plan-dock-card.is-waiting .plan-dock-head > svg { color:var(--app-warning); animation:rplan-pulse 1.6s ease-in-out infinite; }
+.plan-dock-x { margin-left:auto; background:none; border:none; cursor:pointer; color:var(--app-text-faint); padding:2px; border-radius:4px; display:inline-flex; }
+.plan-dock-x:hover { color:var(--app-text); background:var(--app-surface-soft); }
+.plan-dock-head .status-chip { margin-left:auto; }
+.plan-dock-head .status-chip + .plan-dock-x { margin-left:4px; }
+.plan-dock-sub { font-size:11.5px; color:var(--app-text-muted); line-height:1.4; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
