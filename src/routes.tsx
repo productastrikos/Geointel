@@ -8,6 +8,13 @@ import Ndrf from './modules/ndrf';
 import Operations from './modules/operations-logistics';
 import AfterAction from './modules/after-action-review';
 import Sources from './modules/sources';
+import { useAuthStore } from './auth/authStore';
+import { landingPathFor } from './auth/access';
+
+function RoleHome() {
+  const user = useAuthStore((s) => s.user);
+  return <Navigate to={landingPathFor(user)} replace />;
+}
 
 export function AppRoutes() {
   return (
@@ -21,7 +28,7 @@ export function AppRoutes() {
         }
       >
         {/* Root and primary module routes */}
-        <Route path="/" element={<Navigate to="/situational-awareness" replace />} />
+        <Route path="/" element={<RoleHome />} />
         <Route path="/situational-awareness" element={<SituationalAwareness />} />
         <Route path="/resources" element={<Resources />} />
         <Route path="/ndrf" element={<Ndrf />} />
@@ -36,7 +43,7 @@ export function AppRoutes() {
         <Route path="/ndrf/:section" element={<Navigate to="/ndrf" replace />} />
         <Route path="/operations/:section" element={<Navigate to="/operations" replace />} />
 
-        <Route path="*" element={<Navigate to="/situational-awareness" replace />} />
+        <Route path="*" element={<RoleHome />} />
       </Route>
     </Routes>
   );

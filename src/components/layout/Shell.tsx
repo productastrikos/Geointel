@@ -18,6 +18,7 @@ import { PresentationOverlay } from './PresentationMode';
 import { ScenarioBoundary } from './ScenarioBoundary';
 import { useLiveUpdates } from '../../hooks/useLiveUpdates';
 import { ChatBot } from '../chatbot/ChatBot';
+import { PlanApprovalNotice } from '../response-plan/PlanApprovalNotice';
 
 export function Shell() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -68,6 +69,7 @@ export function Shell() {
         <IncidentDrawer />
         <AreaBriefDrawer />
         <RequestAssistanceForm />
+        <PlanApprovalNotice />
         {presentationMode && <PresentationOverlay />}
         <ChatBot />
       </ScenarioBoundary>

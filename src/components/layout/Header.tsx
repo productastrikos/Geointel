@@ -5,6 +5,7 @@ import { useStore } from '../../store/uiStore';
 import { useScenario } from '../../api/queries';
 import { useSimAlerts } from '../../store/simulationStore';
 import { useAuthStore } from '../../auth/authStore';
+import { READ_ONLY_ROLES } from '../../auth/access';
 import { isUrgentUnacknowledged } from '../../lib/alerts';
 import { AdvisoryPopover } from '../advisory/AdvisoryPopover';
 import { SimulationControls } from './SimulationControls';
@@ -104,8 +105,21 @@ export function Header({ onToggleMobile }: { onToggleMobile: () => void }) {
         {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
       </button>
 
+      {user && (
+        <span
+          className="status-chip status-chip-neutral hide-mobile" data-testid="role-chip"
+          title={`${user.name} · ${ROLE_LABEL[user.role]}${user.agencyName ? ` · ${user.agencyName}` : ''}`}
+          style={{ whiteSpace: 'nowrap' }}
+        >
+          {user.role === 'agency_officer'
+            ? `Officer${user.agencyName ? ` · ${/air force/i.test(user.agencyName) ? 'IAF' : user.agencyName}` : ''}`
+            : user.role === 'viewer' ? 'Viewer' : ROLE_LABEL[user.role]}
+          {READ_ONLY_ROLES.includes(user.role) ? ' · Read-only' : ''}
+        </span>
+      )}
+
       <div style={{ position: 'relative' }}>
-        <button className="icon-btn" aria-label="Account" aria-expanded={profileOpen} onClick={() => setProfileOpen((v) => !v)} type="button">
+        <button className="icon-btn" aria-label="Account" title={user ? `${user.name} · ${ROLE_LABEL[user.role]}` : 'Account'} aria-expanded={profileOpen} onClick={() => setProfileOpen((v) => !v)} type="button">
           <UserRound size={16} />
         </button>
         {profileOpen && (

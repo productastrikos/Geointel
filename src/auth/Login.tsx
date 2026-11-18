@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ShieldCheck, ArrowRight } from 'lucide-react';
 import { useAuthStore } from './authStore';
+import { canAccessPath, landingPathFor } from './access';
 import { Callout } from '../components/ui/Primitives';
 
 const DEMO_PASSWORD = 'Demo1234!';
@@ -22,13 +23,15 @@ export default function Login() {
   const error = useAuthStore((s) => s.error);
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? '/situational-awareness';
+  const from = (location.state as { from?: string } | null)?.from;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     try {
       await login(email, password);
-      navigate(from, { replace: true });
+      // Back to the deep link they were bounced from if their role may open it, else their role's landing page.
+      const user = useAuthStore.getState().user;
+      navigate(from && canAccessPath(user?.role, from) && from !== '/' ? from : landingPathFor(user), { replace: true });
     } catch {
       /* error is surfaced via authStore.error */
     }

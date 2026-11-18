@@ -3,11 +3,13 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Polyline, Polygon, Circle, CircleMarker, Marker, Tooltip, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
-import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar, Info, Users, Droplets, Wind, Mountain, Activity } from 'lucide-react';
+import { ChevronDown, ChevronRight, PhoneCall, Lightbulb, Bell, Calendar, Info, Users, Droplets, Wind, Mountain, Activity, Sparkles } from 'lucide-react';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { CoreTileRow } from '../../components/kpi/CoreTileRow';
 import { AttentionBanner } from '../../components/alerts/AttentionBanner';
 import { ResponsePlanCard } from '../../components/response-plan/ResponsePlanCard';
+import { usePlanStore } from '../../store/planStore';
+import { useAuthStore } from '../../auth/authStore';
 import { MapPanel, LegendRow, LayerToggle, QuickZoomBar, type MapBasemap } from '../../components/map/MapPanel';
 import { MoversLayer, AssetLayerPanel } from '../../components/map/MoversLayer';
 import { SelectedAssetCard } from '../../components/map/SelectedAssetCard';
@@ -562,6 +564,24 @@ export default function SituationalAwareness() {
   const shownAdvisories = useMemo(() => (advisories?.topGaps ?? []).slice(0, 4), [advisories]);
   const OUTLOOK_ITEMS = OUTLOOK_TEXT[hazardMode].items.length; // always 4
 
+  // ── AI response plan: analysis starts here (always mounted), the card in the header popover only views it ──
+  const userId = useAuthStore((s) => s.user?.id);
+  const planStep = usePlanStore((s) => s.byHazard[hazardMode]?.step ?? 'idle');
+  useEffect(() => {
+    const worst = liveIncidents
+      .filter((i) => i.status === 'open')
+      .sort((a, b) => (b.severity === 'critical' ? 1 : 0) - (a.severity === 'critical' ? 1 : 0))[0];
+    usePlanStore.getState().begin(hazardMode, worst ? `${worst.typeLabel} · ${worst.location.placeName}` : undefined);
+    void usePlanStore.getState().loadApprovals(hazardMode, userId);
+    // Only re-run when the hazard (or login) changes — incidents updating must not restart the analysis.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hazardMode, userId]);
+  const planBadge: { count: number; tone: 'danger' | 'warning' | 'info' | 'neutral' } =
+    planStep === 'decide' || planStep === 'awaiting' ? { count: 1, tone: 'warning' }
+      : planStep === 'rejected' ? { count: 1, tone: 'danger' }
+        : planStep === 'survey' || planStep === 'locate' || planStep === 'executing' ? { count: 1, tone: 'info' }
+          : { count: 0, tone: 'neutral' };
+
   // One-at-a-time popover state
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -699,6 +719,11 @@ export default function SituationalAwareness() {
           </div>
         </div>
         <div className="sa-header-badges">
+          <HeaderCountButton id="response-plan" openId={openId} setOpenId={setOpenId} icon={<Sparkles size={13} />} label="Response plan" count={planBadge.count} tone={planBadge.tone}>
+            <div style={{ width: 'min(780px, 92vw)', padding: '6px 4px 4px' }}>
+              <ResponsePlanCard hazard={hazardMode} mode="live" embedded />
+            </div>
+          </HeaderCountButton>
           <HeaderCountButton id="calls" openId={openId} setOpenId={setOpenId} icon={<PhoneCall size={13} />} label="Emergency calls" count={shownCalls.length} tone="warning">
             <div style={{ padding: '10px 14px', minWidth: 340 }}>
               <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 8 }}>Emergency calls ({shownCalls.length})</div>
@@ -795,8 +820,6 @@ export default function SituationalAwareness() {
       <AttentionBanner />
 
       {/* ── 1b. AI Response Plan ── */}
-      <ResponsePlanCard hazard={hazardMode} mode="live" onStageChange={setCycleStage} />
-
       {/* ── 2. Hazard gauge strip ── */}
       <HazardStrip hazard={hazardMode} />
       <CsvDataStrip hazard={hazardMode} />

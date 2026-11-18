@@ -4,7 +4,8 @@ import { apiJson, wsUrl, loadSession } from '../api/client';
 import type { HazardMode, LatLng, ScenarioData } from '@shared';
 import { useAuthStore } from '../auth/authStore';
 import { useSimulationStore, type SimTickPayload } from '../store/simulationStore';
-import type { AlertRecord, AssistanceRequest } from '@shared';
+import type { AlertRecord, AssistanceRequest, ResponsePlanApproval } from '@shared';
+import { usePlanStore } from '../store/planStore';
 import { startStaticEngine } from '../simulation/staticRunner';
 
 type WsEvent = { type: string; hazard: HazardMode; payload: unknown; at: string };
@@ -137,6 +138,11 @@ function handleEvent(
       // A new/changed request can move an asset or NDRF team, or add a mission marker — refetch the
       // REST scenario so modules reading it directly (Resources, NDRF, Operations) pick it up too.
       qc.invalidateQueries({ queryKey: ['scenario', hazard] });
+      break;
+    case 'plan.updated':
+      // A response plan was submitted/decided — updates the requester's plan card and the Commander's prompt.
+      usePlanStore.getState().applyApproval(msg.payload as ResponsePlanApproval);
+      qc.invalidateQueries({ queryKey: ['plan-approvals'] });
       break;
     case 'task.updated':
     case 'message.new':

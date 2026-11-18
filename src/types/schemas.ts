@@ -116,6 +116,24 @@ export const assistanceRequestCreateSchema = z.object({
 });
 export type AssistanceRequestCreateInput = z.infer<typeof assistanceRequestCreateSchema>;
 
+export const responsePlanCreateSchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  routeId: z.string().min(1).max(40),
+  routeLabel: z.string().min(1).max(120),
+  routeVia: z.string().max(160).default(''),
+  etaH: z.number().min(0).max(240),
+  trigger: z.string().min(1).max(240),
+  agencies: z.array(z.string().min(1).max(60)).min(1).max(12),
+});
+export type ResponsePlanCreateInput = z.infer<typeof responsePlanCreateSchema>;
+
+export const responsePlanDecisionSchema = z.object({
+  scenarioHazard: hazardModeSchema,
+  decision: z.enum(['approve', 'reject']),
+  note: z.string().max(300).optional(),
+});
+export type ResponsePlanDecisionInput = z.infer<typeof responsePlanDecisionSchema>;
+
 export const assistanceRequestActionSchema = z.object({ scenarioHazard: hazardModeSchema });
 export type AssistanceRequestActionInput = z.infer<typeof assistanceRequestActionSchema>;
 

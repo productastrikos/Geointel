@@ -337,6 +337,30 @@ export interface AssistanceRequestHistoryEntry {
   note?: string;
 }
 
+/** An AI-assisted response plan waiting on, or already given, a Commander's authorisation. The plan
+ * only starts executing once its status is `approved`; `expired` is derived on read for a request
+ * nobody answered in time. */
+export type ResponsePlanStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+export interface ResponsePlanActor { id: string; name: string; role: Role; agency?: string | null }
+export interface ResponsePlanApproval {
+  id: string;
+  hazard: HazardMode;
+  routeId: string;
+  routeLabel: string;
+  routeVia: string;
+  etaH: number;
+  trigger: string;
+  agencies: string[];
+  requestedBy: ResponsePlanActor;
+  requestedAt: string;
+  status: ResponsePlanStatus;
+  /** True when a Commander/Admin proposed the plan themselves — they are the authority, so it starts at once. */
+  selfAuthorised?: boolean;
+  decidedBy?: ResponsePlanActor;
+  decidedAt?: string;
+  note?: string;
+}
+
 export interface AssistanceRequest {
   id: string;
   incidentId: string;
