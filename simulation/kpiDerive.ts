@@ -225,7 +225,7 @@ export function deriveKpis(state: SimulationState): Record<string, number> {
       const cleared = state.roads.filter((r) => r.blockedAtTick !== undefined && r.clearedAtTick !== undefined);
       const floor = { flood: 5, cyclone: 4, landslide: 8, seismic: 6 }[state.hazard] ?? 5;
       if (!cleared.length) return floor;
-      return Math.round((cleared.reduce((s, r) => s + (r.clearedAtTick! - r.blockedAtTick!), 0) / cleared.length / 3600) * 10) / 10;
+      return Math.max(floor, Math.round((cleared.reduce((s, r) => s + (r.clearedAtTick! - r.blockedAtTick!), 0) / cleared.length / 3600) * 10) / 10);
     })(),
 
     // ---- After-Action Review ----
