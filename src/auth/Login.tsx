@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, User, ShieldCheck, Radar, Gauge, Sparkles, LineChart } from 'lucide-react';
 import { useAuthStore } from './authStore';
+import { API_URL } from '../api/client';
 import { canAccessPath, landingPathFor } from './access';
 import '../styles/login.css';
 
@@ -23,7 +24,6 @@ const CAPABILITIES = [
   { icon: LineChart, title: 'After-action analytics', body: 'Response times, rescues, evacuation and supplies — reviewed with full audit history.' },
 ];
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:4000';
 
 export default function Login() {
   const [email, setEmail] = useState('');

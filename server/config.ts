@@ -6,6 +6,8 @@ function required(key: string, fallback?: string): string {
   return v;
 }
 
+const DEV_SECRETS = ['dev_access_secret_change_me', 'dev_refresh_secret_change_me'];
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -21,3 +23,8 @@ export const env = {
   simClockEnabled: (process.env.SIM_CLOCK_ENABLED ?? 'true') === 'true',
   simClockTickMs: Number(process.env.SIM_CLOCK_TICK_MS ?? 4000),
 };
+
+// Never run a production server signing tokens with the well-known development secrets.
+if (env.nodeEnv === 'production' && (DEV_SECRETS.includes(env.jwtAccessSecret) || DEV_SECRETS.includes(env.jwtRefreshSecret))) {
+  throw new Error('JWT_ACCESS_SECRET / JWT_REFRESH_SECRET are still the development defaults — set real random values (see Deploy.md).');
+}
