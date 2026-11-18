@@ -2352,3 +2352,26 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .mission-stat:last-child { border-right:none; }
 .mission-stat-value { font-size:20px; font-weight:700; color:var(--app-text-base); line-height:1.1; }
 .mission-stat-label { font-size:10.5px; color:var(--app-text-faint); text-align:center; }
+
+/* ── Analytics charts (src/components/charts/viz.tsx) ─────────────────── */
+.viz-legend {
+  display:flex; flex-wrap:wrap; gap:6px 18px; margin:10px 0 0; padding:0; list-style:none;
+  font-size:11px; color:var(--app-text-muted);
+}
+.viz-legend li { display:inline-flex; align-items:center; gap:7px; }
+.viz-swatch { display:inline-block; width:10px; height:10px; border-radius:2px; flex-shrink:0; }
+.viz-swatch.is-line { width:18px; height:3px; border-radius:2px; }
+.viz-swatch.is-dash { width:18px; height:0; border-top:2px dashed; background:none !important; border-radius:0; }
+.viz-tooltip {
+  min-width:150px; padding:9px 11px; border:1px solid; border-radius:9px; font-size:11.5px;
+  box-shadow:0 6px 18px rgba(0,0,0,0.22);
+}
+.viz-tooltip-title { font-weight:700; margin-bottom:6px; font-size:11.5px; }
+.viz-tooltip-row { display:flex; align-items:center; gap:7px; line-height:1.5; }
+.viz-tooltip-row strong { margin-left:auto; padding-left:14px; font-variant-numeric:tabular-nums; }
+.viz-empty {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; text-align:center;
+  min-height:300px; padding:0 24px; color:var(--app-text-faint); font-size:12px;
+}
+.viz-empty strong { color:var(--app-text-muted); font-size:13px; }
+.grid-2 .astk-panel .kpi-note { margin-top:8px; }

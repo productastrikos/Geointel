@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
-import {
-  BarChart, Bar, Cell, LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine,
-} from 'recharts';
-import { ListChecks, CheckCircle2, Timer, LifeBuoy, HeartHandshake, Gauge, AlertOctagon, Wrench, ClipboardList, CheckCheck, GraduationCap, ShieldCheck } from 'lucide-react';
+import { ListChecks, CheckCircle2, LifeBuoy, HeartHandshake, Gauge } from 'lucide-react';
 import { Panel } from '../../components/ui/Primitives';
 import { KpiRow } from '../../components/kpi/KpiRow';
 import { OperationalInsightsTable } from '../../components/tables/OperationalInsightsTable';
 import { useScenario, useModuleKpis, useAfterActionReplay } from '../../api/queries';
 import { useStore } from '../../store/uiStore';
-import { useTokens } from '../../lib/tokens';
+import { useSimAssistanceRequests } from '../../store/simulationStore';
 import { fmtSimTime } from '../../lib/format';
+import {
+  ResponseTimeChart, RescueRateChart, EvacuationChart, SuppliesChart, RequestStatusChart, AgencyWorkloadChart,
+} from './analytics-charts';
 
 const EVENT_LABEL: Record<string, string> = {
   'hazard.onset': 'Hazard onset', main_shock: 'Main shock', warning: 'Early warning issued',
@@ -20,23 +20,16 @@ const EVENT_LABEL: Record<string, string> = {
   'request.approved': 'Asset request approved', 'task.completed': 'Task completed',
 };
 
-// Fix Round F item 2: operational planning reference lines, not engine-derived figures — labelled as
-// targets in their captions so they never read as a measured value.
-const RESPONSE_TARGET_HOURS = 4;
-const RESPONSE_CRITICAL_HOURS = 6;
-
 const KPI_ICON: Record<string, any> = {
-  total_missions_conducted: ListChecks, mission_success_rate: CheckCircle2, average_response_time_aar: Timer,
-  rescue_success_rate: LifeBuoy, relief_coverage: HeartHandshake, resource_utilization: Gauge,
-  unresolved_incidents: AlertOctagon, infrastructure_restoration: Wrench, outstanding_recommendations: ClipboardList,
-  lessons_closed: CheckCheck, training_drill_coverage: GraduationCap, sop_compliance: ShieldCheck,
+  total_missions_conducted: ListChecks, mission_success_rate: CheckCircle2,
+  rescue_success_rate: LifeBuoy, relief_coverage: HeartHandshake,
 };
 
 export default function Execution() {
   const scenario = useScenario();
-  const theme = useStore((s) => s.theme);
-  const t = useTokens(theme);
   const hazardMode = useStore((s) => s.hazardMode);
+  const requests = useSimAssistanceRequests(hazardMode);
+  const charts = scenario.execCharts;
   const { data: moduleKpis } = useModuleKpis(hazardMode, 'after_action');
   const { data: replay } = useAfterActionReplay(hazardMode);
   const [scrubTick, setScrubTick] = useState(0);
@@ -96,84 +89,47 @@ export default function Execution() {
         </Panel>
       )}
 
-      <Panel title="Mission outcomes" eyebrow="Every completed or failed assistance mission — planned vs. actual response time, outcome and gaps">
-        <OperationalInsightsTable hazard={hazardMode} kind="mission_outcome" title="Mission Outcomes" compact />
-      </Panel>
-
       <div className="grid-2">
-        <Panel title="Response time by district" eyebrow="Hours">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={scenario.execCharts.responseTimeByDistrict}>
-              <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
-              <XAxis dataKey="label" tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={{ stroke: t['app-border'] }} tickLine={false} />
-              <YAxis tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={false} tickLine={false} label={{ value: 'hours', angle: -90, position: 'insideLeft', fill: t['app-text-faint'], fontSize: 9.5 }} />
-              <Tooltip contentStyle={{ background: t['app-chart-tooltip-bg'], border: `1px solid ${t['app-chart-tooltip-border']}`, borderRadius: 8, fontSize: 11 }} />
-              <ReferenceLine y={RESPONSE_TARGET_HOURS} stroke={t['app-chart-ref']} strokeDasharray="4 3" label={{ value: `Target ${RESPONSE_TARGET_HOURS}h`, position: 'right', fill: t['app-text-faint'], fontSize: 9.5 }} />
-              <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={false}>
-                {scenario.execCharts.responseTimeByDistrict.map((d, i) => (
-                  <Cell key={i} fill={d.value > RESPONSE_CRITICAL_HOURS ? t['app-danger'] : d.value > RESPONSE_TARGET_HOURS ? t['app-warning'] : t['app-series-1']} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-          <p className="kpi-note" style={{ marginTop: 6 }}>What this shows: average time from request to arrival, by district. Grey dashed line = {RESPONSE_TARGET_HOURS}h planning target; bars over target turn amber, over {RESPONSE_CRITICAL_HOURS}h turn red.</p>
+        <Panel title="Response time by district" eyebrow="Average request-to-arrival time">
+          <ResponseTimeChart data={charts.responseTimeByDistrict} />
+          <p className="kpi-note">Bars are coloured by how each district compares with the 4 h planning target; the dashed line marks the target.</p>
         </Panel>
 
-        <Panel title="Rescues per hour" eyebrow="Field extractions">
-          <ResponsiveContainer width="100%" height={240}>
-            <LineChart data={scenario.execCharts.rescuesPerHour}>
-              <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
-              <XAxis dataKey="label" tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={{ stroke: t['app-border'] }} tickLine={false} />
-              <YAxis tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={false} tickLine={false} label={{ value: 'people/hr', angle: -90, position: 'insideLeft', fill: t['app-text-faint'], fontSize: 9.5 }} />
-              <Tooltip contentStyle={{ background: t['app-chart-tooltip-bg'], border: `1px solid ${t['app-chart-tooltip-border']}`, borderRadius: 8, fontSize: 11 }} />
-              <Line type="monotone" dataKey="value" name="Rescues" stroke={t['app-teal']} strokeWidth={2} dot={false} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-          <p className="kpi-note" style={{ marginTop: 6 }}>What this shows: field rescues completed per hour, teal line (secondary data) — no status judgement, just pace over time.</p>
+        <Panel title="Rescues per hour" eyebrow="Field extractions over time">
+          <RescueRateChart data={charts.rescuesPerHour} />
+          <p className="kpi-note">Field rescues completed in each hour since the hazard began, with the busiest hour marked.</p>
         </Panel>
 
-        <Panel title="Evacuation progress" eyebrow="Cumulative % of at-risk population">
-          <ResponsiveContainer width="100%" height={240}>
-            <AreaChart data={scenario.execCharts.evacuationProgress}>
-              <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
-              <XAxis dataKey="label" tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={{ stroke: t['app-border'] }} tickLine={false} />
-              <YAxis tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} domain={[0, 100]} />
-              <Tooltip contentStyle={{ background: t['app-chart-tooltip-bg'], border: `1px solid ${t['app-chart-tooltip-border']}`, borderRadius: 8, fontSize: 11 }} />
-              <ReferenceLine y={100} stroke={t['app-chart-ref']} strokeDasharray="4 3" label={{ value: 'Target 100%', position: 'right', fill: t['app-text-faint'], fontSize: 9.5 }} />
-              <Area type="monotone" dataKey="value" name="Evacuated" stroke={t['app-series-1']} fill={t['app-series-1-fill']} strokeWidth={2} isAnimationActive={false} />
-            </AreaChart>
-          </ResponsiveContainer>
-          <p className="kpi-note" style={{ marginTop: 6 }}>What this shows: cumulative share of the at-risk population evacuated, steel blue (primary data). Grey dashed line = full evacuation.</p>
+        <Panel title="Evacuation progress" eyebrow="Cumulative share of the at-risk population">
+          <EvacuationChart data={charts.evacuationProgress} />
+          <p className="kpi-note">How much of the at-risk population has been moved to safety, against full evacuation.</p>
         </Panel>
 
-        <Panel title="Supplies delivered vs. planned" eyebrow="% of planned quantity">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={scenario.execCharts.suppliesDeliveredVsPlanned}>
-              <CartesianGrid vertical={false} stroke={t['app-chart-grid']} />
-              <XAxis dataKey="label" tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={{ stroke: t['app-border'] }} tickLine={false} />
-              <YAxis tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={false} tickLine={false} label={{ value: '% of planned', angle: -90, position: 'insideLeft', fill: t['app-text-faint'], fontSize: 9.5 }} />
-              <Tooltip contentStyle={{ background: t['app-chart-tooltip-bg'], border: `1px solid ${t['app-chart-tooltip-border']}`, borderRadius: 8, fontSize: 11 }} />
-              <Legend wrapperStyle={{ fontSize: 10.5 }} />
-              <Bar dataKey="delivered" name="Delivered" fill={t['app-series-1']} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-              <Bar dataKey="planned" name="Planned" fill={t['app-chart-ref']} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-            </BarChart>
-          </ResponsiveContainer>
-          <p className="kpi-note" style={{ marginTop: 6 }}>What this shows: delivered quantity (steel blue) against the planned quantity (slate grey, baseline).</p>
+        <Panel title="Supplies delivered vs. plan" eyebrow="Share of the planned quantity delivered, per item">
+          <SuppliesChart data={charts.suppliesDeliveredVsPlanned} />
+          <p className="kpi-note">Each bar is the delivered share of that item&rsquo;s plan; the dashed line is the full planned quantity.</p>
+        </Panel>
+
+        <Panel title="Assistance request pipeline" eyebrow="Where every request stands right now">
+          <RequestStatusChart requests={requests} />
+          <p className="kpi-note">Live count of assistance requests at each stage, from awaiting a decision through delivery.</p>
+        </Panel>
+
+        <Panel title="Agency workload" eyebrow="Open inter-agency requests per agency">
+          <AgencyWorkloadChart data={charts.agencyWorkload} />
+          <p className="kpi-note">Live count of still-open inter-agency requests assigned to each agency.</p>
         </Panel>
       </div>
 
-      <Panel title="Agency workload" eyebrow="Open inter-agency requests still assigned to each agency">
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={scenario.execCharts.agencyWorkload} layout="vertical" margin={{ left: 20 }}>
-            <CartesianGrid horizontal={false} stroke={t['app-chart-grid']} />
-            <XAxis type="number" tick={{ fill: t['app-text-faint'], fontSize: 10 }} axisLine={false} tickLine={false} label={{ value: 'open requests', position: 'insideBottom', offset: -2, fill: t['app-text-faint'], fontSize: 9.5 }} />
-            <YAxis type="category" dataKey="label" tick={{ fill: t['app-text-muted'], fontSize: 10.5, fontWeight: 700 }} axisLine={false} tickLine={false} width={90} />
-            <Tooltip contentStyle={{ background: t['app-chart-tooltip-bg'], border: `1px solid ${t['app-chart-tooltip-border']}`, borderRadius: 8, fontSize: 11 }} />
-            <Bar dataKey="value" name="Open requests" fill={t['app-series-1']} radius={[0, 4, 4, 0]} isAnimationActive={false} />
-          </BarChart>
-        </ResponsiveContainer>
-        <p className="kpi-note" style={{ marginTop: 6 }}>What this shows: live count of still-open inter-agency requests per responsible agency, right now — not a static figure.</p>
-      </Panel>
+      <details className="collapsible-section">
+        <summary className="collapsible-section-head" style={{ display: 'flex', alignItems: 'center', gap: 8, listStyle: 'none', cursor: 'pointer' }}>
+          <span className="collapsible-section-title">Mission outcome log</span>
+          <span className="collapsible-section-count">completed and failed missions, planned vs. actual</span>
+        </summary>
+        <div className="collapsible-section-body">
+          <OperationalInsightsTable hazard={hazardMode} kind="mission_outcome" title="Mission Outcomes" compact />
+        </div>
+      </details>
     </>
   );
 }
