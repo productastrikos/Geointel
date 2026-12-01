@@ -4,7 +4,7 @@ import {
   deriveKpis, acknowledgeAlert, assignAlert, escalateAlert, resolveAlert, snoozeAlert, createFollowUpTask,
   createAssistanceRequest, approveAssistanceRequest, requestNextAlternative, forceAssistanceOutcome,
   suggestedAssistanceType,
-  PHASE_TICKS, DEFAULT_BOOT_PHASE,
+  PHASE_TICKS, DEFAULT_BOOT_PHASE, ambientPeriodForSpeed,
   type SimulationState, type ScenarioBaseline, type SimulationEventRecord, type ScenarioPhase,
 } from '@simulation';
 import { env } from '../config.js';
@@ -179,6 +179,7 @@ async function tickInstance(instance: EngineInstance) {
 
   let tickEvents: SimulationEventRecord[] = [];
   for (let i = 0; i < ticksToRun; i++) {
+    instance.state.ambientEveryTicks = ambientPeriodForSpeed(instance.speed);
     const result = advanceTick(instance.state);
     instance.state = result.state;
     tickEvents = tickEvents.concat(result.events);

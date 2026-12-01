@@ -324,6 +324,9 @@ export interface SimulationState {
    * Steady state, then a believable new pulse — a second rain band, a fresh aftershock, a new slide —
    * instead of the scenario sitting fully resolved forever). See `advanceFreshWave` in rules.ts. */
   nextWaveAtTick: number;
+  /** Ticks between ambient feed events — set by the server engine from the playback speed so the feed
+   * stays lively in REAL time (a tick is 10 real seconds at the default 0.1x). Unset = the default period. */
+  ambientEveryTicks?: number;
   /** Real agency names from the baseline, carried onto state so request-generation (and anything
    * else that needs a plausible "who" without a server-only lookup) stays isomorphic. */
   agencyNames: string[];

@@ -105,7 +105,7 @@ export function AreaBriefDrawer() {
                 <ul className="list-plain">
                   {brief.timeline.slice().reverse().map((e, i) => (
                     <li key={i} style={{ fontSize: 11.5, padding: '4px 0', color: 'var(--app-text-faint)' }}>
-                      <span style={{ textTransform: 'capitalize', color: 'var(--app-text)' }}>{e.label}</span>
+                      <span style={{ color: 'var(--app-text)' }}>{e.label}</span>
                     </li>
                   ))}
                 </ul>

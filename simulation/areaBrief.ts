@@ -3,7 +3,7 @@ import { haversineKm } from './geo.js';
 import { buildRouteOptions, suggestedAssistanceType } from './assistance.js';
 import { deriveHumanitarianNeeds, type SectorNeed } from './humanitarianNeeds.js';
 import { roadClearanceHoursRemaining } from './roadClearance.js';
-import type { SimulationState, LiveVillage, LiveReliefCamp, LiveHospital, LiveRoad, LiveSensor, LiveAsset } from './types.js';
+import type { SimulationState, SimulationEventRecord, LiveVillage, LiveReliefCamp, LiveHospital, LiveRoad, LiveSensor, LiveAsset } from './types.js';
 import { nextRecommendedAgency, type AgencyFunction } from './agencyRoles.js';
 
 /** Phase 3 sub-item 1 — the generic "click any map object, get a plain-language brief" drawer.
@@ -188,10 +188,17 @@ function reportStep(agency: string, fn: AgencyFunction = 'logistics_relief'): Ar
 }
 
 function timelineFor(state: SimulationState, entityId: string): AreaBriefTimelineEntry[] {
+  // An event belongs to a place if it is ABOUT it (entityId) or merely points at it (a routine mission's
+  // target, a village/road reference) — matching entityId alone left most places reading "no events".
+  const refs = (e: SimulationEventRecord) => [e.entityId, e.data?.targetId, e.data?.villageId, e.data?.roadId, e.data?.campId];
+  const labelOf = (e: SimulationEventRecord) => {
+    const text = typeof e.data?.message === 'string' ? e.data.message : e.kind.replace(/[._]/g, ' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
   return state.events
-    .filter((e) => e.entityId === entityId)
+    .filter((e) => refs(e).includes(entityId))
     .slice(-10)
-    .map((e) => ({ at: e.at, tick: e.tick, label: e.kind.replace(/[._]/g, ' ') }));
+    .map((e) => ({ at: e.at, tick: e.tick, label: labelOf(e) }));
 }
 
 function roadStatusToAccess(status: LiveRoad['status']): AreaBrief['access']['road'] {

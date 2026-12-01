@@ -15,6 +15,7 @@ export {
   ALERT_OPEN_DEBOUNCE_TICKS,
 } from './alerts.js';
 export { reportIncident, recomputeIncidents } from './incidents.js';
+export { ambientPeriodForSpeed, AMBIENT_EVERY_TICKS } from './ambientEvents.js';
 export {
   ASSISTANCE_TYPES, ASSISTANCE_ALLOWED_TRANSITIONS, suggestedAssistanceType,
   createAssistanceRequest, approveAssistanceRequest, requestNextAlternative, advanceAssistanceRequests,

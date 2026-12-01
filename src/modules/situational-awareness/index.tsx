@@ -23,6 +23,7 @@ import {
 import { isUrgentUnacknowledged } from '../../lib/alerts';
 import { hazardLabels } from '../../lib/hazardLabels';
 import { getMapRegion } from '../../lib/mapRegions';
+import { WhatIsHappeningPanel } from '../../components/map/WhatIsHappeningPanel';
 import { locateEvent } from '../../lib/eventLocation';
 import { useStore } from '../../store/uiStore';
 import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick, useSimAlerts } from '../../store/simulationStore';
@@ -1088,6 +1089,9 @@ export default function SituationalAwareness() {
           })}
         </MapPanel>
       </div>
+
+      {/* ── Live activity: the engine's own event stream — something is always happening ── */}
+      <WhatIsHappeningPanel hazard={hazardMode} limit={10} onFocusEvent={setFocusedEvent} />
 
       {/* ── CCTV tiles ── */}
       <CctvTilesRow hazard={hazardMode} highlightId={selectedCameraId} />

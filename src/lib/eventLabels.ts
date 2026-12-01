@@ -40,11 +40,38 @@ export function eventLabel(e: ReplayEvent): string {
   return EVENT_META[e.kind]?.label ?? e.kind.replace(/[._]/g, ' ');
 }
 
+/** Icon/colour bucket for each ambient observation kind — so the feed isn't a wall of identical grey rows. */
+const AMBIENT_CATEGORY: Record<string, EventCategory> = {
+  'ambient.road_patrol': 'access', 'ambient.convoy_update': 'assistance', 'ambient.stock_check': 'assistance',
+  'ambient.team_checkin': 'response', 'ambient.village_contact': 'response', 'ambient.camp_headcount': 'response',
+  'ambient.hospital_update': 'response', 'ambient.fishermen_roll': 'response', 'ambient.structure_survey': 'response',
+  'ambient.microtremor': 'impact', 'ambient.river_gauge': 'impact', 'ambient.rain_gauge': 'impact',
+  'ambient.bulletin': 'reported', 'ambient.slope_watch': 'reported',
+};
+
 export function eventCategory(e: ReplayEvent): EventCategory {
-  return EVENT_META[e.kind]?.category ?? 'update';
+  return EVENT_META[e.kind]?.category ?? AMBIENT_CATEGORY[e.kind] ?? 'update';
 }
 
 /** Whether an event belongs on the incident timeline at all (excludes internal scheduling markers). */
 export function isTimelineEvent(e: ReplayEvent): boolean {
   return e.kind in EVENT_META;
+}
+
+/** Routine "ambient" observations (gauge readings, patrol reports, head-counts — `simulation/ambientEvents.ts`)
+ * carry their own plain-language sentence in `data.message`. They keep the live feed and each place's
+ * timeline moving at all times, but are deliberately NOT `isTimelineEvent`s — one every ~10 ticks would
+ * bury the key milestones on the map's incident strip. */
+export function isAmbientEvent(e: ReplayEvent): boolean {
+  return e.kind.startsWith('ambient.') && typeof e.data?.message === 'string';
+}
+
+/** Everything the "What is happening" feed shows: key milestones plus the ambient stream. */
+export function isFeedEvent(e: ReplayEvent): boolean {
+  return isTimelineEvent(e) || isAmbientEvent(e);
+}
+
+/** Feed wording: an ambient event's own sentence, otherwise the milestone's fixed label. */
+export function feedLabel(e: ReplayEvent): string {
+  return isAmbientEvent(e) ? (e.data.message as string) : eventLabel(e);
 }

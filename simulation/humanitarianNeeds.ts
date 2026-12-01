@@ -142,7 +142,7 @@ function sitesFor(state: SimulationState): NeedSite[] {
  * camp — the Humanitarian Needs view (Resources & Assets module). Food/water/shelter/sanitation use
  * the Sphere Handbook's documented minimum standards exactly; health/NFI/fuel link directly to real
  * stock and hospital-bed state; communications/evacuation-transport/protection use the closest real
- * proxy this data model actually tracks (early-warning reach, open transport-type requests, and
+ * proxy this data model actually tracks (live telecom service level, open transport-type requests, and
  * un-evacuated vulnerable population respectively) — all stated in `SPHERE_STANDARDS` and the
  * module doc so the UI's assumptions panel can show exactly what each number means.
  */
@@ -285,13 +285,19 @@ export function deriveHumanitarianNeeds(state: SimulationState): SectorNeed[] {
       });
     }
     const avgRestored = state.utilities.length > 0 ? state.utilities.reduce((s, u) => s + u.restoredShare, 0) / state.utilities.length : 100;
-    const warnedShare = state.villages.length > 0 ? (100 * state.villages.filter((v) => v.warned).length) / state.villages.length : 100;
+    // Communications coverage = the district's real telecom service level (`state.utilities[].telecom`),
+    // NOT early-warning reach: that proxy read 0% for an earthquake (no warning phase exists) and looked
+    // like a comms failure. Falls back to the all-district average when no utility row matches by name.
+    const norm = (x: string) => x.toLowerCase().replace(/s*(.*)s*$/, '').trim();
+    const dUtil = state.utilities.find((u) => norm(u.district) === norm(d.name) || norm(d.name).includes(norm(u.district)) || norm(u.district).includes(norm(d.name)));
+    const telecomPct = dUtil ? dUtil.telecom : state.utilities.length > 0 ? state.utilities.reduce((s, u) => s + u.telecom, 0) / state.utilities.length : 100;
+    const telecomCovered = Math.max(0, Math.min(100, telecomPct));
     out.push({
       sector: 'communications', locationId: d.name, locationName: d.name, locationKind: 'district', pos: d.center, population: d.populationAffected,
-      requirement: 100, unit: '% coverage', stockOnHand: Math.round(warnedShare), inTransit: 0, gap: Math.round(Math.max(0, 100 - warnedShare)),
-      daysOfCover: avgRestored >= 90 ? 999 : 0, status: statusFor(100 - warnedShare, 100),
+      requirement: 100, unit: '% coverage', stockOnHand: Math.round(telecomCovered), inTransit: 0, gap: Math.round(100 - telecomCovered),
+      daysOfCover: avgRestored >= 90 ? 999 : 0, status: statusFor(100 - telecomCovered, 100),
       responsibleAgency: SECTOR_AGENCY.communications, incoming: [], districtName: d.name,
-      formula: `${Math.round(warnedShare)}% of villages reached by early warning / alerting (proxy for comms coverage); target 100%`,
+      formula: `Telecom service in ${d.name} at ${Math.round(telecomCovered)}% of its pre-hazard level (live utility status); target 100%`,
     });
     const transportRequests = state.assistanceRequests.filter((r) => /evacuat|transport/i.test(r.assistanceTypeLabel));
     const openTransport = transportRequests.filter((r) => r.status === 'requested' || r.status === 'approved' || r.status === 'mobilising');

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { HazardMode, LatLng, AlertRecord, IncidentRecord, AssistanceRequest, MovingAsset } from '@shared';
 import type { SimulationState } from '@simulation';
 import type { KpiHistoryEntry } from '../lib/kpiTrend';
+import { isFeedEvent } from '../lib/eventLabels';
 
 export interface SimEvent {
   tick: number;
@@ -31,24 +32,29 @@ export interface HazardSimState {
   speed: 0.1 | 0.25 | 1 | 4;
   connected: boolean;
   events: SimEvent[];
+  /** Rolling buffer of the most recent feed-worthy events (key milestones + ambient observations), oldest
+   * first — what the live "What is happening" panel shows. `events` above is only the latest tick's. */
+  feed: SimEvent[];
   alerts: AlertRecord[];
   incidents: IncidentRecord[];
   assistanceRequests: AssistanceRequest[];
   demoMode: boolean;
 }
 
+const FEED_MAX_ENTRIES = 60;
+
 /** Comfortably more than `LIVE_TREND_LOOKBACK_TICKS` worth of entries, even at the fastest 60x speed
  * where one WS message can advance many ticks at once — bounds memory without starving the lookback. */
 const KPI_HISTORY_MAX_ENTRIES = 240;
 
-export type SimTickPayload = Omit<HazardSimState, 'connected' | 'events' | 'alerts' | 'incidents' | 'assistanceRequests' | 'kpiHistory'> & {
+export type SimTickPayload = Omit<HazardSimState, 'connected' | 'events' | 'feed' | 'alerts' | 'incidents' | 'assistanceRequests' | 'kpiHistory'> & {
   events?: SimEvent[]; alerts?: AlertRecord[]; incidents?: IncidentRecord[]; assistanceRequests?: AssistanceRequest[];
 };
 
 function emptyState(): HazardSimState {
   return {
     tick: 0, at: '', kpis: {}, kpiHistory: [], positions: {}, ndrfPositions: {}, movers: [], paused: false, frozen: false, speed: 1,
-    connected: false, events: [], alerts: [], incidents: [], assistanceRequests: [], demoMode: false,
+    connected: false, events: [], feed: [], alerts: [], incidents: [], assistanceRequests: [], demoMode: false,
   };
 }
 
@@ -90,11 +96,13 @@ export const useSimulationStore = create<SimulationStoreShape>((set) => ({
       const kpiHistory = hasNewTick
         ? [...prev.kpiHistory, { tick: payload.tick, kpis: payload.kpis }].slice(-KPI_HISTORY_MAX_ENTRIES)
         : prev.kpiHistory;
+      const fresh = (payload.events ?? []).filter(isFeedEvent);
+      const feed = fresh.length > 0 ? [...prev.feed, ...fresh].slice(-FEED_MAX_ENTRIES) : prev.feed;
       return {
         byHazard: {
           ...s.byHazard,
           [hazard]: {
-            ...prev, ...payload, kpiHistory, events: payload.events ?? [], alerts: payload.alerts ?? prev.alerts,
+            ...prev, ...payload, kpiHistory, feed, events: payload.events ?? [], alerts: payload.alerts ?? prev.alerts,
             incidents: payload.incidents ?? prev.incidents, assistanceRequests: payload.assistanceRequests ?? prev.assistanceRequests,
             connected: true,
           },
@@ -165,6 +173,10 @@ export function useSimKpiHistory(hazard: HazardMode): KpiHistoryEntry[] {
 }
 export function useSimPositions(hazard: HazardMode): Record<string, LatLng> {
   return useSimulationStore((s) => s.byHazard[hazard]?.positions ?? {});
+}
+const EMPTY_FEED: SimEvent[] = [];
+export function useSimFeed(hazard: HazardMode): SimEvent[] {
+  return useSimulationStore((s) => s.byHazard[hazard]?.feed ?? EMPTY_FEED);
 }
 const EMPTY_MOVERS: MovingAsset[] = [];
 export function useSimMovers(hazard: HazardMode): MovingAsset[] {

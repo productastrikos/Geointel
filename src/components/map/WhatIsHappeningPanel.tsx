@@ -1,7 +1,8 @@
 import { AlertTriangle, Zap, Ban, Send, LifeBuoy, Info, Radio } from 'lucide-react';
-import { useAfterActionReplay, type ReplayEvent } from '../../api/queries';
-import { eventLabel, eventCategory, isTimelineEvent, type EventCategory } from '../../lib/eventLabels';
-import { fmtSimTime } from '../../lib/format';
+import type { ReplayEvent } from '../../api/queries';
+import { useSimFeed } from '../../store/simulationStore';
+import { feedLabel, eventCategory, type EventCategory } from '../../lib/eventLabels';
+import { fmtSimTimeFromTick } from '../../lib/format';
 import type { HazardMode } from '@shared';
 
 const CATEGORY_ICON: Record<EventCategory, typeof AlertTriangle> = {
@@ -25,8 +26,10 @@ const CATEGORY_TONE: Record<EventCategory, string> = {
 export function WhatIsHappeningPanel({
   hazard, onFocusEvent, limit = 8,
 }: { hazard: HazardMode; onFocusEvent?: (e: ReplayEvent) => void; limit?: number }) {
-  const { data } = useAfterActionReplay(hazard);
-  const events = (data?.events ?? []).filter(isTimelineEvent).slice(-limit).reverse();
+  // Fed straight off the engine's per-second WebSocket ticks (see simulationStore's `feed`) — so it moves
+  // by itself, with no polling of the full event log.
+  const feed = useSimFeed(hazard);
+  const events = feed.slice(-limit).reverse();
 
   return (
     <div className="map-whatshappening">
@@ -34,7 +37,7 @@ export function WhatIsHappeningPanel({
         <Radio size={13} /> What is happening
       </div>
       {events.length === 0 ? (
-        <div className="map-timeline-empty">No recorded events yet for this scenario.</div>
+        <div className="map-timeline-empty">Waiting for the next update from the field…</div>
       ) : (
         <ul className="list-plain">
           {events.map((e, i) => {
@@ -44,8 +47,8 @@ export function WhatIsHappeningPanel({
               <li key={`${e.kind}-${e.tick}-${i}`}>
                 <button type="button" className="whatshappening-row" onClick={() => onFocusEvent?.(e)}>
                   <span className="whatshappening-icon" style={{ color: CATEGORY_TONE[cat] }}><Icon size={13} /></span>
-                  <span className="whatshappening-label">{eventLabel(e)}</span>
-                  <span className="whatshappening-time">{fmtSimTime(e.at)}</span>
+                  <span className="whatshappening-label">{feedLabel(e)}</span>
+                  <span className="whatshappening-time">{fmtSimTimeFromTick(e.tick)}</span>
                 </button>
               </li>
             );
