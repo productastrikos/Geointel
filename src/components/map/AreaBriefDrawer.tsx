@@ -1,7 +1,9 @@
+import { Fragment } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useStore } from '../../store/uiStore';
 import { useAreaBrief } from '../../api/queries';
+import { applyDemographicShares } from '../../lib/demographics';
 import type { AreaBriefEntityType, AreaBriefStep } from '@simulation';
 
 const SEVERITY_TONE: Record<string, 'danger' | 'warning' | 'info' | 'neutral'> = {
@@ -25,6 +27,12 @@ export function AreaBriefDrawer() {
 
   if (!areaBriefOpen) return null;
 
+  const p = brief?.people;
+  const hasPeople = !!p && [p.affected, p.stranded, p.rescued, p.evacuated, p.needingMedical].some((n) => n !== undefined);
+  // Age / sex mix of the people at this place, from national-average shares — labelled as an estimate underneath.
+  const headcount = p?.affected ?? p?.evacuated;
+  const mix = p?.demographicsNote && headcount ? applyDemographicShares(headcount, null) : null;
+
   return createPortal(
     <>
       <div className="app-drawer-catcher" onClick={closeAreaBrief} />
@@ -47,15 +55,35 @@ export function AreaBriefDrawer() {
                 <span className="status-chip status-chip-neutral">Water: {ACCESS_LABEL[brief.access.water]}</span>
               </div>
 
-              <div className="sub-h">People</div>
-              <div className="kv" style={{ marginBottom: 14 }}>
+              {brief.details && brief.details.length > 0 && (
+                <>
+                  <div className="sub-h">Details</div>
+                  <div className="kv" style={{ marginBottom: 14 }}>
+                    {brief.details.map((d) => <Fragment key={d.label}><dt>{d.label}</dt><dd>{d.value}</dd></Fragment>)}
+                  </div>
+                </>
+              )}
+
+              {hasPeople && <div className="sub-h">People</div>}
+              {hasPeople && <div className="kv" style={{ marginBottom: 14 }}>
                 {brief.people.affected !== undefined && <><dt>Affected</dt><dd>{brief.people.affected.toLocaleString('en-IN')}</dd></>}
                 {brief.people.stranded !== undefined && <><dt>Stranded</dt><dd>{brief.people.stranded.toLocaleString('en-IN')}</dd></>}
                 {brief.people.rescued !== undefined && <><dt>Rescued</dt><dd>{brief.people.rescued.toLocaleString('en-IN')}</dd></>}
                 {brief.people.evacuated !== undefined && <><dt>Evacuated / sheltered</dt><dd>{brief.people.evacuated.toLocaleString('en-IN')}</dd></>}
                 {brief.people.needingMedical !== undefined && <><dt>Needing medical</dt><dd>{brief.people.needingMedical.toLocaleString('en-IN')}</dd></>}
-              </div>
-              <div className="app-empty" style={{ fontSize: 11.5, marginBottom: 16 }}>{brief.people.demographicsNote}</div>
+                {mix && (
+                  <>
+                    <dt>Women</dt><dd>{mix.women.toLocaleString('en-IN')}</dd>
+                    <dt>Children under 15</dt><dd>{(mix.children0to4 + mix.children5to14).toLocaleString('en-IN')}</dd>
+                    <dt>Elderly 60+</dt><dd>{mix.elderly60Plus.toLocaleString('en-IN')}</dd>
+                    <dt>Pregnant women</dt><dd>{mix.pregnantWomen.toLocaleString('en-IN')}</dd>
+                    <dt>With disabilities</dt><dd>{mix.personsWithDisabilities.toLocaleString('en-IN')}</dd>
+                  </>
+                )}
+              </div>}
+              {hasPeople && brief.people.demographicsNote && (
+                <div style={{ fontSize: 11.5, color: 'var(--app-text-faint)', margin: '-6px 0 16px' }}>{brief.people.demographicsNote}</div>
+              )}
 
               <div className="sub-h">Next steps</div>
               <ol className="list-plain" style={{ marginBottom: 16 }}>

@@ -2,6 +2,7 @@ import type { SimulationState } from './types.js';
 import type { HazardMode } from '@shared';
 import type { TileStatus, CoreTile } from './coreTiles.js';
 import { logisticProgress, cycloneWindSpeedKmh } from './realism.js';
+import { aftershockOutlook, quakeRainSlopeRisk, pct } from './compoundRisk.js';
 
 const TICKS_PER_HOUR = 400 / 72;
 const ticksToHours = (ticks: number) => ticks / TICKS_PER_HOUR;
@@ -480,7 +481,32 @@ function seismicTiles(state: SimulationState): CoreTile[] {
     drillDownKind: 'medical_capacity',
   };
 
-  return [sitesTile, buildingsTile, lifelinesTile, medicalTile];
+  // Forward-looking tiles (compoundRisk.ts) — what may happen next, not what already has.
+  const tiles = [sitesTile, buildingsTile, lifelinesTile, medicalTile];
+  const outlook = aftershockOutlook(state);
+  if (outlook) {
+    const p24 = pct(outlook.windows[0].probability);
+    const p72 = pct(outlook.windows[1].probability);
+    tiles.push({
+      id: 'aftershock_outlook', label: 'Aftershock Outlook (forecast)',
+      status: p24 >= 50 ? 'red' : p24 >= 20 ? 'amber' : 'green',
+      reason: `${p24}% chance of an M${outlook.minMagnitude}+ aftershock in the next 24h, ${p72}% in 72h (generic Reasenberg–Jones model).`,
+      value: `${p24}% in 24h`, sub: `${p72}% in 72h · M${outlook.minMagnitude}+`,
+      drillDownKind: 'aftershock_outlook',
+    });
+  }
+  const slope = quakeRainSlopeRisk(state);
+  if (slope) {
+    tiles.push({
+      id: 'quake_rain_slope', label: 'Landslide Risk — Quake + Rain',
+      status: slope.level === 'critical' ? 'red' : slope.level === 'high' || slope.level === 'watch' ? 'amber' : 'green',
+      reason: `72h rain ${slope.rain72hMm}mm vs a ${slope.effectiveAlertMm}mm alert level${slope.weakened ? ` (${slope.reductionPct}% lower on quake-shaken slopes)` : ''}.`,
+      value: slope.level === 'low' ? 'Low' : slope.level === 'watch' ? 'Watch' : slope.level === 'high' ? 'High' : 'Critical',
+      sub: `${slope.rain72hMm}/${slope.effectiveAlertMm} mm in 72h`,
+      drillDownKind: 'quake_rain_slope',
+    });
+  }
+  return tiles;
 }
 
 // =================================================================================================

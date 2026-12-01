@@ -53,7 +53,8 @@ const ROADS_LABEL: Record<HazardMode, string> = {
   landslide: 'Blocked roads & bridges', seismic: 'Roads & bridges',
 };
 const BASEMAP_BY_HAZARD: Record<HazardMode, MapBasemap> = {
-  flood: 'terrain', cyclone: 'satellite', landslide: 'terrain', seismic: 'satellite',
+  // The clean grey map (English labels) opens by default for every hazard; Satellite / Terrain stay one click away.
+  flood: 'streets', cyclone: 'streets', landslide: 'streets', seismic: 'streets',
 };
 const QUICK_ZOOM_BY_HAZARD: Record<HazardMode, { label: string; pos: [number, number]; zoom: number }[]> = {
   flood: [{ label: 'Pasighat', pos: [28.07, 95.33], zoom: 12 }],
@@ -393,12 +394,36 @@ function HazardStrip({ hazard }: { hazard: HazardMode }) {
 // OutlookCard
 // ---------------------------------------------------------------------------
 function OutlookCard({ hazard }: { hazard: HazardMode }) {
-  const cfg = OUTLOOK_TEXT[hazard];
+  const { data: hazardTiles } = useHazardTiles(hazard);
+  let cfg = OUTLOOK_TEXT[hazard];
+  let live = false;
+  // Seismic: the outlook is computed from the live simulation (simulation/compoundRisk.ts) — the chance of
+  // another M5+ aftershock, and rain falling on quake-weakened slopes — not fixed text.
+  if (hazard === 'seismic') {
+    const aftershock = hazardTiles?.tiles.find((t) => t.id === 'aftershock_outlook');
+    const slope = hazardTiles?.tiles.find((t) => t.id === 'quake_rain_slope');
+    if (aftershock && slope) {
+      live = true;
+      const slopeHot = slope.status === 'red' || slope.status === 'amber';
+      cfg = {
+        headline: `${aftershock.reason} ${slope.reason}`,
+        action: slopeHot
+          ? 'Pre-position BRO clearance crews below shaken slopes and move households under cracked slopes before the rain peaks; keep search teams out of damaged structures during aftershocks.'
+          : 'Hold search teams outside red-tagged structures until an aftershock-free window of ≥4 h is confirmed.',
+        items: [
+          `Aftershock chance (M5+): ${aftershock.value} · ${aftershock.sub}`,
+          `Landslide risk, quake + rain: ${slope.value} · ${slope.sub}`,
+          'Rain does not trigger earthquakes — the compound risk is landslides and river damming on slopes the quake has loosened',
+          'Medical surge capacity needed: hospital occupancy rising after strong aftershocks',
+        ],
+      };
+    }
+  }
   return (
     <div className="outlook-card" style={{ height: '100%' }}>
       <div className="outlook-head">
         <span className="outlook-label">Outlook: next 24–48 h</span>
-        <span className="outlook-confidence">Estimate</span>
+        <span className="outlook-confidence">{live ? 'Live forecast' : 'Estimate'}</span>
       </div>
       <p className="outlook-body">{cfg.headline}</p>
       <p className="outlook-body" style={{ marginTop: 6, fontWeight: 600 }}>Recommended action: {cfg.action}</p>
@@ -1073,6 +1098,11 @@ export default function SituationalAwareness() {
       {/* ── 5. 6 KPI tiles from coreTiles ── */}
       {coreTiles?.data && coreTiles.data.length > 0 && (
         <CoreTileRow tiles={coreTiles.data} />
+      )}
+
+      {/* Forward-looking tiles (seismic): what may happen next, from compoundRisk.ts — click for the numbers behind them. */}
+      {hazardMode === 'seismic' && (hazardTiles?.data?.tiles ?? []).some((t) => t.id === 'aftershock_outlook' || t.id === 'quake_rain_slope') && (
+        <CoreTileRow className="forecast-row" tiles={(hazardTiles?.data?.tiles ?? []).filter((t) => t.id === 'aftershock_outlook' || t.id === 'quake_rain_slope')} />
       )}
 
       {/* ── 6+7. Outlook + Advisories side by side ── */}

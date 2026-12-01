@@ -45,6 +45,17 @@ export const ALERT_ACTION_TEMPLATES: Record<string, AlertActionTemplate[]> = {
     { text: 'Re-inspect previously cleared structures near the epicentre before re-occupation.', ownerAgency: 'Structural Assessment Team', etaHours: 3 },
     { text: 'Reissue the public safety advisory for aftershocks.', ownerAgency: 'District EOC', etaHours: 0.5 },
   ],
+  aftershock_outlook: [
+    { text: 'Keep search teams out of partially collapsed structures unless shored; brief all teams on aftershock safety.', ownerAgency: 'NDRF / USAR Lead', etaHours: 1 },
+    { text: 'Re-issue the public "stay out of damaged buildings" advisory and keep relief camps in open ground.', ownerAgency: 'District EOC', etaHours: 1 },
+    { text: 'Pre-position medical teams and keep hospital surge beds free for the next 24h.', ownerAgency: 'Health Department', etaHours: 3 },
+  ],
+  quake_rain_slope: [
+    { text: 'Pre-position BRO clearance crews and machinery at hill roads below the shaken slopes.', ownerAgency: 'PWD / BRO', etaHours: 4 },
+    { text: 'Move people living below cracked slopes and near river bends to safer ground before the rain peaks.', ownerAgency: 'District Administration', etaHours: 3 },
+    { text: 'Watch rivers downstream of slide-prone gorges for damming; request upstream gauge updates.', ownerAgency: 'Flood Control Room', etaHours: 2 },
+    { text: 'Suspend search work on steep slopes during heavy rain; use the rainfall forecast to schedule windows.', ownerAgency: 'NDRF / USAR Lead', etaHours: 1 },
+  ],
   request_overdue: [
     { text: 'Action this request immediately or reassign it to an agency with spare capacity.', ownerAgency: 'Incident Command', etaHours: 1 },
     { text: 'Call the requesting agency with a revised ETA.', ownerAgency: 'District EOC', etaHours: 0.5 },

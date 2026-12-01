@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiJson } from '../../api/client';
 import type { HazardMode } from '@shared';
 import type { SectorNeed, SPHERE_STANDARDS } from '@simulation';
+import { fetchAssetRequests } from './useAssetApprovals';
 
 export function useHumanitarianNeeds(hazard: HazardMode) {
   return useQuery({
@@ -23,7 +24,8 @@ export function useCreateAssetRequest() {
 export function useAssetRequests(hazard: HazardMode) {
   return useQuery({
     queryKey: ['assetRequests', hazard],
-    queryFn: () => apiJson<Array<{ id: string; category: string; status: string; asset: { id: string; name: string; custodian: string } | null; requestedBy: string; createdAt: string }>>(`/assets/requests?scenarioHazard=${hazard}`),
+    queryFn: () => fetchAssetRequests(hazard),
+    refetchInterval: 5000, // officers see the decision, approvers see new requests, without a manual refresh
   });
 }
 

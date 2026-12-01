@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, Radar, Boxes, Shield, Route as RouteIcon, ClipboardCheck, BookMarked } from 'lucide-react';
 import { useAuthStore } from '../../auth/authStore';
 import { canAccessNav, type NavKey } from '../../auth/access';
+import { usePendingAssetApprovals } from '../../modules/resources-assets/useAssetApprovals';
 
 const EXPANDED_KEY = 'astrikos-nav-expanded';
 
@@ -36,6 +37,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
   const location = useLocation();
   const role = useAuthStore((s) => s.user?.role);
   const aarActive = location.pathname.startsWith('/after-action');
+  const pendingAssets = usePendingAssetApprovals().length; // 0 unless the user can approve
   const [aarOpen, setAarOpen] = useState<boolean>(() => {
     const saved = loadExpanded();
     return saved['/after-action'] ?? aarActive;
@@ -66,11 +68,13 @@ export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; on
               <NavLink
                 key={n.to}
                 to={n.to}
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''} ${n.key === 'resources' && pendingAssets > 0 ? 'nav-item-attn' : ''}`}
                 onClick={onCloseMobile}
+                title={n.key === 'resources' && pendingAssets > 0 ? `${pendingAssets} asset request${pendingAssets === 1 ? '' : 's'} waiting for your approval` : undefined}
               >
                 {n.icon}
                 <span className="nav-item-label">{n.label}</span>
+                {n.key === 'resources' && pendingAssets > 0 && <span className="nav-attn-badge" aria-label={`${pendingAssets} requests awaiting approval`}>{pendingAssets}</span>}
               </NavLink>
             ))}
 

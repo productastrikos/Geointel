@@ -33,8 +33,11 @@ export function InterAgencyPanel() {
         title="Who does what"
         eyebrow="Reference guidance, not live engine data — this is the answer to agencies working in silos"
       >
-        <div className="app-empty" style={{ fontSize: 12, fontWeight: 700, marginBottom: 12, color: 'var(--app-warning)' }}>
-          {AGENCY_DISCLAIMER}
+        <div className="role-legend">
+          <span><StatusChip tone="accent">Lead</StatusChip> owns the function</span>
+          <span><StatusChip tone="neutral">Support</StatusChip> assists the lead</span>
+          <span><span className="role-standby">Standby</span> no standing role, called on request</span>
+          <span className="role-legend-note">{AGENCY_DISCLAIMER}</span>
         </div>
         <div className="table-wrap">
           <table className="app-table compact">
@@ -52,9 +55,7 @@ export function InterAgencyPanel() {
                     const role = WHO_DOES_WHAT[agency][fn];
                     return (
                       <td key={fn}>
-                        {role && (
-                          <StatusChip tone={role === 'Lead' ? 'accent' : 'neutral'}>{role}</StatusChip>
-                        )}
+                        {role ? <StatusChip tone={role === 'Lead' ? 'accent' : 'neutral'}>{role}</StatusChip> : <span className="role-standby">Standby</span>}
                       </td>
                     );
                   })}

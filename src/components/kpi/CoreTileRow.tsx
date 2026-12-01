@@ -28,10 +28,10 @@ function TrendMark({ trend }: { trend?: CoreTile['trend'] }) {
  * fields come straight off `deriveCoreTiles` (simulation/coreTiles.ts); this component only renders
  * them, never recomputes a status of its own.
  */
-export function CoreTileRow({ tiles }: { tiles: CoreTile[] }) {
+export function CoreTileRow({ tiles, className = '' }: { tiles: CoreTile[]; className?: string }) {
   const openTile = useStore((s) => s.openTile);
   return (
-    <div className="kpi-row kpi-6 core-tile-row">
+    <div className={`kpi-row kpi-6 core-tile-row ${className}`}>
       {tiles.map((t) => (
         <div
           key={t.id} className={`kpi-card core-tile core-tile-${t.status} is-clickable`} role="button" tabIndex={0}

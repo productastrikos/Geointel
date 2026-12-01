@@ -1742,7 +1742,10 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .map-title-name { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:13px; color:var(--app-text); }
 .map-float { position:absolute; z-index:1150; padding:10px 12px 12px; border-radius:12px; min-width:250px; max-width:300px;
   background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-lg); animation:slide-up .18s cubic-bezier(.22,1,.36,1); }
-.map-layers { top:64px; right:12px; }
+/* The bottom-right corner is a fixed stack (basemap switcher, then +/−, then "fit all"), ~170px tall. The layer
+ * panel hangs from the top-right, so it is capped to stop short of that stack and scrolls inside itself instead
+ * of sliding over the zoom buttons. */
+.map-layers { top:64px; right:12px; max-height:calc(100% - 64px - 200px); overflow-y:auto; overscroll-behavior:contain; }
 .map-legend { bottom:24px; left:12px; width:238px; max-height:calc(100% - 110px); overflow-y:auto; min-width:0; }
 .asset-layer-panel { width:224px; }
 .asset-layer-head { font-family:'Lexend Deca',sans-serif; font-weight:700; font-size:12px; color:var(--app-text); margin-bottom:6px; }
@@ -1771,7 +1774,11 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
   padding:5px 10px; border-radius:7px; cursor:pointer; }
 .map-basemap-btn:hover { color:var(--app-text); background:var(--app-surface-soft); }
 .map-basemap-btn.is-active { background:var(--app-accent); color:var(--app-on-accent); }
-.map-quickzoom-bar { position:absolute; bottom:24px; left:12px; z-index:1150; display:flex; flex-wrap:wrap; gap:4px; max-width:260px; }
+/* Sits to the right of the Legend (which opens upward from the bottom-left, up to 240px wide) so neither covers the other. */
+.map-quickzoom-bar { position:absolute; bottom:12px; left:264px; z-index:1150; display:flex; flex-wrap:wrap; gap:4px; max-width:260px; }
+@media (max-width: 900px) { .map-quickzoom-bar { left:12px; bottom:44px; } }
+/* Zoom +/− stacked directly above the basemap switcher (bottom 24px + ~36px tall), clear of the "fit all" button above it. */
+.map-shell .leaflet-bottom.leaflet-right .leaflet-control-zoom { margin-right:12px; margin-bottom:68px; }
 .map-quickzoom-btn { border:1px solid var(--app-border-strong); background:var(--app-bg-elevated); color:var(--app-text-muted);
   font-size:10.5px; font-weight:600; padding:5px 9px; border-radius:7px; cursor:pointer; box-shadow:var(--app-shadow-md); }
 .map-quickzoom-btn:hover { color:var(--app-text); background:var(--app-surface-soft); }
@@ -1795,7 +1802,7 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 @media (max-width: 768px) { .map-legend { display:none; } }
 @media (max-width: 640px) { .map-title { display:none; } .map-controls { left:8px; right:8px; } }
 
-.map-fit-all-btn { position:absolute; z-index:800; bottom:86px; right:12px; width:30px; height:30px; display:flex; align-items:center; justify-content:center;
+.map-fit-all-btn { position:absolute; z-index:800; bottom:152px; right:12px; width:30px; height:30px; display:flex; align-items:center; justify-content:center;
   border-radius:8px; background:var(--app-bg-elevated); color:var(--app-text); border:1px solid var(--app-border); box-shadow:var(--app-shadow-md); cursor:pointer; }
 .map-fit-all-btn:hover { background:var(--app-surface-raised); }
 

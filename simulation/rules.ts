@@ -877,7 +877,22 @@ function advanceLandslideDynamics(state: SimulationState, rng: Rng) {
  * by Peak response (tick 300), continuing to rise gradually afterward. */
 const SEISMIC_DISPLACEMENT_RATE_PER_TICK = 0.0012;
 
+/** Seismic: a rain band (exercise scenario) arrives over the quake-shaken slopes — peaking ~60h
+ * after the main shock — which is what makes the compound quake + rain landslide risk
+ * (compoundRisk.ts `quakeRainSlopeRisk`) rise from Low through Watch/High to Critical. A smooth
+ * deterministic bump, like the landslide rainfall above, so every reader sees the same rainfall. */
+const SEISMIC_RAIN_PEAK_OFFSET_TICKS = 330;
+const SEISMIC_RAIN_WIDTH_TICKS = 150;
+function advanceSeismicRainfall(state: SimulationState) {
+  if (!state.rainfall) return;
+  const bump = gaussianBump(state.tick - state.onsetTick, SEISMIC_RAIN_PEAK_OFFSET_TICKS, SEISMIC_RAIN_WIDTH_TICKS);
+  const bump24 = gaussianBump(state.tick - state.onsetTick, SEISMIC_RAIN_PEAK_OFFSET_TICKS, SEISMIC_RAIN_WIDTH_TICKS * 0.75);
+  state.rainfall.last24hMm = Math.round(12 + 70 * bump24);
+  state.rainfall.last72hMm = Math.round(30 + 110 * bump);
+}
+
 function advanceSeismicDynamics(state: SimulationState, rng: Rng, recordEvent: (e: Omit<SimulationEventRecord, 'tick' | 'at'>) => void) {
+  advanceSeismicRainfall(state);
   for (const v of state.villages) {
     const remaining = v.population - v.evacuated - v.rescued;
     if (remaining > 0) v.evacuated = Math.min(v.population, v.evacuated + Math.round(remaining * SEISMIC_DISPLACEMENT_RATE_PER_TICK));

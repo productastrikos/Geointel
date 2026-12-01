@@ -3,6 +3,7 @@ import type {
 } from '@shared';
 import { deriveKpis } from './kpiDerive.js';
 import { computeKpiStatus } from './kpiStatus.js';
+import { aftershockOutlook, quakeRainSlopeRisk, pct } from './compoundRisk.js';
 import type { SimulationState, LiveTask } from './types.js';
 
 const HAZARD_CODE: Record<HazardMode, string> = { cyclone: 'CYC', flood: 'FLD', landslide: 'LND', seismic: 'SEI' };
@@ -157,6 +158,43 @@ function aftershockRule(state: SimulationState): AlertCondition[] {
     }));
 }
 
+/** FORECAST (not a reaction): the chance of a damaging M5+ aftershock in the next 24h, from the main
+ * shock alone (compoundRisk.ts, Reasenberg–Jones). Raised while that chance stays meaningful so the
+ * duty officer is told *before* the next shake that cleared structures are not yet safe. */
+function aftershockOutlookRule(state: SimulationState): AlertCondition[] {
+  const outlook = aftershockOutlook(state);
+  if (!outlook) return [];
+  const [w24, w72] = outlook.windows;
+  const p24 = pct(w24.probability);
+  if (p24 < 20) return [];
+  const severity: AlertSeverityValue = p24 >= 50 ? 'high' : 'medium';
+  return [{
+    dedupeKey: 'aftershock_outlook', rule: 'aftershock_outlook', severity, module: 'situational_awareness',
+    // Title stays fixed (it is written once when the alert opens); the live numbers are in the summary.
+    title: `Aftershock outlook: M${outlook.minMagnitude}+ aftershock possible in the next 24h`,
+    summary: `Forecast from the M${outlook.mainMagnitude.toFixed(1)} main shock (${outlook.daysSinceMainShock.toFixed(1)} days ago): `
+      + `${p24}% chance of at least one M${outlook.minMagnitude}+ aftershock in the next 24h, ${pct(w72.probability)}% in the next 72h. Generic Reasenberg–Jones model — an estimate, not a prediction of timing.`,
+    kpiKeys: ['aftershock_count', 'aftershock_max_magnitude'], entityRefs: [],
+  }];
+}
+
+/** FORECAST: rain falling on quake-weakened slopes. Rainfall alone is below the usual landslide alert
+ * level, but shaking lowers that level, so the same rain can now trigger slides and river-damming. */
+function quakeRainSlopeRule(state: SimulationState): AlertCondition[] {
+  const risk = quakeRainSlopeRisk(state);
+  if (!risk || risk.level === 'low') return [];
+  const severity: AlertSeverityValue = risk.level === 'critical' ? 'critical' : risk.level === 'high' ? 'high' : 'medium';
+  const levelWord = risk.level === 'critical' ? 'has crossed' : 'is approaching';
+  const where = risk.districts.length > 0 ? ` Slopes nearest the epicentre: ${risk.districts.join(', ')}.` : '';
+  return [{
+    dedupeKey: 'quake_rain_slope', rule: 'quake_rain_slope', severity, module: 'situational_awareness',
+    title: 'Landslide risk: rain falling on quake-weakened slopes',
+    summary: `72h rainfall ${risk.rain72hMm}mm ${levelWord} the quake-lowered alert level of ${risk.effectiveAlertMm}mm `
+      + `(normally ${risk.normalAlertMm}mm; ${risk.reductionPct}% lower while slopes are shaken).${where}`,
+    kpiKeys: [], entityRefs: [],
+  }];
+}
+
 /** A real inter-agency request (`simulation/rules.ts`'s `advanceRequests`) still open past its own SLA,
  * plus any incident assistance request (`simulation/assistance.ts`) still unanswered (status still
  * 'requested', no approve/reject/unavailable decision yet) past its own SLA — both are "a request
@@ -189,7 +227,7 @@ function requestOverdueRule(state: SimulationState): AlertCondition[] {
 
 const ALERT_RULES: AlertRule[] = [
   kpiCriticalRule, riverAboveDangerRule, sensorOfflineRule, roadBlockedRule, shelterOvercrowdedRule,
-  stockLowRule, teamOverdutyRule, convoyDelayedRule, aftershockRule, requestOverdueRule,
+  stockLowRule, teamOverdutyRule, convoyDelayedRule, aftershockRule, aftershockOutlookRule, quakeRainSlopeRule, requestOverdueRule,
 ];
 
 /**

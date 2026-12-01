@@ -4,6 +4,7 @@ import { ASSISTANCE_TYPES } from './assistance.js';
 import { roadClearanceHoursRemaining, roadClearanceCause, roadClearanceCrew, roadAlternateName } from './roadClearance.js';
 import { deriveHumanitarianNeeds, SPHERE_STANDARDS } from './humanitarianNeeds.js';
 import { rescueAssetKind, nearestDistrictName } from './hazardTiles.js';
+import { aftershockOutlook, quakeRainSlopeRisk, pct } from './compoundRisk.js';
 
 const TICKS_PER_HOUR = 400 / 72;
 const ticksToHours = (ticks: number) => ticks / TICKS_PER_HOUR;
@@ -633,6 +634,35 @@ const DRILL_DOWN_FNS: Record<string, (state: SimulationState) => DrillDownConten
   buildings_damaged: buildingsDamagedDrillDown,
   infrastructure_lifelines: infrastructureLifelinesDrillDown,
   medical_capacity: medicalCapacityDrillDown,
+  aftershock_outlook: (s) => {
+    const o = aftershockOutlook(s);
+    return {
+      kind: 'aftershock_outlook', title: 'Aftershock Outlook',
+      summary: o
+        ? `Chance of at least one M${o.minMagnitude}+ aftershock: ${pct(o.windows[0].probability)}% in the next 24h, ${pct(o.windows[1].probability)}% in the next 72h (generic Reasenberg–Jones model, from the M${o.mainMagnitude.toFixed(1)} main shock ${o.daysSinceMainShock.toFixed(1)} days ago).`
+        : 'No main shock recorded yet.',
+      sections: [section('Forecast windows', ['Window', 'Expected M5+ events', 'Chance of at least one'],
+        (o?.windows ?? []).map((w) => ({ cells: [`Next ${w.hours}h`, w.expected.toFixed(2), `${pct(w.probability)}%`] })),
+        'No main shock recorded yet.')],
+    };
+  },
+  quake_rain_slope: (s) => {
+    const r = quakeRainSlopeRisk(s);
+    return {
+      kind: 'quake_rain_slope', title: 'Landslide Risk — Quake + Rain',
+      summary: r
+        ? `Risk ${r.level.toUpperCase()}: 72h rainfall ${r.rain72hMm}mm vs a ${r.effectiveAlertMm}mm alert level (normally ${r.normalAlertMm}mm${r.weakened ? `, lowered ${r.reductionPct}% because slopes are shaken` : ''}).`
+        : 'No rainfall data for this scenario.',
+      sections: [section('Rainfall vs alert level', ['Measure', 'Value'], r ? [
+        { cells: ['Last 24h rainfall', `${r.rain24hMm} mm`] },
+        { cells: ['Last 72h rainfall', `${r.rain72hMm} mm`] },
+        { cells: ['Normal alert level (72h)', `${r.normalAlertMm} mm`] },
+        { cells: ['Quake-lowered alert level (72h)', `${r.effectiveAlertMm} mm`] },
+        { cells: ['Share of alert level reached', `${Math.round(r.ratio * 100)}%`] },
+      ] : [], 'No rainfall data for this scenario.'),
+      section('Slopes nearest the epicentre', ['District'], (r?.districts ?? []).map((d) => ({ cells: [d] })), 'No districts listed.')],
+    };
+  },
 };
 
 /** Every tile's drill-down, dispatched by its own `drillDownKind` — always real sections computed

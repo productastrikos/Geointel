@@ -18,11 +18,14 @@ import { SourcePopover } from '../ui/SourcePopover';
  * `VITE_MAP_TILE_URL` still overrides the light-theme base layer, for a production tile provider.
  */
 const ENV_TILE_URL = import.meta.env.VITE_MAP_TILE_URL as string | undefined;
-const ESRI_STREET = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+// Clean grey "Streets" basemap: Esri's Light Gray Canvas (Dark Gray Canvas in dark theme) — a muted base plus a separate
+// labels layer, so place names are English while the map stays calm and the markers stand out.
+const ESRI_LIGHT = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const ESRI_DARK = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const ESRI_DARK_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
 const ESRI_IMAGERY = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const ESRI_IMAGERY_LABELS = 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 const ESRI_TERRAIN = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}';
-const ESRI_TERRAIN_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Reference_Overlay/MapServer/tile/{z}/{y}/{x}';
 const TILE_ATTRIBUTION = '&copy; <a href="https://www.esri.com">Esri</a> &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS';
 /** How many individual tile load failures before giving up on the current basemap for this session
  * and falling back to Terrain — a handful of edge-tile 404s at a given zoom is normal and not worth
@@ -38,9 +41,13 @@ const TILE_FAILURE_THRESHOLD = 6;
  * (paired with `MapContainer`'s own `maxZoom`) tells Leaflet to keep serving the last real tile,
  * upscaled, for any zoom beyond it — the standard Leaflet fix, and the only way to guarantee no
  * basemap ever shows empty tiles at high zoom. */
-const STREET_MAX_NATIVE_ZOOM = 19;
+const STREET_MAX_NATIVE_ZOOM = 16; // Esri's grey canvas is published to z16; Leaflet upscales beyond that
 const IMAGERY_MAX_NATIVE_ZOOM = 19;
-const TERRAIN_MAX_NATIVE_ZOOM = 13;
+// World_Terrain_Base is documented to z13 but, over rural north-east India, serves its grey "Map data not yet
+// available" placeholder from z10 up (checked against live tiles) — so stop at z9 and let Leaflet upscale.
+const TERRAIN_MAX_NATIVE_ZOOM = 9;
+// Place-name layers keep real data to z19, so they are NOT capped to the terrain's z9.
+const PLACES_MAX_NATIVE_ZOOM = 19;
 /** The zoom level every map is allowed to reach regardless of basemap — Leaflet upscales whichever
  * layer's native tiles stop short of this instead of requesting tiles that don't exist. */
 const MAP_MAX_ZOOM = 19;
@@ -71,6 +78,7 @@ function useMapBasemap(defaultBasemap: MapBasemap): readonly [MapBasemap, (b: Ma
 }
 
 function BaseTileLayers({ basemap, onRepeatedFailure }: { basemap: MapBasemap; onRepeatedFailure: () => void }) {
+  const dark = useStore((s) => s.theme) === 'dark';
   const failureCountRef = useRef(0);
   function handleTileError() {
     failureCountRef.current += 1;
@@ -81,7 +89,7 @@ function BaseTileLayers({ basemap, onRepeatedFailure }: { basemap: MapBasemap; o
     return (
       <>
         <TileLayer url={ESRI_IMAGERY} attribution={TILE_ATTRIBUTION} maxNativeZoom={IMAGERY_MAX_NATIVE_ZOOM} eventHandlers={{ tileerror: handleTileError }} />
-        <TileLayer url={ESRI_IMAGERY_LABELS} maxNativeZoom={IMAGERY_MAX_NATIVE_ZOOM} />
+        <TileLayer url={ESRI_IMAGERY_LABELS} maxNativeZoom={PLACES_MAX_NATIVE_ZOOM} />
       </>
     );
   }
@@ -89,11 +97,20 @@ function BaseTileLayers({ basemap, onRepeatedFailure }: { basemap: MapBasemap; o
     return (
       <>
         <TileLayer url={ESRI_TERRAIN} attribution={TILE_ATTRIBUTION} maxNativeZoom={TERRAIN_MAX_NATIVE_ZOOM} eventHandlers={{ tileerror: handleTileError }} />
-        <TileLayer url={ESRI_TERRAIN_LABELS} maxNativeZoom={TERRAIN_MAX_NATIVE_ZOOM} />
+        {/* States, districts, cities and towns (Esri "Boundaries and Places") at every zoom — the terrain's own overlay stops at z9. */}
+        <TileLayer url={ESRI_IMAGERY_LABELS} maxNativeZoom={PLACES_MAX_NATIVE_ZOOM} />
       </>
     );
   }
-  return <TileLayer url={ENV_TILE_URL ?? ESRI_STREET} attribution={TILE_ATTRIBUTION} maxNativeZoom={STREET_MAX_NATIVE_ZOOM} eventHandlers={{ tileerror: handleTileError }} />;
+  return (
+    <>
+      <TileLayer key={dark ? 'dark' : 'light'} url={ENV_TILE_URL ?? (dark ? ESRI_DARK : ESRI_LIGHT)} attribution={TILE_ATTRIBUTION} maxNativeZoom={STREET_MAX_NATIVE_ZOOM} eventHandlers={{ tileerror: handleTileError }} />
+      {/* Light theme uses Esri's "Boundaries and Places" (state/district boundaries + state, district, city, town names, far denser than the grey canvas's own sparse labels). */}
+      {!ENV_TILE_URL && (dark
+        ? <TileLayer key="dark-l" url={ESRI_DARK_LABELS} maxNativeZoom={STREET_MAX_NATIVE_ZOOM} />
+        : <TileLayer key="light-l" url={ESRI_IMAGERY_LABELS} maxNativeZoom={PLACES_MAX_NATIVE_ZOOM} />)}
+    </>
+  );
 }
 
 /** The on-map Satellite / Terrain / Streets switcher — every map gets one (brief §Stage 2). */
@@ -208,7 +225,9 @@ export function MapPanel({
         */}
         <MapContainer
           key={mapKey ?? hazardMode} center={center as any} zoom={zoom} minZoom={minZoom} maxZoom={MAP_MAX_ZOOM} style={{ height: '100%', width: '100%' }}
-          zoomControl={false} scrollWheelZoom={true}
+          zoomControl={false}
+          /* The page scrolls over the map and the map never moves on its own: zoom only with the + / − buttons. */
+          scrollWheelZoom={false} doubleClickZoom={false} boxZoom={false} touchZoom={false} keyboard={false}
           maxBounds={bounds as any} maxBoundsViscosity={bounds ? 1.0 : undefined}
         >
           <BaseTileLayers basemap={basemap} onRepeatedFailure={handleRepeatedFailure} />

@@ -26,9 +26,8 @@ export interface AreaBriefPeople {
   rescued?: number;
   evacuated?: number;
   needingMedical?: number;
-  /** Always present — either a real note ("Demographics: not yet available for this entity") or,
-   * once a demographics layer exists, the breakdown itself. Never fabricated. */
-  demographicsNote: string;
+  /** Set where a head-count exists (villages, camps) — says the age/sex mix shown beside it is an estimate. */
+  demographicsNote?: string;
 }
 
 export interface AreaBriefTimelineEntry {
@@ -45,11 +44,15 @@ export interface AreaBrief {
   severity: 'low' | 'medium' | 'high' | 'critical';
   access: { road: 'open' | 'damaged' | 'blocked' | 'unknown'; air: 'open' | 'unknown'; water: 'open' | 'unknown' };
   people: AreaBriefPeople;
+  /** Plain facts about the place itself (type, status, custodian, nearby services …) — what the drawer shows
+   * for things that carry no head-count, such as roads, assets, cameras and hospitals. */
+  details?: { label: string; value: string }[];
   steps: AreaBriefStep[];
   timeline: AreaBriefTimelineEntry[];
 }
 
-const NO_DEMOGRAPHICS = 'Demographics: not yet available for this entity in the current data model.';
+const ESTIMATE_NOTE = 'Age and sex mix is an estimate from national-average shares, not a district census count.';
+const fmtPos = (p: LatLng) => `${p[0].toFixed(3)}°N, ${p[1].toFixed(3)}°E`;
 
 function nearestRoad(state: SimulationState, pos: LatLng, withinKm = 10): LiveRoad | undefined {
   let best: LiveRoad | undefined;
@@ -197,6 +200,44 @@ function roadStatusToAccess(status: LiveRoad['status']): AreaBrief['access']['ro
   return 'blocked';
 }
 
+/** Nearest relief camp and nearest road to a point — the "what is around it" facts for hospitals and cameras. */
+function nearbyDetails(state: SimulationState, pos: LatLng): { label: string; value: string }[] {
+  const out: { label: string; value: string }[] = [];
+  let camp: LiveReliefCamp | undefined; let campKm = Infinity;
+  for (const c of state.reliefCamps) { const d = haversineKm(pos, c.pos); if (d < campKm) { campKm = d; camp = c; } }
+  if (camp) out.push({ label: 'Nearest relief camp', value: `${camp.name} · ${campKm.toFixed(1)} km` });
+  const road = nearestRoad(state, pos, 25);
+  if (road) out.push({ label: 'Nearest road', value: `${road.name} · ${road.status}` });
+  return out;
+}
+
+function hospitalDetails(state: SimulationState, h: LiveHospital): { label: string; value: string }[] {
+  const tele = state.agencyNames.find((a) => /health/i.test(a));
+  return [
+    { label: 'Position', value: fmtPos(h.pos) },
+    ...nearbyDetails(state, h.pos),
+    ...(tele ? [{ label: 'Reports to', value: tele }] : []),
+  ];
+}
+
+/** Villages whose access depends on this road: the people who feel it being blocked. */
+function villagesOnRoad(state: SimulationState, r: LiveRoad): LiveVillage[] {
+  return state.villages.filter((v) => v.accessRoadIds.includes(r.id));
+}
+function roadPeople(state: SimulationState, r: LiveRoad): AreaBriefPeople {
+  const vs = villagesOnRoad(state, r);
+  return vs.length > 0 && r.status !== 'open' ? { affected: vs.reduce((n, v) => n + v.population, 0) } : {};
+}
+function roadDetails(state: SimulationState, r: LiveRoad, remainingH: number): { label: string; value: string }[] {
+  const vs = villagesOnRoad(state, r);
+  return [
+    { label: 'Type', value: r.kind },
+    { label: 'Status', value: r.status },
+    ...(r.status === 'blocked' ? [{ label: 'Est. time to clear', value: `${remainingH} h` }] : []),
+    { label: 'Villages relying on it', value: vs.length === 0 ? 'None recorded' : vs.map((v) => v.name).slice(0, 4).join(', ') + (vs.length > 4 ? ` +${vs.length - 4} more` : '') },
+  ];
+}
+
 export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEntityType, entityId: string): AreaBrief | undefined {
   if (entityType === 'village') {
     const v = state.villages.find((x: LiveVillage) => x.id === entityId);
@@ -213,7 +254,7 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
       access: { road: v.cutOff ? 'blocked' : road ? roadStatusToAccess(road.status) : 'open', air: 'unknown', water: 'unknown' },
       people: {
         affected: v.population, stranded, rescued: v.rescued, evacuated: v.evacuated, needingMedical: v.missing,
-        demographicsNote: NO_DEMOGRAPHICS,
+        demographicsNote: ESTIMATE_NOTE,
       },
       steps: [
         surveyStep(state, v.pos),
@@ -240,7 +281,7 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
       headline: `${c.name} relief camp — ${c.occupancy.toLocaleString('en-IN')} of ${c.capacity.toLocaleString('en-IN')} sheltered, ${free.toLocaleString('en-IN')} free.`,
       severity: free === 0 ? 'high' : 'low',
       access: { road: road ? roadStatusToAccess(road.status) : 'unknown', air: 'unknown', water: 'unknown' },
-      people: { evacuated: c.occupancy, demographicsNote: NO_DEMOGRAPHICS },
+      people: { evacuated: c.occupancy, demographicsNote: ESTIMATE_NOTE },
       steps: [
         surveyStep(state, c.pos),
         { id: 'locate', label: 'Locate', status: 'not_applicable', detail: 'Camp occupants are already accounted for.' },
@@ -263,7 +304,8 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
       headline: `${h.name} hospital.`,
       severity: 'low',
       access: { road: 'unknown', air: 'unknown', water: 'unknown' },
-      people: { demographicsNote: 'No casualty/bed-count data is linked to individual hospitals in the current data model.' },
+      people: {},
+      details: hospitalDetails(state, h),
       steps: [
         surveyStep(state, h.pos),
         { id: 'locate', label: 'Locate', status: 'not_applicable', detail: 'Not applicable to a hospital.' },
@@ -289,7 +331,8 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
       headline: `${r.name} (${r.kind}) — ${r.status}${r.status === 'blocked' ? `, est. ${remaining}h to clear` : ''}.`,
       severity: r.status === 'blocked' ? 'high' : r.status === 'damaged' ? 'medium' : 'low',
       access: { road: roadStatusToAccess(r.status), air: 'unknown', water: 'unknown' },
-      people: { demographicsNote: NO_DEMOGRAPHICS },
+      people: roadPeople(state, r),
+      details: roadDetails(state, r, remaining),
       steps: [
         surveyStep(state, mid),
         { id: 'locate', label: 'Locate', status: 'not_applicable', detail: 'Not applicable to a road.' },
@@ -312,7 +355,15 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
       headline: `${a.name} (${a.category}) — ${a.status}, operated by ${a.custodian || a.owner}.`,
       severity: 'low',
       access: { road: 'unknown', air: 'unknown', water: 'unknown' },
-      people: { demographicsNote: NO_DEMOGRAPHICS },
+      people: {},
+      details: [
+        { label: 'Category', value: a.category },
+        { label: 'Status', value: a.status },
+        { label: 'Custodian', value: a.custodian || '—' },
+        { label: 'Owner agency', value: a.owner || '—' },
+        ...(a.qty ? [{ label: 'Quantity', value: a.qty.toLocaleString('en-IN') }] : []),
+        { label: 'Position', value: fmtPos(a.pos) },
+      ],
       steps: [
         { id: 'survey', label: 'Survey', status: 'not_applicable', detail: 'Not applicable to an asset.' },
         { id: 'locate', label: 'Locate', status: 'not_applicable', detail: 'Not applicable to an asset.' },
@@ -335,7 +386,13 @@ export function buildAreaBrief(state: SimulationState, entityType: AreaBriefEnti
       headline: `${s.name} camera — ${s.status === 'live' ? 'live feed' : 'offline'}.`,
       severity: 'low',
       access: { road: 'unknown', air: 'unknown', water: 'unknown' },
-      people: { demographicsNote: NO_DEMOGRAPHICS },
+      people: {},
+      details: [
+        { label: 'Feed', value: s.status === 'live' ? 'Live' : 'Offline' },
+        { label: 'Last frame', value: s.status === 'live' ? state.at : 'No frame while offline' },
+        { label: 'Position', value: fmtPos(s.pos) },
+        ...nearbyDetails(state, s.pos),
+      ],
       steps: [
         { id: 'survey', label: 'Survey', status: s.status === 'live' ? 'done' : 'pending', detail: s.status === 'live' ? `Live, last frame ${state.at}.` : 'Offline.' },
         { id: 'locate', label: 'Locate', status: 'not_applicable', detail: 'Not applicable to a camera.' },

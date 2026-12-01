@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Info, Truck } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { Panel, EmptyState } from '../ui/Primitives';
 import { fetchDemographicShares, applyDemographicShares, shareForDistrict, type DemographicShare } from '../../lib/demographics';
 import { statusToChip, type SectorNeed, type SufficiencyStatus, type NeedChip } from '@simulation';
@@ -20,6 +20,18 @@ const STATUS_LABEL: Record<SufficiencyStatus, string> = {
 const STATUS_CLASS: Record<SufficiencyStatus, string> = {
   sufficient: 'suff-sufficient', marginal: 'suff-marginal', deficit: 'suff-deficit', critical: 'suff-critical',
 };
+
+/**
+ * "What is coming": every real in-flight convoy across every sector/site, soonest-first — never fabricated,
+ * straight from state.convoys via each need's own `incoming`. Shown once, in the page header's "What's coming"
+ * button (not repeated under this table).
+ */
+export function comingConvoys(needs: SectorNeed[]) {
+  return needs
+    .flatMap((n) => n.incoming.map((d) => ({ ...d, sector: n.sector, forLocation: n.locationName })))
+    .sort((a, b) => a.etaHours - b.etaHours)
+    .filter((d, i, arr) => arr.findIndex((x) => x.source === d.source && x.destination === d.destination && x.etaHours === d.etaHours) === i);
+}
 
 function StatusCell({ need }: { need?: SectorNeed }) {
   if (!need) return <td className="suff-cell suff-empty">—</td>;
@@ -59,13 +71,6 @@ export function HumanitarianNeedsPanel({ needs, assumptions }: {
   const drillRows = drillSector
     ? needs.filter((n) => n.sector === drillSector).sort((a, b) => b.gap - a.gap)
     : [];
-  // "What is coming" (brief, item 4 map/list): every real in-flight convoy across every sector/site,
-  // soonest-first — never fabricated, straight from state.convoys via each need's own `incoming`.
-  const comingList = needs
-    .flatMap((n) => n.incoming.map((d) => ({ ...d, sector: n.sector, forLocation: n.locationName })))
-    .sort((a, b) => a.etaHours - b.etaHours)
-    .filter((d, i, arr) => arr.findIndex((x) => x.source === d.source && x.destination === d.destination && x.etaHours === d.etaHours) === i);
-
   return (
     <Panel
       title="Humanitarian Needs"
@@ -122,7 +127,9 @@ export function HumanitarianNeedsPanel({ needs, assumptions }: {
             const pct = n.requirement > 0 ? Math.min(100, Math.round((100 * n.stockOnHand) / n.requirement)) : 100;
             const chip = statusToChip(n.status);
             const share = n.districtName ? shareForDistrict(demographicShares, n.districtName) : null;
-            const breakdown = demographicShares ? applyDemographicShares(n.population, share) : null;
+            // Real district shares when a demographics file is loaded, otherwise national-average shares, labelled as an estimate.
+            const breakdown = applyDemographicShares(n.population, share);
+            const estimated = !share;
             return (
               <div key={n.locationId} style={{ marginBottom: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 3 }}>
@@ -135,32 +142,13 @@ export function HumanitarianNeedsPanel({ needs, assumptions }: {
                 <div className="needs-bar-track"><div className="needs-bar-fill" style={{ width: `${pct}%` }} /></div>
                 <div className="needs-bar-formula">{n.formula}</div>
                 <div className="needs-bar-formula" style={{ marginTop: 2 }}>
-                  {breakdown
-                    ? `Of these: women ${breakdown.women.toLocaleString('en-IN')} · children ${breakdown.children0to4 + breakdown.children5to14} · elderly 60+ ${breakdown.elderly60Plus.toLocaleString('en-IN')} · infants/pregnant ${breakdown.pregnantWomen.toLocaleString('en-IN')}${breakdown.isEstimate.pregnantWomen ? ' (estimate)' : ''}`
-                    : 'Breakdown by women/children/elderly/infants: not available — add district-level data to data/raw/demographics/ (see its README) to enable this.'}
+                  {`Of these${estimated ? ' (national-average estimate)' : ''}: women ${breakdown.women.toLocaleString('en-IN')} · children ${(breakdown.children0to4 + breakdown.children5to14).toLocaleString('en-IN')} · elderly 60+ ${breakdown.elderly60Plus.toLocaleString('en-IN')} · pregnant women ${breakdown.pregnantWomen.toLocaleString('en-IN')}${breakdown.isEstimate.pregnantWomen ? ' (estimate)' : ''}`}
                 </div>
               </div>
             );
           })}
         </div>
       )}
-
-      <div className="kpi-well" style={{ marginTop: 16 }}>
-        <div className="kpi-well-head">
-          <h3 className="kpi-sec-title"><Truck size={14} style={{ verticalAlign: -2 }} /> What is coming</h3>
-        </div>
-        {comingList.length === 0 ? (
-          <div className="needs-bar-formula">No resupply convoys currently in transit.</div>
-        ) : (
-          <ul className="list-plain">
-            {comingList.map((d, i) => (
-              <li key={i} style={{ fontSize: 12, padding: '4px 0' }}>
-                <strong>{d.source}</strong> → {d.destination} · {d.mode}{d.quantity ? ` · ${d.quantity.toLocaleString('en-IN')} units` : ''} · ETA {d.etaHours}h
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </Panel>
   );
 }

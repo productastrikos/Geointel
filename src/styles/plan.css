@@ -154,3 +154,99 @@
 .plan-notice.is-agency .plan-notice-head { background:color-mix(in srgb, var(--app-info) 16%, transparent); }
 .plan-notice.is-agency .plan-notice-head svg { color:var(--app-info); }
 .plan-notice.is-agency .plan-notice-count { background:var(--app-info); color:#fff; }
+
+/* ── Asset requests: amber attention glow, sidebar blink, tracker beside the KPIs, approval pop-up ── */
+@keyframes attn-glow {
+  0%, 100% { box-shadow: 0 0 0 1px var(--app-warning-border), 0 0 0 0 color-mix(in srgb, var(--app-warning) 0%, transparent); }
+  50%      { box-shadow: 0 0 0 1px var(--app-warning), 0 0 18px 3px color-mix(in srgb, var(--app-warning) 42%, transparent); }
+}
+@keyframes attn-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.astk-panel.is-attn, .req-track.is-attn { border-color: var(--app-warning); animation: attn-glow 2s ease-in-out infinite; }
+.astk-panel.is-attn .panel-title, .astk-panel.is-attn .astk-eyebrow { color: var(--app-warning-soft); }
+
+/* Sidebar: Resources & Assets blinks while a request waits for the approver */
+.nav-item.nav-item-attn { background: var(--app-warning-bg); animation: attn-blink 1.3s ease-in-out infinite; }
+.nav-item.nav-item-attn svg { color: var(--app-warning); }
+.nav-attn-badge {
+  min-width: 18px; text-align: center; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+  background: var(--app-warning); color: #000;
+}
+
+/* KPI cards with the request tracking card to their right */
+.res-kpi-split { display: block; }
+.res-kpi-split.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: stretch; }
+.res-kpi-main { min-width: 0; }
+@media (max-width: 1280px) { .res-kpi-split.has-side { grid-template-columns: minmax(0, 1fr); } }
+.req-track {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px;
+  background: var(--app-bg-elevated); border: 1px solid var(--app-border);
+}
+.req-track-head { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.req-track-head > svg { color: var(--app-text-faint); }
+.req-track.is-attn .req-track-head > svg { color: var(--app-warning); }
+.req-track-count { margin-left: auto; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; background: var(--app-warning); color: #000; }
+.req-track-list { display: flex; flex-direction: column; gap: 8px; }
+.req-track-item { padding: 9px 10px; border-radius: 9px; background: var(--app-surface); border: 1px solid var(--app-border-soft); display: flex; flex-direction: column; gap: 5px; }
+.req-track-item.is-pending { border-color: var(--app-warning-border); background: var(--app-warning-bg); }
+.req-track-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.req-track-sub { font-size: 11px; color: var(--app-text-muted); line-height: 1.35; }
+.req-track-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--app-text-faint); }
+.req-track-steps li { display: inline-flex; align-items: center; gap: 4px; }
+.req-track-steps li.is-done { color: var(--app-success); }
+.req-track-steps li.is-bad { color: var(--app-danger); }
+.req-track-steps li.is-active { color: var(--app-warning-soft); }
+.req-track-steps li.is-active svg { animation: attn-blink 1.4s ease-in-out infinite; }
+.req-track-actions { display: flex; gap: 6px; margin-top: 2px; }
+.req-track-actions button { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Approval pop-up: small card at the bottom-left of the work area — clear of the header controls; the × hides it if it ever sits over something */
+.asset-notice {
+  position: fixed; left: calc(var(--app-sidebar-w) + 24px); bottom: 24px; z-index: 1150; width: min(340px, calc(100vw - 48px));
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px;
+  background: var(--app-bg-elevated); border: 1px solid var(--app-warning-border); border-left: 3px solid var(--app-warning);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+  animation: plan-dock-in .22s cubic-bezier(.22,1,.36,1);
+}
+.asset-notice-head { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.asset-notice-head > svg { color: var(--app-warning); flex-shrink: 0; }
+.asset-notice-x { margin-left: auto; background: none; border: none; cursor: pointer; color: var(--app-text-faint); padding: 2px; border-radius: 4px; display: inline-flex; }
+.asset-notice-x:hover { color: var(--app-text); background: var(--app-surface-soft); }
+.asset-notice-detail { font-size: 11.5px; color: var(--app-text-muted); line-height: 1.4; }
+.asset-notice-detail strong { color: var(--app-text); }
+.asset-notice-actions { display: flex; align-items: center; gap: 6px; }
+.asset-notice-actions button { display: inline-flex; align-items: center; gap: 5px; }
+.asset-notice-more { margin-left: auto; background: none; border: none; cursor: pointer; font-size: 11px; color: var(--app-text-muted); display: inline-flex; align-items: center; gap: 4px; }
+.asset-notice-more:hover { color: var(--app-text); }
+@media (max-width: 900px) { .asset-notice { left: 16px; bottom: 84px; } }
+
+/* Assets drill-down */
+.asset-drill-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.asset-drill-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 600;
+  background: var(--app-surface); color: var(--app-text); border: 1px solid var(--app-border);
+}
+.asset-drill-chip:hover:not(:disabled) { background: var(--app-surface-soft); }
+.asset-drill-chip:disabled { opacity: .45; cursor: default; }
+.asset-drill-chip.is-on { border-color: var(--app-accent); background: color-mix(in srgb, var(--app-accent) 10%, var(--app-surface)); }
+.asset-drill-chip svg { transition: transform .15s ease; color: var(--app-text-faint); }
+.asset-drill-chip svg.is-open { transform: rotate(180deg); }
+.asset-drill-n { font-weight: 800; font-variant-numeric: tabular-nums; }
+.asset-drill-chip.tone-success .asset-drill-n { color: var(--app-success); }
+.asset-drill-chip.tone-info .asset-drill-n { color: var(--app-info); }
+.asset-drill-chip.tone-warning .asset-drill-n { color: var(--app-warning); }
+.asset-drill-chip.tone-danger .asset-drill-n { color: var(--app-danger); }
+.asset-drill-hint { margin-top: 8px; font-size: 11.5px; color: var(--app-text-faint); }
+
+@media (prefers-reduced-motion: reduce) {
+  .astk-panel.is-attn, .req-track.is-attn, .nav-item.nav-item-attn, .asset-notice-head svg, .req-track-steps li.is-active svg { animation: none; }
+}
+
+/* Who does what: legend row instead of an empty-state block, and a quiet marker for cells with no standing role */
+.role-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 10px; font-size: 11.5px; color: var(--app-text-muted); }
+.role-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.role-legend-note { margin-left: auto; color: var(--app-warning-soft); font-weight: 600; }
+.role-standby { font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--app-text-faint); }
+
+/* Forecast tiles (aftershock outlook, quake + rain landslide risk): two wide tiles instead of two narrow ones in a six-column grid. */
+.core-tile-row.forecast-row { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
+@media (max-width: 760px) { .core-tile-row.forecast-row { grid-template-columns: minmax(0, 1fr); } }

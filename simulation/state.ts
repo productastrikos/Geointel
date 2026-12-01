@@ -156,7 +156,11 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
   const fishingFleetSize = rngInt(rng, 180, 260);
   const fishingBoats = hazard === 'cyclone' ? { atSea: fishingFleetSize, returned: 0, totalRegistered: fishingFleetSize } : undefined;
 
-  const rainfall = hazard === 'landslide' ? { last24hMm: 40, last72hMm: 90, alertLevelMm: 200 } : undefined;
+  // Seismic also tracks rainfall: a rain band arriving over quake-shaken slopes is the compound-risk case
+  // (compoundRisk.ts). It starts dry; `advanceSeismicRainfall` brings the band in.
+  const rainfall = hazard === 'landslide' ? { last24hMm: 40, last72hMm: 90, alertLevelMm: 200 }
+    : hazard === 'seismic' ? { last24hMm: 12, last72hMm: 30, alertLevelMm: 200 }
+    : undefined;
   const landslideAlerts: LiveLandslideAlert[] | undefined = hazard === 'landslide'
     ? baseline.districts.slice(0, Math.min(3, baseline.districts.length)).map((d, i) => ({
         id: `alert-${i}`, level: i === 0 ? 'danger' : i === 1 ? 'warning' : 'watch',
