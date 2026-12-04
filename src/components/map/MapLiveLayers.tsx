@@ -1,7 +1,8 @@
 import { useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiJson } from '../../api/client';
-import { Circle, CircleMarker, Polyline, Tooltip } from 'react-leaflet';
+import { Circle, CircleMarker, Marker, Polyline, Tooltip } from 'react-leaflet';
+import { mapIcon } from './mapIcons';
 import type { HazardMode, LatLng } from '@shared';
 import { useSimFeed, useSimTick, useSimState, useSimIncidents } from '../../store/simulationStore';
 import { useHazardTiles, type ReplayEvent } from '../../api/queries';
@@ -49,7 +50,7 @@ const midpoint = (path: readonly (readonly number[])[]): LatLng | null => {
  *  - a pulsing "slope failure" marker where the rainfall limit was crossed, with the 3 simple steps.
  * Rendered inside `<MapPanel>` so it sits on the Leaflet map.
  */
-export function MapLiveEffects({ hazard, scenario, mt }: { hazard: HazardMode; scenario: ScenarioData; mt: Mt }) {
+export function MapLiveEffects({ hazard, scenario, mt, maxTick = Infinity }: { hazard: HazardMode; scenario: ScenarioData; mt: Mt; maxTick?: number }) {
   const feed = useSimFeed(hazard);
   // Crossings that happened before this page opened (the live feed only holds the last 60 events) come
   // from the event log, fetched once; new ones arrive through the feed.
@@ -62,14 +63,14 @@ export function MapLiveEffects({ hazard, scenario, mt }: { hazard: HazardMode; s
   // Slope failures persist on the map even after their feed row scrolls away.
   const slides = useRef(new Map<string, { pos: LatLng; message: string }>());
   for (const e of [...(past ?? []), ...feed]) {
-    if (e.kind !== 'rainfall.threshold_crossed') continue;
+    if (e.kind !== 'rainfall.threshold_crossed' || e.tick > maxTick) continue;
     const road = scenario.roads.find((r) => r.id === e.data?.roadId);
     const pos = road ? midpoint(road.path as any) : null;
     const key = `${e.tick}`;
     if (pos && !slides.current.has(key)) slides.current.set(key, { pos, message: String(e.data?.message ?? '') });
   }
 
-  const incidents = useSimIncidents(hazard);
+  const incidents = useSimIncidents(hazard).filter((i) => i.reportedAtTick <= maxTick);
   const rain = useHazardTiles(hazard).data?.header.rain;
   const tremors = feed.filter((e) => e.kind === 'tremor').slice(-4);
   const aftershocks = feed.filter((e) => e.kind === 'aftershock').slice(-2);
@@ -94,6 +95,21 @@ export function MapLiveEffects({ hazard, scenario, mt }: { hazard: HazardMode; s
       {scenario.cutoffVillages.map((v) => (
         <CircleMarker key={`blink-cut-${v.id}`} center={v.pos as any} radius={15} interactive={false}
           pathOptions={{ color: mt.warning, fillColor: mt.warning, weight: 2, className: 'map-blink' }} />
+      ))}
+      {scenario.cutoffVillages.map((v) => (
+        <Marker key={`icon-cut-${v.id}`} position={v.pos as any} icon={mapIcon('cutoff', { size: 20 })}>
+          <Tooltip>{v.name} — cut off · {v.people.toLocaleString('en-IN')} people</Tooltip>
+        </Marker>
+      ))}
+      {scenario.roads.filter((r) => r.status === 'blocked' && r.path.length > 0).map((r) => (
+        <Marker key={`icon-road-${r.id}`} position={r.path[Math.floor(r.path.length / 2)] as any} icon={mapIcon('blockedRoad', { size: 20 })}>
+          <Tooltip>{r.name} — blocked</Tooltip>
+        </Marker>
+      ))}
+      {damagedInfra.map((p) => (
+        <Marker key={`icon-infra-${p.id}`} position={p.pos as any} icon={mapIcon('warning', { size: 20 })}>
+          <Tooltip>{p.name} ({p.kind}) — {p.status}</Tooltip>
+        </Marker>
       ))}
       {damagedInfra.map((p) => (
         <CircleMarker key={`blink-infra-${p.id}`} center={p.pos as any} radius={14} interactive={false}
@@ -125,7 +141,7 @@ export function MapLiveEffects({ hazard, scenario, mt }: { hazard: HazardMode; s
         );
       })}
 
-      {[...slides.current.entries()].map(([key, s]) => (
+      {[...slides.current.entries()].filter(([key]) => Number(key) <= maxTick).map(([key, s]) => (
         <CircleMarker key={`slide-${key}`} center={s.pos as any} radius={11}
           pathOptions={{ color: '#92400e', fillColor: mt.warning, fillOpacity: 0.9, weight: 3, className: 'map-slide-pulse' }}>
           <Tooltip>
@@ -145,8 +161,8 @@ const STATUS_DOT: Record<string, string> = { green: 'var(--app-success)', amber:
  * readings (river, wind, tremors…) and the counts a duty officer glances at (incidents, blocked roads,
  * open alerts). Reads the same store/tile data as every other panel, so it always agrees with them.
  */
-export function MapLiveHud({ hazard, scenario, incidentCount, criticalCount, openAlerts }: {
-  hazard: HazardMode; scenario: ScenarioData; incidentCount: number; criticalCount: number; openAlerts: number;
+export function MapLiveHud({ hazard, scenario, incidentCount, criticalCount, openAlerts, affected, sheltered }: {
+  hazard: HazardMode; scenario: ScenarioData; incidentCount: number; criticalCount: number; openAlerts: number; affected: number; sheltered: number;
 }) {
   const tick = useSimTick(hazard);
   const connected = useSimState(hazard).connected;
@@ -163,6 +179,8 @@ export function MapLiveHud({ hazard, scenario, incidentCount, criticalCount, ope
         <span key={f.label} className="map-hud-chip"><b>{f.label}</b> {f.value}</span>
       ))}
       <span className="map-hud-sep" />
+      <span className="map-hud-chip">Est. affected: <b>{Math.round(affected).toLocaleString('en-IN')}</b></span>
+      <span className="map-hud-chip">Sheltered: <b>{Math.round(sheltered).toLocaleString('en-IN')}</b> / {Math.round(affected).toLocaleString('en-IN')} ({affected > 0 ? Math.min(100, Math.round((sheltered / affected) * 100)) : 0}%)</span>
       <span className="map-hud-chip"><b>{incidentCount}</b> incidents{criticalCount > 0 ? <em> · {criticalCount} critical</em> : null}</span>
       <span className="map-hud-chip"><b>{blocked}</b> roads blocked</span>
       <span className="map-hud-chip"><b>{openAlerts}</b> open alerts</span>

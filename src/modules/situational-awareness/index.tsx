@@ -27,7 +27,9 @@ import { WhatIsHappeningPanel } from '../../components/map/WhatIsHappeningPanel'
 import { locateEvent } from '../../lib/eventLocation';
 import { useStore } from '../../store/uiStore';
 import { MapLiveHud, MapLiveEffects, MapRainFx } from '../../components/map/MapLiveLayers';
-import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick, useSimAlerts } from '../../store/simulationStore';
+import { EvacuationRoutes, NdrfMovementLines, PopulationHeat, MapTimeline, TICKS_PER_DAY } from '../../components/map/MapExtras';
+import { mapIcon } from '../../components/map/mapIcons';
+import { useSimKpis, useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick, useSimAlerts } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 import { fmtSimTime, fmtSimTimeFromTick } from '../../lib/format';
 import { fetchDemographicShares, type DemographicShare } from '../../lib/demographics';
@@ -55,8 +57,8 @@ const ROADS_LABEL: Record<HazardMode, string> = {
   landslide: 'Blocked roads & bridges', seismic: 'Roads & bridges',
 };
 const BASEMAP_BY_HAZARD: Record<HazardMode, MapBasemap> = {
-  // The clean grey map (English labels) opens by default for every hazard; Satellite / Terrain stay one click away.
-  flood: 'streets', cyclone: 'streets', landslide: 'streets', seismic: 'streets',
+  // Satellite opens by default for every hazard (darkened a touch so markers stay readable); Terrain / Streets stay one click away.
+  flood: 'satellite', cyclone: 'satellite', landslide: 'satellite', seismic: 'satellite',
 };
 const QUICK_ZOOM_BY_HAZARD: Record<HazardMode, { label: string; pos: [number, number]; zoom: number }[]> = {
   flood: [{ label: 'Pasighat', pos: [28.07, 95.33], zoom: 12 }],
@@ -572,6 +574,11 @@ export default function SituationalAwareness() {
   const theme = useStore((s) => s.theme);
   const mt = useMapTokens(theme);
   const liveIncidents = useSimIncidents(hazardMode);
+  const simKpis = useSimKpis(hazardMode);
+  // Timeline scrubber: null = Now. Only incident/impact markers follow it.
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [scrubPlaying, setScrubPlaying] = useState(false);
+  const scrubMaxTick = scrub === null ? Infinity : (scrub + 1) * TICKS_PER_DAY;
   const liveAssistanceRequests = useSimAssistanceRequests(hazardMode);
   const openIncident = useStore((s) => s.openIncident);
   const openAreaBrief = useStore((s) => s.openAreaBrief);
@@ -623,7 +630,8 @@ export default function SituationalAwareness() {
 
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
-    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: false, satellite: true,
+    sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: true, satellite: true,
+    population: false, evac: true,
   };
 
   const PRESET_LAYERS: Record<string, Partial<typeof DEFAULT_LAYERS>> = {
@@ -732,6 +740,8 @@ export default function SituationalAwareness() {
         <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label={`Hospitals & shelters (${shelterCount})`} />
         <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
         <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
+        <LayerToggle checked={layers.evac} onChange={(v) => setLayers((l) => ({ ...l, evac: v }))} label="Evacuation routes" />
+        <LayerToggle checked={layers.population} onChange={(v) => setLayers((l) => ({ ...l, population: v }))} label="Population impact" />
         <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV (${cctvCount})`} />
         <LayerToggle checked={layers.satellite} onChange={(v) => { setLayers((l) => ({ ...l, satellite: v })); setGibsAvailable({}); }} label="Satellite (NASA)" />
       </div>
@@ -883,7 +893,9 @@ export default function SituationalAwareness() {
                 hazard={hazardMode} scenario={scenario} incidentCount={liveIncidents.length}
                 criticalCount={liveIncidents.filter((i) => i.severity === 'critical').length}
                 openAlerts={liveAlerts.filter((a) => a.status !== 'resolved').length}
+                affected={simKpis.total_affected_population ?? 0} sheltered={simKpis.displaced_population ?? 0}
               />
+              <MapTimeline tick={tick} index={scrub} onIndex={setScrub} playing={scrubPlaying} onPlaying={setScrubPlaying} />
               {selectedAsset && (
                 <SelectedAssetCard
                   asset={selectedAsset}
@@ -913,6 +925,11 @@ export default function SituationalAwareness() {
               {(layers.incidents || layers.roads) && <LegendRow color={mt.success} label="Open / live" />}
               {layers.ndrf && <LegendRow color={mt.accent} label="Teams / NDRF" shape="dot" />}
               <LegendRow color={mt.danger} label="Blinking ring: needs attention now" shape="ring" />
+              {layers.evac && <LegendRow color="#16a34a" label="Evacuation route (chevrons show direction)" shape="dashed" />}
+              {layers.ndrf && <LegendRow color="#2563eb" label="Team in transit · green = on scene" shape="dashed" />}
+              {layers.population && <LegendRow color="#fdba74" label="Population impact: 100–500 people" />}
+              {layers.population && <LegendRow color="#f97316" label="500–2,000 people" />}
+              {layers.population && <LegendRow color="#dc2626" label="2,000+ people" />}
               {(hazardMode === 'seismic' || hazardMode === 'landslide') && <LegendRow color="#3b82f6" label="Heavy-rain cell" shape="dashed" />}
               {hazardMode === 'seismic' && <LegendRow color={mt.warning} label="Ripple: tremor / aftershock" shape="ring" />}
               {layers.footprint && <LegendRow color={mt.danger} label={FOOTPRINT_LABEL[hazardMode]} shape="dashed" />}
@@ -1033,9 +1050,9 @@ export default function SituationalAwareness() {
           )}
 
           {layers.ndrf && scenario.ndrfTeams.map((t) => (
-            <CircleMarker key={t.id} center={t.pos as any} radius={8} pathOptions={{ color: mt.accent, fillColor: mt.accent, fillOpacity: 0.9, weight: 2 }}>
+            <Marker key={t.id} position={t.pos as any} icon={mapIcon('ndrf', { size: 28 })}>
               <Tooltip><strong>{t.battalion}</strong><br />Status: {t.status} · {t.strength} personnel<br />Task: {t.task}</Tooltip>
-            </CircleMarker>
+            </Marker>
           ))}
 
           {layers.sensors && scenario.sensors.filter((s) => s.kind !== 'cctv').map((s) => {
@@ -1060,9 +1077,9 @@ export default function SituationalAwareness() {
           ))}
 
           {layers.shelters && scenario.settlements.filter((s) => s.kind === 'hospital' || s.kind === 'shelter' || s.kind === 'school-shelter').map((s) => (
-            <CircleMarker key={s.id} center={s.pos as any} radius={5} pathOptions={{ color: s.kind === 'hospital' ? mt.danger : mt.success, fillColor: s.kind === 'hospital' ? mt.danger : mt.success, fillOpacity: 0.85, weight: 1 }} eventHandlers={{ click: () => openAreaBrief(s.kind === 'hospital' ? 'hospital' : 'camp', s.id) }}>
+            <Marker key={s.id} position={s.pos as any} icon={mapIcon(s.kind === 'hospital' ? 'hospital' : 'shelter', { size: 28 })} eventHandlers={{ click: () => openAreaBrief(s.kind === 'hospital' ? 'hospital' : 'camp', s.id) }}>
               <Tooltip>{s.name}{s.occupancy !== undefined ? ` · ${s.occupancy}% occupied` : ''}</Tooltip>
-            </CircleMarker>
+            </Marker>
           ))}
 
           {layers.roads && scenario.roads.map((r) => (
@@ -1071,7 +1088,10 @@ export default function SituationalAwareness() {
             </Polyline>
           ))}
 
-          {layers.roads && <MapLiveEffects hazard={hazardMode} scenario={scenario} mt={mt} />}
+          {layers.population && <PopulationHeat scenario={scenario} />}
+          {layers.evac && <EvacuationRoutes scenario={scenario} />}
+          {layers.ndrf && <NdrfMovementLines hazard={hazardMode} scenario={scenario} />}
+          {layers.roads && <MapLiveEffects hazard={hazardMode} scenario={scenario} mt={mt} maxTick={scrubMaxTick} />}
 
           {layers.infra && scenario.infraPoints.map((p) => (
             <CircleMarker key={p.id} center={p.pos as any} radius={6} pathOptions={{ color: statusColor(mt, p.status), fillColor: statusColor(mt, p.status), fillOpacity: 0.9, weight: 2 }} eventHandlers={infraTile ? { click: () => openTile({ kind: infraTile.drillDownKind, label: infraTile.label }) } : undefined}>
@@ -1086,17 +1106,16 @@ export default function SituationalAwareness() {
             <CircleMarker center={mapTarget.pos as any} radius={16} pathOptions={{ color: mt.accent, weight: 2, fillColor: mt.accent, fillOpacity: 0.12, className: 'map-event-pulse' }} />
           )}
 
-          {layers.incidents && liveIncidents.filter((inc) => !stageIncidentIds || stageIncidentIds.has(inc.id)).map((inc) => {
-            const color = inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
+          {layers.incidents && liveIncidents.filter((inc) => (!stageIncidentIds || stageIncidentIds.has(inc.id)) && inc.reportedAtTick <= scrubMaxTick).map((inc) => {
             const activeRequests = liveAssistanceRequests.filter((r) => r.incidentId === inc.id && r.status !== 'rejected' && r.status !== 'unavailable');
             return (
-              <CircleMarker key={inc.id} center={inc.location.pos as any} radius={9} pathOptions={{ color, fillColor: color, fillOpacity: 0.85, weight: inc.severity === 'critical' ? 3 : 2, className: inc.severity === 'critical' ? 'map-event-pulse' : undefined }} eventHandlers={{ click: () => openIncident(inc.id) }}>
+              <Marker key={inc.id} position={inc.location.pos as any} icon={mapIcon('incident', { size: 28, critical: inc.severity === 'critical' })} eventHandlers={{ click: () => openIncident(inc.id) }}>
                 <Tooltip>
                   <strong>{inc.typeLabel}</strong>
                   {activeRequests.length > 0 ? ` · ${activeRequests.length} request${activeRequests.length > 1 ? 's' : ''} in progress` : ''}
                   <br /><span style={{ opacity: 0.65 }}>{inc.location.placeName} · click for details</span>
                 </Tooltip>
-              </CircleMarker>
+              </Marker>
             );
           })}
         </MapPanel>

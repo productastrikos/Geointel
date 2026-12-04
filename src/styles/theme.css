@@ -2456,3 +2456,32 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 @keyframes map-blink-bg { 0%,100% { opacity:1; } 50% { opacity:.55; } }
 .map-rain-badge.tone-amber { background:#d97706; }
 @media (max-width:1100px) { .map-badges { top:62px; } }
+
+/* ── Satellite shade, emergency icons, evacuation routes, timeline ───────────────────────────── */
+/* Same effect as a 25% black overlay on the imagery, so markers and labels stay readable. */
+.map-sat .leaflet-tile-pane { filter:brightness(.75); }
+.mi-wrap { background:transparent; border:0; }
+.mi { position:relative; box-sizing:border-box; border-radius:50%; box-shadow:0 1px 5px rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:2px; }
+.mi-warning { border-radius:0; box-shadow:none; padding:0; filter:drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+.mi svg { display:block; }
+@keyframes mi-ring { 0% { transform:scale(.8); opacity:.95; } 100% { transform:scale(1.9); opacity:0; } }
+.mi-critical::after { content:''; position:absolute; inset:-3px; border-radius:50%; border:3px solid #ef4444; animation:mi-ring 1s ease-out infinite; pointer-events:none; }
+.flow-icon { background:transparent; border:0; }
+.flow-chevron { display:flex; transform-origin:center; filter:drop-shadow(0 0 2px rgba(0,0,0,.7)); }
+.flow-dot { border-radius:50%; border:2px solid #fff; box-sizing:border-box; }
+@keyframes evac-march { to { stroke-dashoffset:-42; } }
+.evac-line { animation:evac-march 1.4s linear infinite; }
+.evac-label { background:rgba(22,163,74,.95); color:#fff; border:0; font-weight:700; font-size:11px; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+.evac-label::before { display:none; }
+.mscrub-bar { position:absolute; bottom:108px; left:50%; transform:translateX(-50%); z-index:1150; width:min(560px, calc(100% - 340px));
+  display:flex; align-items:center; gap:10px; padding:7px 14px; border-radius:999px; background:var(--app-bg-elevated);
+  border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-md); }
+.mscrub-play { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; border:0; cursor:pointer;
+  background:var(--app-accent); color:#fff; flex:none; }
+.mscrub-play:disabled { opacity:.4; cursor:default; }
+.mscrub-track { flex:1; min-width:0; }
+.mscrub-track input[type=range] { width:100%; margin:0; accent-color:var(--app-accent); cursor:pointer; }
+.mscrub-ticks { display:flex; justify-content:space-between; font-size:10px; color:var(--app-text-faint); font-variant-numeric:tabular-nums; margin-top:1px; }
+.mscrub-ticks .on { color:var(--app-text); font-weight:700; }
+@media (max-width:900px) { .mscrub-bar { width:calc(100% - 24px); bottom:150px; } }
+@media (prefers-reduced-motion: reduce) { .evac-line, .mi-critical::after { animation:none; } }

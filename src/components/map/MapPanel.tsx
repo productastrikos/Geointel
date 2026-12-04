@@ -213,7 +213,7 @@ export function MapPanel({
   const [basemap, setBasemap] = useMapBasemap(defaultBasemap);
   const handleRepeatedFailure = () => { if (basemap !== 'terrain') setBasemap('terrain'); };
   return (
-    <div className="map-wrap" style={{ height }}>
+    <div className={`map-wrap${basemap === 'satellite' ? ' map-sat' : ''}`} style={{ height }}>
       <div className="map-shell">
         {/*
           Keyed on hazardMode (or `mapKey`): when the scenario query re-suspends on a hazard
