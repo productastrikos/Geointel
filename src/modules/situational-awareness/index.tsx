@@ -26,6 +26,7 @@ import { getMapRegion } from '../../lib/mapRegions';
 import { WhatIsHappeningPanel } from '../../components/map/WhatIsHappeningPanel';
 import { locateEvent } from '../../lib/eventLocation';
 import { useStore } from '../../store/uiStore';
+import { MapLiveHud, MapLiveEffects } from '../../components/map/MapLiveLayers';
 import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick, useSimAlerts } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 import { fmtSimTime, fmtSimTimeFromTick } from '../../lib/format';
@@ -877,6 +878,11 @@ export default function SituationalAwareness() {
           controls={layersPanel}
           overlay={(
             <>
+              <MapLiveHud
+                hazard={hazardMode} scenario={scenario} incidentCount={liveIncidents.length}
+                criticalCount={liveIncidents.filter((i) => i.severity === 'critical').length}
+                openAlerts={liveAlerts.filter((a) => a.status !== 'resolved').length}
+              />
               {selectedAsset && (
                 <SelectedAssetCard
                   asset={selectedAsset}
@@ -1056,10 +1062,12 @@ export default function SituationalAwareness() {
           ))}
 
           {layers.roads && scenario.roads.map((r) => (
-            <Polyline key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined }} eventHandlers={{ click: () => openAreaBrief('road', r.id) }}>
+            <Polyline key={r.id} positions={r.path as any} pathOptions={{ color: statusColor(mt, r.status), weight: r.kind === 'bridge' ? 5 : 3, dashArray: r.status === 'blocked' ? '2 6' : undefined, className: r.status === 'blocked' ? 'road-blocked-anim' : undefined }} eventHandlers={{ click: () => openAreaBrief('road', r.id) }}>
               <Tooltip>{r.name} — {r.status}</Tooltip>
             </Polyline>
           ))}
+
+          {layers.roads && <MapLiveEffects hazard={hazardMode} scenario={scenario} mt={mt} />}
 
           {layers.infra && scenario.infraPoints.map((p) => (
             <CircleMarker key={p.id} center={p.pos as any} radius={6} pathOptions={{ color: statusColor(mt, p.status), fillColor: statusColor(mt, p.status), fillOpacity: 0.9, weight: 2 }} eventHandlers={infraTile ? { click: () => openTile({ kind: infraTile.drillDownKind, label: infraTile.label }) } : undefined}>
@@ -1078,7 +1086,7 @@ export default function SituationalAwareness() {
             const color = inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
             const activeRequests = liveAssistanceRequests.filter((r) => r.incidentId === inc.id && r.status !== 'rejected' && r.status !== 'unavailable');
             return (
-              <CircleMarker key={inc.id} center={inc.location.pos as any} radius={9} pathOptions={{ color, fillColor: color, fillOpacity: 0.85, weight: 2 }} eventHandlers={{ click: () => openIncident(inc.id) }}>
+              <CircleMarker key={inc.id} center={inc.location.pos as any} radius={9} pathOptions={{ color, fillColor: color, fillOpacity: 0.85, weight: inc.severity === 'critical' ? 3 : 2, className: inc.severity === 'critical' ? 'map-event-pulse' : undefined }} eventHandlers={{ click: () => openIncident(inc.id) }}>
                 <Tooltip>
                   <strong>{inc.typeLabel}</strong>
                   {activeRequests.length > 0 ? ` · ${activeRequests.length} request${activeRequests.length > 1 ? 's' : ''} in progress` : ''}

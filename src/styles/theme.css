@@ -2415,3 +2415,27 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 }
 .viz-empty strong { color:var(--app-text-muted); font-size:13px; }
 .grid-2 .astk-panel .kpi-note { margin-top:8px; }
+/* ── Live map effects & HUD (MapLiveLayers.tsx) ───────────────────────────────────────────────── */
+@keyframes map-road-flow { to { stroke-dashoffset:-16; } }
+.road-blocked-anim { animation:map-road-flow 1.1s linear infinite; }
+@keyframes map-glow-breathe { 0%,100% { stroke-opacity:.12; } 50% { stroke-opacity:.38; } }
+.road-glow { animation:map-glow-breathe 2.2s ease-in-out infinite; }
+@keyframes map-ripple { 0% { transform:scale(.25); stroke-opacity:.95; } 100% { transform:scale(2.6); stroke-opacity:0; } }
+.map-ripple { transform-box:fill-box; transform-origin:center; animation:map-ripple 2.6s ease-out 1 forwards; }
+@keyframes map-slide-pulse { 0%,100% { stroke-opacity:1; stroke-width:3px; } 50% { stroke-opacity:.25; stroke-width:9px; } }
+.map-slide-pulse { animation:map-slide-pulse 1.4s ease-in-out infinite; }
+.map-hud { position:absolute; bottom:46px; right:72px; z-index:1150; max-width:calc(100% - 420px);
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; padding:7px 12px; border-radius:999px;
+  background:var(--app-bg-elevated); border:1px solid var(--app-border-strong); box-shadow:var(--app-shadow-md);
+  font-size:11.5px; color:var(--app-text); pointer-events:none; }
+.map-hud-live { display:inline-flex; align-items:center; gap:5px; font-weight:800; letter-spacing:.06em; color:var(--app-danger); }
+.map-hud-live i { width:8px; height:8px; border-radius:50%; background:currentColor; animation:map-live-blink 1.4s ease-in-out infinite; }
+.map-hud-live.off { color:var(--app-text-faint); } .map-hud-live.off i { animation:none; }
+@keyframes map-live-blink { 0%,100% { opacity:1; box-shadow:0 0 0 0 currentColor; } 50% { opacity:.55; box-shadow:0 0 0 5px transparent; } }
+.map-hud-clock { font-variant-numeric:tabular-nums; font-weight:700; }
+.map-hud-sep { width:1px; height:14px; background:var(--app-border-strong); }
+.map-hud-chip { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; color:var(--app-text-faint); }
+.map-hud-chip b { color:var(--app-text); font-weight:700; } .map-hud-chip em { font-style:normal; color:var(--app-danger); font-weight:600; }
+.map-hud-dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
+@media (max-width:900px) { .map-hud { max-width:calc(100% - 24px); right:12px; bottom:96px; } }
+@media (prefers-reduced-motion: reduce) { .road-blocked-anim,.road-glow,.map-slide-pulse,.map-hud-live i,.map-event-pulse { animation:none; } }

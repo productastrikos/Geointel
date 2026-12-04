@@ -44,3 +44,4 @@ export { deriveHazardHeaderTile, deriveHazardTiles, cyclonePhase, landslidePhase
 export type { HazardHeaderTile, CyclonePhase, LandslidePhase } from './hazardTiles.js';
 export { deriveDrillDown } from './drillDowns.js';
 export type { DrillDownContent, DrillDownSection, DrillDownRow } from './drillDowns.js';
+export { RAIN_SIMPLE_STEPS } from './rainfallThreshold.js';

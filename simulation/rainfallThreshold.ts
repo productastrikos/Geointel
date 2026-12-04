@@ -1,7 +1,6 @@
 import type { SimulationState } from './types.js';
 import { quakeRainSlopeRisk } from './compoundRisk.js';
 import { setRoadStatus } from './events.js';
-import { reportIncident } from './incidents.js';
 
 type RecordEventFn = (e: { kind: string; entityType: string; entityId?: string; data: Record<string, unknown> }) => void;
 
@@ -36,7 +35,7 @@ const REARM_RATIO = 0.9;
 /**
  * The rainfall-threshold event: the moment 72h rainfall passes the slope-failure limit, a slope gives
  * way — one open hill road is buried (so cut-off villages / convoys / alerts react through the normal
- * machinery) and, in the landslide scenario, a road-blocked incident is reported. Pure observation of
+ * machinery). It reports no incident of its own: the event, the alert and the map marker carry it, and the scripted slides keep ownership of the landslide incidents. Pure observation of
  * real rainfall; fires once per crossing and uses no randomness, so seeded outcomes stay identical.
  */
 export function advanceRainfallThreshold(state: SimulationState, recordEvent: RecordEventFn): void {
@@ -49,11 +48,10 @@ export function advanceRainfallThreshold(state: SimulationState, recordEvent: Re
   if (t.ratio < 1) return;
   state.rainThresholdCrossed = true;
 
-  const road = state.roads.find((r) => r.status === 'open');
+  // Bury an open road; if none is open (the landslide scenario starts with every road blocked or damaged),
+  // a damaged road gives way completely.
+  const road = state.roads.find((r) => r.status === 'open') ?? state.roads.find((r) => r.status === 'damaged');
   if (road) setRoadStatus(state, road.id, 'blocked', state.tick);
-  if (road && state.hazard === 'landslide') {
-    reportIncident(state, 'road_blocked', { roadIds: [road.id], severity: 'high' }, recordEvent);
-  }
   const where = road ? ` A slope has come down on ${road.name}.` : '';
   recordEvent({
     kind: 'rainfall.threshold_crossed', entityType: 'Scenario', entityId: road?.id,
