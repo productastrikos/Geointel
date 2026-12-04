@@ -13,16 +13,26 @@ type Mt = { danger: string; warning: string; accent: string; info: string };
 
 const RAIN_BLUE = '#3b82f6';
 
-/** Falling-rain streaks over the whole map while rainfall is heavy (>= 50% of the slope-failure limit) —
- * more visible the closer it gets to the limit. */
+/** Event badges stacked at the top of the map (the rain badge's own style, one per active event), plus the
+ * falling-rain streaks over the map while rainfall is heavy (>= 50% of the slope-failure limit). Landslide's
+ * hazard badge IS its rainfall reading, so it doesn't get a second "heavy rain" badge. All values come from
+ * the live hazard header tile — the same source as the status bar and the rest of the page. */
 export function MapRainFx({ hazard }: { hazard: HazardMode }) {
-  const rain = useHazardTiles(hazard).data?.header.rain;
-  if (!rain || rain.ratio < 0.5) return null;
+  const header = useHazardTiles(hazard).data?.header;
+  const rain = header?.rain;
+  const badge = header?.badge;
+  const heavyRain = !!rain && rain.ratio >= 0.5;
+  if (!badge && !heavyRain) return null;
   return (
     <>
-      <div className="map-rain-fx" style={{ opacity: Math.min(0.85, 0.25 + (rain.ratio - 0.5) * 1.2) }} aria-hidden />
-      <div className={`map-rain-badge${rain.ratio >= 1 ? ' over' : ''}`} role="status">
-        Heavy rain · {rain.mm72} / {rain.limitMm} mm ({Math.round(rain.ratio * 100)}%){rain.ratio >= 1 ? ' — limit crossed' : ''}
+      {heavyRain && <div className="map-rain-fx" style={{ opacity: Math.min(0.85, 0.25 + (rain!.ratio - 0.5) * 1.2) }} aria-hidden />}
+      <div className="map-badges" role="status">
+        {badge && <div className={`map-rain-badge tone-${badge.tone}${badge.blink ? ' over' : ''}`}>{badge.text}</div>}
+        {heavyRain && hazard !== 'landslide' && (
+          <div className={`map-rain-badge${rain!.ratio >= 1 ? ' over' : ''}`}>
+            Heavy rain · {rain!.mm72} / {rain!.limitMm} mm ({Math.round(rain!.ratio * 100)}%){rain!.ratio >= 1 ? ' — limit crossed' : ''}
+          </div>
+        )}
       </div>
     </>
   );

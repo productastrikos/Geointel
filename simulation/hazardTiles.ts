@@ -1,7 +1,7 @@
 import type { SimulationState } from './types.js';
 import type { HazardMode } from '@shared';
 import type { TileStatus, CoreTile } from './coreTiles.js';
-import { logisticProgress, cycloneWindSpeedKmh } from './realism.js';
+import { logisticProgress, cycloneWindSpeedKmh, scenarioPhase } from './realism.js';
 import { aftershockOutlook, quakeRainSlopeRisk, pct } from './compoundRisk.js';
 import { rainThreshold } from './rainfallThreshold.js';
 
@@ -28,7 +28,12 @@ export interface HazardHeaderTile {
   drillDownKind?: string;
   /** Landslide/seismic: 72h rainfall against the slope-failure limit, for the map's rain overlay. */
   rain?: { mm72: number; limitMm: number; ratio: number };
+  /** The map's event-status badge for this hazard (absent once the scenario is resolved/inactive). */
+  badge?: EventBadge;
 }
+
+/** One badge at the top of the map. Red always blinks. */
+export interface EventBadge { text: string; tone: 'blue' | 'amber' | 'red'; blink: boolean }
 
 function hashStr(s: string): number {
   let h = 0;
@@ -522,6 +527,56 @@ function seismicTiles(state: SimulationState): CoreTile[] {
 
 // =================================================================================================
 
+
+/** The storm has no name in the scenario data, so the badge names the scenario area. */
+const CYCLONE_NAME = 'Saurashtra–Kutch';
+
+/** Saffir-Simpson category from sustained wind (km/h); 0 = tropical storm / depression. */
+function saffirSimpson(kmh: number): number {
+  return kmh >= 252 ? 5 : kmh >= 209 ? 4 : kmh >= 178 ? 3 : kmh >= 154 ? 2 : kmh >= 119 ? 1 : 0;
+}
+
+/** The event badge text/colour for the active hazard, from the same live state as every other tile; undefined
+ * when the scenario is resolved. A scenario in Recovery stays shown only while its own measure is still
+ * elevated (river/rain within 25% of the limit, storm still at tropical-storm strength, a strong aftershock). */
+function deriveEventBadge(state: SimulationState): EventBadge | undefined {
+  const recovering = scenarioPhase(state) === 'recovery';
+  const pctOf = (r: number) => Math.round(r * 100);
+  switch (state.hazard) {
+    case 'seismic': {
+      const shock = state.mainShock;
+      if (!shock) return undefined;
+      const strongRecent = state.aftershocks.some((a) => a.magnitude >= 5 && state.tick - a.tick <= 150);
+      if (recovering && !strongRecent) return undefined;
+      const m = shock.magnitude;
+      const tone = m >= 6 ? 'red' : m >= 5 ? 'amber' : 'blue';
+      return { text: `Seismic activity · M${m.toFixed(1)} · Depth ${shock.depthKm}km`, tone, blink: tone === 'red' };
+    }
+    case 'flood': {
+      const rl = state.riverLevel;
+      if (!rl || rl.dangerMark <= 0) return undefined;
+      const ratio = rl.current / rl.dangerMark;
+      if (recovering && ratio < 0.75) return undefined;
+      const tone = ratio >= 1 ? 'red' : ratio >= 0.75 ? 'amber' : 'blue';
+      return { text: `Flood alert · River ${rl.current.toFixed(2)}m / ${rl.dangerMark.toFixed(2)}m (${pctOf(ratio)}%)${ratio >= 1 ? ' — danger level crossed' : ''}`, tone, blink: tone === 'red' };
+    }
+    case 'cyclone': {
+      const kmh = Math.round(cycloneWindSpeedKmh(state.tick, CYCLONE_LANDFALL_TICK));
+      if (recovering && kmh < 63) return undefined;
+      const cat = saffirSimpson(kmh);
+      const tone = cat >= 3 ? 'red' : cat >= 1 ? 'amber' : 'blue';
+      return { text: `Cyclone ${CYCLONE_NAME} · ${cat >= 1 ? `Cat ${cat}` : kmh >= 63 ? 'Tropical storm' : 'Depression'} · Winds ${kmh}km/h`, tone, blink: tone === 'red' };
+    }
+    case 'landslide': {
+      const t = rainThreshold(state);
+      if (!t) return undefined;
+      if (recovering && t.ratio < 0.75) return undefined;
+      const tone = t.ratio >= 1 ? 'red' : t.ratio >= 0.75 ? 'amber' : 'blue';
+      return { text: `Slope instability · Rainfall ${t.rain72hMm} / ${t.levelMm}mm (${pctOf(t.ratio)}%)${t.ratio >= 1 ? ' — limit crossed' : ''}`, tone, blink: tone === 'red' };
+    }
+  }
+}
+
 /** The hazard header tile — one per hazard, each with its own distinct fields (brief Stage 2). */
 export function deriveHazardHeaderTile(state: SimulationState): HazardHeaderTile {
   const fn: Record<HazardMode, (s: SimulationState) => HazardHeaderTile> = {
@@ -529,7 +584,11 @@ export function deriveHazardHeaderTile(state: SimulationState): HazardHeaderTile
   };
   const tile = fn[state.hazard](state);
   const rain = rainThreshold(state);
-  return rain ? { ...tile, rain: { mm72: rain.rain72hMm, limitMm: rain.levelMm, ratio: rain.ratio } } : tile;
+  return {
+    ...tile,
+    ...(rain ? { rain: { mm72: rain.rain72hMm, limitMm: rain.levelMm, ratio: rain.ratio } } : {}),
+    badge: deriveEventBadge(state),
+  };
 }
 
 /** The 3-6 hazard-specific tiles, phase-aware for cyclone (pre/post landfall) and landslide
