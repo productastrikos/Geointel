@@ -26,7 +26,7 @@ import { getMapRegion } from '../../lib/mapRegions';
 import { WhatIsHappeningPanel } from '../../components/map/WhatIsHappeningPanel';
 import { locateEvent } from '../../lib/eventLocation';
 import { useStore } from '../../store/uiStore';
-import { MapLiveHud, MapLiveEffects } from '../../components/map/MapLiveLayers';
+import { MapLiveHud, MapLiveEffects, MapRainFx } from '../../components/map/MapLiveLayers';
 import { useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick, useSimAlerts } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
 import { fmtSimTime, fmtSimTimeFromTick } from '../../lib/format';
@@ -878,6 +878,7 @@ export default function SituationalAwareness() {
           controls={layersPanel}
           overlay={(
             <>
+              <MapRainFx hazard={hazardMode} />
               <MapLiveHud
                 hazard={hazardMode} scenario={scenario} incidentCount={liveIncidents.length}
                 criticalCount={liveIncidents.filter((i) => i.severity === 'critical').length}
@@ -911,6 +912,9 @@ export default function SituationalAwareness() {
               {(layers.incidents || layers.roads) && <LegendRow color={mt.warning} label="Damaged / watch" />}
               {(layers.incidents || layers.roads) && <LegendRow color={mt.success} label="Open / live" />}
               {layers.ndrf && <LegendRow color={mt.accent} label="Teams / NDRF" shape="dot" />}
+              <LegendRow color={mt.danger} label="Blinking ring: needs attention now" shape="ring" />
+              {(hazardMode === 'seismic' || hazardMode === 'landslide') && <LegendRow color="#3b82f6" label="Heavy-rain cell" shape="dashed" />}
+              {hazardMode === 'seismic' && <LegendRow color={mt.warning} label="Ripple: tremor / aftershock" shape="ring" />}
               {layers.footprint && <LegendRow color={mt.danger} label={FOOTPRINT_LABEL[hazardMode]} shape="dashed" />}
               {layers.shelters && <LegendRow color={mt.danger} label="Hospitals" shape="dot" />}
               {layers.shelters && <LegendRow color={mt.success} label="Relief camps" shape="dot" />}

@@ -1,15 +1,32 @@
 import { useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiJson } from '../../api/client';
-import { CircleMarker, Polyline, Tooltip } from 'react-leaflet';
+import { Circle, CircleMarker, Polyline, Tooltip } from 'react-leaflet';
 import type { HazardMode, LatLng } from '@shared';
-import { useSimFeed, useSimTick, useSimState } from '../../store/simulationStore';
+import { useSimFeed, useSimTick, useSimState, useSimIncidents } from '../../store/simulationStore';
 import { useHazardTiles, type ReplayEvent } from '../../api/queries';
 import { fmtSimTimeFromTick } from '../../lib/format';
 import { RAIN_SIMPLE_STEPS } from '@simulation';
 import type { ScenarioData } from '@shared';
 
-type Mt = { danger: string; warning: string; accent: string };
+type Mt = { danger: string; warning: string; accent: string; info: string };
+
+const RAIN_BLUE = '#3b82f6';
+
+/** Falling-rain streaks over the whole map while rainfall is heavy (>= 50% of the slope-failure limit) —
+ * more visible the closer it gets to the limit. */
+export function MapRainFx({ hazard }: { hazard: HazardMode }) {
+  const rain = useHazardTiles(hazard).data?.header.rain;
+  if (!rain || rain.ratio < 0.5) return null;
+  return (
+    <>
+      <div className="map-rain-fx" style={{ opacity: Math.min(0.85, 0.25 + (rain.ratio - 0.5) * 1.2) }} aria-hidden />
+      <div className={`map-rain-badge${rain.ratio >= 1 ? ' over' : ''}`} role="status">
+        Heavy rain · {rain.mm72} / {rain.limitMm} mm ({Math.round(rain.ratio * 100)}%){rain.ratio >= 1 ? ' — limit crossed' : ''}
+      </div>
+    </>
+  );
+}
 
 const midpoint = (path: readonly (readonly number[])[]): LatLng | null => {
   if (!path || path.length === 0) return null;
@@ -44,11 +61,47 @@ export function MapLiveEffects({ hazard, scenario, mt }: { hazard: HazardMode; s
     if (pos && !slides.current.has(key)) slides.current.set(key, { pos, message: String(e.data?.message ?? '') });
   }
 
+  const incidents = useSimIncidents(hazard);
+  const rain = useHazardTiles(hazard).data?.header.rain;
   const tremors = feed.filter((e) => e.kind === 'tremor').slice(-4);
+  const aftershocks = feed.filter((e) => e.kind === 'aftershock').slice(-2);
   const epicentre: LatLng = (scenario.footprint?.zones?.[0]?.center as LatLng | undefined) ?? scenario.center;
+
+  const damagedInfra = scenario.infraPoints.filter((p) => p.status !== 'open');
 
   return (
     <>
+      {/* Heavy rain: a blue rain cell over the area, labelled with the reading against the limit. */}
+      {rain && rain.ratio >= 0.5 && (
+        <Circle center={scenario.center as any} radius={16000} interactive={false}
+          pathOptions={{ color: RAIN_BLUE, fillColor: RAIN_BLUE, weight: 1.5, dashArray: '6 6', className: 'map-rain-cell' }} />
+      )}
+
+      {/* Everything that has gone wrong blinks: incidents, cut-off villages, damaged ports/airstrips. */}
+      {incidents.map((inc) => {
+        const c = inc.severity === 'critical' ? mt.danger : inc.severity === 'high' ? mt.warning : mt.info;
+        return <CircleMarker key={`blink-inc-${inc.id}`} center={inc.location.pos as any} radius={22} interactive={false}
+          pathOptions={{ color: c, fillColor: c, weight: 2, className: inc.severity === 'critical' ? 'map-blink-fast' : 'map-blink' }} />;
+      })}
+      {scenario.cutoffVillages.map((v) => (
+        <CircleMarker key={`blink-cut-${v.id}`} center={v.pos as any} radius={15} interactive={false}
+          pathOptions={{ color: mt.warning, fillColor: mt.warning, weight: 2, className: 'map-blink' }} />
+      ))}
+      {damagedInfra.map((p) => (
+        <CircleMarker key={`blink-infra-${p.id}`} center={p.pos as any} radius={14} interactive={false}
+          pathOptions={{ color: p.status === 'blocked' ? mt.danger : mt.warning, fillColor: p.status === 'blocked' ? mt.danger : mt.warning, weight: 2, className: 'map-blink' }} />
+      ))}
+
+      {/* Earthquake: the epicentre beacon blinks; each aftershock sends a bigger ripple. */}
+      {hazard === 'seismic' && (
+        <CircleMarker center={epicentre as any} radius={18} interactive={false}
+          pathOptions={{ color: mt.danger, fillColor: mt.danger, weight: 2, className: 'map-blink-fast' }} />
+      )}
+      {aftershocks.map((e) => (
+        <CircleMarker key={`after-${e.tick}`} center={epicentre as any} radius={30 + Number(e.data?.magnitude ?? 3) * 8} interactive={false}
+          pathOptions={{ color: mt.danger, weight: 3, fillOpacity: 0.08, className: 'map-ripple' }} />
+      ))}
+
       {scenario.roads.filter((r) => r.status === 'blocked').map((r) => (
         <Polyline key={`glow-${r.id}`} positions={r.path as any} interactive={false} pathOptions={{ color: mt.danger, weight: 12, opacity: 0.22, className: 'road-glow' }} />
       ))}

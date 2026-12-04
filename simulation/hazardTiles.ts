@@ -3,6 +3,7 @@ import type { HazardMode } from '@shared';
 import type { TileStatus, CoreTile } from './coreTiles.js';
 import { logisticProgress, cycloneWindSpeedKmh } from './realism.js';
 import { aftershockOutlook, quakeRainSlopeRisk, pct } from './compoundRisk.js';
+import { rainThreshold } from './rainfallThreshold.js';
 
 const TICKS_PER_HOUR = 400 / 72;
 const ticksToHours = (ticks: number) => ticks / TICKS_PER_HOUR;
@@ -25,6 +26,8 @@ export interface HazardHeaderTile {
   /** Set only when a real drill-down exists for this header (currently flood's river gauges, by
    * basin) — the client only renders the header as clickable when this is present. */
   drillDownKind?: string;
+  /** Landslide/seismic: 72h rainfall against the slope-failure limit, for the map's rain overlay. */
+  rain?: { mm72: number; limitMm: number; ratio: number };
 }
 
 function hashStr(s: string): number {
@@ -524,7 +527,9 @@ export function deriveHazardHeaderTile(state: SimulationState): HazardHeaderTile
   const fn: Record<HazardMode, (s: SimulationState) => HazardHeaderTile> = {
     flood: floodHeaderTile, cyclone: cycloneHeaderTile, landslide: landslideHeaderTile, seismic: seismicHeaderTile,
   };
-  return fn[state.hazard](state);
+  const tile = fn[state.hazard](state);
+  const rain = rainThreshold(state);
+  return rain ? { ...tile, rain: { mm72: rain.rain72hMm, limitMm: rain.levelMm, ratio: rain.ratio } } : tile;
 }
 
 /** The 3-6 hazard-specific tiles, phase-aware for cyclone (pre/post landfall) and landslide
