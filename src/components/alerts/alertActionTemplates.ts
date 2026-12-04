@@ -51,10 +51,19 @@ export const ALERT_ACTION_TEMPLATES: Record<string, AlertActionTemplate[]> = {
     { text: 'Pre-position medical teams and keep hospital surge beds free for the next 24h.', ownerAgency: 'Health Department', etaHours: 3 },
   ],
   quake_rain_slope: [
-    { text: 'Pre-position BRO clearance crews and machinery at hill roads below the shaken slopes.', ownerAgency: 'PWD / BRO', etaHours: 4 },
-    { text: 'Move people living below cracked slopes and near river bends to safer ground before the rain peaks.', ownerAgency: 'District Administration', etaHours: 3 },
-    { text: 'Watch rivers downstream of slide-prone gorges for damming; request upstream gauge updates.', ownerAgency: 'Flood Control Room', etaHours: 2 },
-    { text: 'Suspend search work on steep slopes during heavy rain; use the rainfall forecast to schedule windows.', ownerAgency: 'NDRF / USAR Lead', etaHours: 1 },
+    { text: 'Close the hill road below the shaken slopes.', ownerAgency: 'PWD / BRO', etaHours: 1 },
+    { text: 'Move people below the slope to safe ground.', ownerAgency: 'District Administration', etaHours: 3 },
+    { text: 'Send the clearance crew once the rain stops.', ownerAgency: 'PWD / BRO', etaHours: 6 },
+  ],
+  rain_threshold: [
+    { text: 'Close the hill road.', ownerAgency: 'PWD / BRO', etaHours: 1 },
+    { text: 'Move people below the slope to safe ground.', ownerAgency: 'District Administration', etaHours: 3 },
+    { text: 'Send the clearance crew once the rain stops.', ownerAgency: 'PWD / BRO', etaHours: 6 },
+  ],
+  felt_tremor: [
+    { text: 'Tell everyone: drop, cover, hold on.', ownerAgency: 'District EOC', etaHours: 0.5 },
+    { text: 'Keep people out of cracked buildings.', ownerAgency: 'Structural Assessment Team', etaHours: 1 },
+    { text: 'Keep relief camps and tents on open ground.', ownerAgency: 'District Administration', etaHours: 1 },
   ],
   request_overdue: [
     { text: 'Action this request immediately or reassign it to an agency with spare capacity.', ownerAgency: 'Incident Command', etaHours: 1 },

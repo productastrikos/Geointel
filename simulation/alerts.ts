@@ -4,6 +4,8 @@ import type {
 import { deriveKpis } from './kpiDerive.js';
 import { computeKpiStatus } from './kpiStatus.js';
 import { aftershockOutlook, quakeRainSlopeRisk, pct } from './compoundRisk.js';
+import { rainThreshold, RAIN_SIMPLE_STEPS } from './rainfallThreshold.js';
+import { FELT_TREMOR_MAGNITUDE, TREMOR_SIMPLE_STEPS } from './tremors.js';
 import type { SimulationState, LiveTask } from './types.js';
 
 const HAZARD_CODE: Record<HazardMode, string> = { cyclone: 'CYC', flood: 'FLD', landslide: 'LND', seismic: 'SEI' };
@@ -190,9 +192,38 @@ function quakeRainSlopeRule(state: SimulationState): AlertCondition[] {
     dedupeKey: 'quake_rain_slope', rule: 'quake_rain_slope', severity, module: 'situational_awareness',
     title: 'Landslide risk: rain falling on quake-weakened slopes',
     summary: `72h rainfall ${risk.rain72hMm}mm ${levelWord} the quake-lowered alert level of ${risk.effectiveAlertMm}mm `
-      + `(normally ${risk.normalAlertMm}mm; ${risk.reductionPct}% lower while slopes are shaken).${where}`,
+      + `(normally ${risk.normalAlertMm}mm; ${risk.reductionPct}% lower while slopes are shaken).${where}`
+      + (risk.level === 'high' || risk.level === 'critical' ? ` What to do: ${RAIN_SIMPLE_STEPS}` : ''),
     kpiKeys: [], entityRefs: [],
   }];
+}
+
+/** Landslide: 72h rainfall closing in on, then past, the slope-failure limit. The seismic equivalent is
+ * `quakeRainSlopeRule` above (same limit, lowered by the quake), so this one stays landslide-only. */
+function rainfallThresholdRule(state: SimulationState): AlertCondition[] {
+  if (state.hazard !== 'landslide') return [];
+  const t = rainThreshold(state);
+  if (!t || t.ratio < 0.8) return [];
+  const crossed = t.ratio >= 1;
+  return [{
+    dedupeKey: 'rain_threshold', rule: 'rain_threshold', severity: crossed ? 'critical' : 'medium', module: 'situational_awareness',
+    title: crossed ? 'Rainfall limit crossed — slopes may fail' : 'Rainfall nearing the slope-failure limit',
+    summary: `72h rainfall is ${t.rain72hMm} mm against a ${t.levelMm} mm limit (${Math.round(t.ratio * 100)}%). `
+      + (crossed ? `What to do: ${RAIN_SIMPLE_STEPS}` : 'What to do: get the clearance crew and road-closure signs ready.'),
+    kpiKeys: [], entityRefs: [],
+  }];
+}
+
+/** Seismic: a tremor strong enough to be felt widely. Raised for a short while after it happens. */
+function feltTremorRule(state: SimulationState): AlertCondition[] {
+  return (state.tremors ?? [])
+    .filter((m) => m.magnitude >= FELT_TREMOR_MAGNITUDE && state.tick - m.tick <= 60)
+    .map((m) => ({
+      dedupeKey: `tremor:${m.tick}`, rule: 'felt_tremor', severity: 'medium' as AlertSeverityValue,
+      module: 'situational_awareness' as const, title: `M${m.magnitude.toFixed(1)} tremor felt`,
+      summary: `An M${m.magnitude.toFixed(1)} tremor was felt. What to do: ${TREMOR_SIMPLE_STEPS}`,
+      kpiKeys: [], entityRefs: [],
+    }));
 }
 
 /** A real inter-agency request (`simulation/rules.ts`'s `advanceRequests`) still open past its own SLA,
@@ -227,7 +258,7 @@ function requestOverdueRule(state: SimulationState): AlertCondition[] {
 
 const ALERT_RULES: AlertRule[] = [
   kpiCriticalRule, riverAboveDangerRule, sensorOfflineRule, roadBlockedRule, shelterOvercrowdedRule,
-  stockLowRule, teamOverdutyRule, convoyDelayedRule, aftershockRule, aftershockOutlookRule, quakeRainSlopeRule, requestOverdueRule,
+  stockLowRule, teamOverdutyRule, convoyDelayedRule, aftershockRule, aftershockOutlookRule, quakeRainSlopeRule, rainfallThresholdRule, feltTremorRule, requestOverdueRule,
 ];
 
 /**

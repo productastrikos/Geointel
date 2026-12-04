@@ -7,6 +7,8 @@ import { advanceAssistanceRequests } from './assistance.js';
 import { advanceAutoAssistance } from './autoAssistance.js';
 import { advanceRoutineMissions } from './routineMissions.js';
 import { advanceAmbientEvents } from './ambientEvents.js';
+import { advanceTremors } from './tremors.js';
+import { advanceRainfallThreshold } from './rainfallThreshold.js';
 import {
   chase, gaussianBump, logisticProgress, nearestDistrictFactor, omoriRate, sampleGutenbergRichter,
   cycloneWindSpeedKmh, WAVE_INTERVAL_TICKS, WAVE_JITTER_TICKS, scenarioPhase,
@@ -1055,6 +1057,8 @@ export function advanceTick(state: SimulationState, rng: Rng = createRng(`${stat
   advanceAssistanceRequests(state, rng, recordEvent);
   advanceAutoAssistance(state, recordEvent);
   advanceRoutineMissions(state, recordEvent);
+  advanceTremors(state, recordEvent);
+  advanceRainfallThreshold(state, recordEvent);
   advanceAmbientEvents(state, recordEvent);
   // Runs last of all state mutations that can flip a road/village cutoff status this tick (e.g. a
   // completed "clear road" mission in advanceAssistanceRequests) so the list is never one tick stale.

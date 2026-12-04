@@ -399,6 +399,13 @@ function haversineKmLocal(a: readonly [number, number], b: readonly [number, num
 // SEISMIC
 // =================================================================================================
 
+/** "12 logged (max M3.9)" from the real tremor log (simulation/tremors.ts). */
+function tremorSummary(state: SimulationState): string {
+  const t = state.tremors ?? [];
+  if (t.length === 0) return 'None yet';
+  return `${t.length} logged (max M${Math.max(...t.map((m) => m.magnitude)).toFixed(1)})`;
+}
+
 function seismicHeaderTile(state: SimulationState): HazardHeaderTile {
   const shock = state.mainShock ?? { magnitude: 0, depthKm: 0, epicenter: state.districts[0]?.center ?? [0, 0] };
   const strongAftershocks = state.aftershocks.filter((a) => a.magnitude >= 5);
@@ -411,9 +418,10 @@ function seismicHeaderTile(state: SimulationState): HazardHeaderTile {
     reason: `M${shock.magnitude.toFixed(1)} main shock, ${state.aftershocks.length} aftershock${state.aftershocks.length === 1 ? '' : 's'} recorded.`,
     fields: [
       { label: 'Magnitude', value: `M${shock.magnitude.toFixed(1)}` },
+      { label: 'Aftershocks', value: `${state.aftershocks.length} (max M${maxAftershock.toFixed(1)})` },
+      { label: 'Tremors', value: tremorSummary(state) },
       { label: 'Depth', value: `${shock.depthKm} km` },
       { label: 'Epicentre', value: `${shock.epicenter[0].toFixed(2)}, ${shock.epicenter[1].toFixed(2)}` },
-      { label: 'Aftershocks', value: `${state.aftershocks.length} (max M${maxAftershock.toFixed(1)})` },
       { label: 'Secondary hazards', value: secondaryHazards.length > 0 ? secondaryHazards.join(', ') : 'None reported' },
     ],
   };

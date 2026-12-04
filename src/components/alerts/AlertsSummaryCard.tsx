@@ -20,6 +20,7 @@ const RULE_GROUP_LABEL: Record<string, string> = {
   infra_damaged: 'Infrastructure damaged', convoy_delayed: 'Convoys delayed', team_overduty: 'Teams over duty hours',
   shelter_overcrowded: 'Shelters over capacity', request_overdue: 'Requests overdue', aftershock: 'Aftershocks',
   kpi_critical: 'KPIs at critical level', aftershock_outlook: 'Aftershock outlook', quake_rain_slope: 'Landslide risk (quake + rain)',
+  rain_threshold: 'Rainfall limit', felt_tremor: 'Felt tremors',
 };
 
 interface AlertRow {

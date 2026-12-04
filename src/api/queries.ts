@@ -49,6 +49,10 @@ export function useScenario(): ScenarioData {
   return data;
 }
 
+/** The simulation tick drives these views' refresh (useTickSync in hooks/useLiveUpdates.ts); this slow poll is
+ * only a backstop for changes that don't advance the tick (e.g. while paused). */
+const SYNC_BACKSTOP_MS = 15_000;
+
 const ALL_HAZARDS: HazardMode[] = ['cyclone', 'flood', 'landslide', 'seismic'];
 
 /**
@@ -175,7 +179,7 @@ export function useCoreTiles(hazard: HazardMode) {
     queryKey: ['coreTiles', hazard],
     queryFn: () => apiJson<CoreTile[]>(`/kpis/core-tiles?scenarioHazard=${hazard}`),
     enabled: !staticState,
-    refetchInterval: staticState ? false : 3000,
+    refetchInterval: staticState ? false : SYNC_BACKSTOP_MS,
   });
   const localResult = useMemo(() => (staticState ? deriveCoreTiles(staticState) : null), [staticState]);
   if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
@@ -190,7 +194,7 @@ export function useHazardTiles(hazard: HazardMode) {
     queryKey: ['hazardTiles', hazard],
     queryFn: () => apiJson<{ header: HazardHeaderTile; tiles: CoreTile[] }>(`/kpis/hazard-tiles?scenarioHazard=${hazard}`),
     enabled: !staticState,
-    refetchInterval: staticState ? false : 3000,
+    refetchInterval: staticState ? false : SYNC_BACKSTOP_MS,
   });
   const localResult = useMemo(
     () => (staticState ? { header: deriveHazardHeaderTile(staticState), tiles: deriveHazardTiles(staticState) } : null),
@@ -209,7 +213,7 @@ export function useTileDrillDown(hazard: HazardMode, kind: string | undefined) {
     queryKey: ['tileDrillDown', hazard, kind],
     queryFn: () => apiJson<DrillDownContent>(`/kpis/tile-drilldown/${kind}?scenarioHazard=${hazard}`),
     enabled: !!kind && !staticState,
-    refetchInterval: staticState ? false : 3000,
+    refetchInterval: staticState ? false : SYNC_BACKSTOP_MS,
   });
   const localResult = useMemo(() => (staticState && kind ? deriveDrillDown(staticState, kind) : null), [staticState, kind]);
   if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };
@@ -225,7 +229,7 @@ export function useAreaBrief(hazard: HazardMode, entityType: AreaBriefEntityType
     queryKey: ['areaBrief', hazard, entityType, entityId],
     queryFn: () => apiJson<AreaBrief>(`/area-brief/${entityType}/${entityId}?scenarioHazard=${hazard}`),
     enabled: !!entityType && !!entityId && !staticState,
-    refetchInterval: staticState ? false : 5000,
+    refetchInterval: staticState ? false : SYNC_BACKSTOP_MS,
   });
   const localResult = useMemo(
     () => (staticState && entityType && entityId ? buildAreaBrief(staticState, entityType, entityId) : null),
@@ -242,7 +246,7 @@ export function useResponseCycleCounts(hazard: HazardMode) {
     queryKey: ['responseCycle', hazard],
     queryFn: () => apiJson<ResponseCycleCounts>(`/area-brief/response-cycle?scenarioHazard=${hazard}`),
     enabled: !staticState,
-    refetchInterval: staticState ? false : 5000,
+    refetchInterval: staticState ? false : SYNC_BACKSTOP_MS,
   });
   const localResult = useMemo(() => (staticState ? responseCycleCounts(staticState) : null), [staticState]);
   if (staticState) return { ...query, data: localResult ?? undefined, isLoading: false };

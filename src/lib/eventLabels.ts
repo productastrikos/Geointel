@@ -33,6 +33,7 @@ const EVENT_META: Record<string, EventMeta> = {
   clearance_underway: { label: 'Road clearance underway', category: 'access' },
   evacuation_underway: { label: 'Evacuation underway', category: 'response' },
   aftershock: { label: 'Aftershock recorded', category: 'impact' },
+  'rainfall.threshold_crossed': { label: 'Rainfall limit crossed', category: 'impact' },
   recede: { label: 'Waters receding', category: 'update' },
 };
 
@@ -50,6 +51,7 @@ const AMBIENT_CATEGORY: Record<string, EventCategory> = {
 };
 
 export function eventCategory(e: ReplayEvent): EventCategory {
+  if (e.kind === 'tremor') return 'impact';
   return EVENT_META[e.kind]?.category ?? AMBIENT_CATEGORY[e.kind] ?? 'update';
 }
 
@@ -68,10 +70,17 @@ export function isAmbientEvent(e: ReplayEvent): boolean {
 
 /** Everything the "What is happening" feed shows: key milestones plus the ambient stream. */
 export function isFeedEvent(e: ReplayEvent): boolean {
-  return isTimelineEvent(e) || isAmbientEvent(e);
+  return isTimelineEvent(e) || isAmbientEvent(e) || isTremorEvent(e);
 }
 
-/** Feed wording: an ambient event's own sentence, otherwise the milestone's fixed label. */
+/** Small earthquake tremors (`simulation/tremors.ts`) — in the live feed, kept off the incident strip. */
+export function isTremorEvent(e: ReplayEvent): boolean {
+  return e.kind === 'tremor';
+}
+
+/** Feed wording: the event's own sentence when it carries one (ambient observations, tremors, the
+ * rainfall-limit event with its "what to do"), otherwise the milestone's fixed label. */
 export function feedLabel(e: ReplayEvent): string {
-  return isAmbientEvent(e) ? (e.data.message as string) : eventLabel(e);
+  const msg = e.data?.message;
+  return (isAmbientEvent(e) || isTremorEvent(e) || e.kind === 'rainfall.threshold_crossed') && typeof msg === 'string' ? msg : eventLabel(e);
 }

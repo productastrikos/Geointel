@@ -105,7 +105,13 @@ function hazardCandidates(state: SimulationState, rng: Rng): Candidate[] {
       ];
     case 'seismic':
       return [
-        () => ({ kind: 'ambient.microtremor', entityType: 'Scenario', message: `Seismograph network logged a minor tremor, M${(2.1 + rng() * 1.3).toFixed(1)}, below the felt threshold` }),
+        // Reads the real tremor log (simulation/tremors.ts) rather than inventing a magnitude.
+        () => {
+          const recent = (state.tremors ?? []).filter((m) => state.tick - m.tick <= 150);
+          if (recent.length === 0) return undefined;
+          const top = Math.max(...recent.map((m) => m.magnitude));
+          return { kind: 'ambient.microtremor', entityType: 'Scenario', message: `Seismograph network: ${recent.length} tremor${recent.length === 1 ? '' : 's'} logged recently, strongest M${top.toFixed(1)}` };
+        },
         () => state.structuresAssessed && { kind: 'ambient.structure_survey', entityType: 'Scenario', message: `Rapid structural survey: ${n(state.structuresAssessed.assessed)} of ${n(state.structuresAssessed.total)} buildings assessed` },
       ];
   }

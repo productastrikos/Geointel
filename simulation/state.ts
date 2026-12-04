@@ -186,7 +186,7 @@ export function createInitialState(hazard: HazardMode, baseline: ScenarioBaselin
     districts: baseline.districts.map((d) => ({ ...d })),
     districtsTotal: baseline.districts.length,
     kpiThresholds: baseline.kpiThresholds ?? {},
-    structuresAssessed, aftershocks: [], riverLevel, inundatedAreaKm2, hospitalBeds, fuelStockHoursLeft,
+    structuresAssessed, aftershocks: [], tremors: hazard === 'seismic' ? [] : undefined, riverLevel, inundatedAreaKm2, hospitalBeds, fuelStockHoursLeft,
     ports, fishingBoats, rainfall, landslideAlerts, mainShock,
     events: [],
   };

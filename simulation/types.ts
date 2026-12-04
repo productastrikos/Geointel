@@ -352,6 +352,12 @@ export interface SimulationState {
   // Hazard-specific extras (undefined/empty when not applicable to `hazard`)
   structuresAssessed?: { total: number; assessed: number };
   aftershocks: Aftershock[];
+  /** Seismic only: the small, frequent tremors between aftershocks (simulation/tremors.ts). Separate from
+   * `aftershocks` so they never move the aftershock KPIs. */
+  tremors?: Aftershock[];
+  /** Landslide/seismic: true from the moment 72h rainfall crosses the slope-failure limit until it falls
+   * back under 90% of it (simulation/rainfallThreshold.ts), so the event fires once per crossing. */
+  rainThresholdCrossed?: boolean;
   riverLevel?: { current: number; dangerMark: number; laggedRain: number; surge: number };
   inundatedAreaKm2?: number;
   hospitalBeds?: { total: number; occupied: number };

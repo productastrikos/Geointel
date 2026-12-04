@@ -52,6 +52,10 @@ export function useLiveUpdates(hazard: HazardMode) {
     });
   }, [hazard, scenarioSeed, seedFromScenario]);
 
+  // One clock for everything: whenever the simulation tick moves, refresh the REST-derived views from it
+  // (see `useTickSync`), instead of each view polling on its own timer and drifting from the others.
+  useTickSync(hazard, !!user);
+
   useEffect(() => {
     if (!user) return;
     let socket: WebSocket | null = null;
@@ -105,6 +109,48 @@ export function useLiveUpdates(hazard: HazardMode) {
   }, [hazard, user, qc, applyPayload, setConnected, applyAlertUpdate, applyAssistanceUpdate, resetHazardState]);
 
   return connected;
+}
+
+/** Views computed from the simulation state on the server (tiles, brief, KPI cards, tables…). They are
+ * refreshed together, right after the tick that changed the state, so card, tile, table and drawer all
+ * show the same tick. Only queries that are currently on screen are refetched. */
+const TICK_SYNC_FAST_KEYS = new Set(['coreTiles', 'hazardTiles', 'tileDrillDown', 'areaBrief', 'responseCycle', 'moduleKpis', 'operationalInsights', 'kpi']);
+/** Heavier payloads (the whole scenario, advisory lists, the replay log) — same tick signal, slower cadence. */
+const TICK_SYNC_SLOW_KEYS = new Set(['scenario', 'advisories', 'afterAction']);
+const TICK_SYNC_FAST_MS = 1000;
+const TICK_SYNC_SLOW_MS = 4000;
+
+function useTickSync(hazard: HazardMode, enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    let lastSeenTick = useSimulationStore.getState().byHazard[hazard]?.tick;
+    const tiers = [
+      { keys: TICK_SYNC_FAST_KEYS, gap: TICK_SYNC_FAST_MS, last: 0, timer: null as ReturnType<typeof setTimeout> | null },
+      { keys: TICK_SYNC_SLOW_KEYS, gap: TICK_SYNC_SLOW_MS, last: 0, timer: null as ReturnType<typeof setTimeout> | null },
+    ];
+    const refresh = (tier: (typeof tiers)[number]) => {
+      tier.timer = null;
+      tier.last = Date.now();
+      qc.invalidateQueries({
+        refetchType: 'active',
+        predicate: (q) => Array.isArray(q.queryKey) && typeof q.queryKey[0] === 'string' && tier.keys.has(q.queryKey[0]) && q.queryKey.includes(hazard),
+      });
+    };
+    const unsubscribe = useSimulationStore.subscribe((s) => {
+      const tick = s.byHazard[hazard]?.tick;
+      if (tick === lastSeenTick) return;
+      lastSeenTick = tick;
+      for (const tier of tiers) {
+        if (tier.timer) continue;
+        tier.timer = setTimeout(() => refresh(tier), Math.max(0, tier.gap - (Date.now() - tier.last)));
+      }
+    });
+    return () => {
+      unsubscribe();
+      for (const tier of tiers) if (tier.timer) clearTimeout(tier.timer);
+    };
+  }, [hazard, enabled, qc]);
 }
 
 function handleEvent(
