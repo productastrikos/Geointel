@@ -13,8 +13,7 @@ type Mt = { danger: string; warning: string; accent: string; info: string };
 
 const RAIN_BLUE = '#3b82f6';
 
-/** Event badges stacked at the top of the map (the rain badge's own style, one per active event), plus the
- * falling-rain streaks over the map while rainfall is heavy (>= 50% of the slope-failure limit). Landslide's
+/** Event badges stacked at the top of the map (the rain badge's own style, one per active event). Landslide's
  * hazard badge IS its rainfall reading, so it doesn't get a second "heavy rain" badge. All values come from
  * the live hazard header tile — the same source as the status bar and the rest of the page. */
 export function MapRainFx({ hazard }: { hazard: HazardMode }) {
@@ -25,7 +24,6 @@ export function MapRainFx({ hazard }: { hazard: HazardMode }) {
   if (!badge && !heavyRain) return null;
   return (
     <>
-      {heavyRain && <div className="map-rain-fx" style={{ opacity: Math.min(0.85, 0.25 + (rain!.ratio - 0.5) * 1.2) }} aria-hidden />}
       <div className="map-badges" role="status">
         {badge && <div className={`map-rain-badge tone-${badge.tone}${badge.blink ? ' over' : ''}`}>{badge.text}</div>}
         {heavyRain && hazard !== 'landslide' && (

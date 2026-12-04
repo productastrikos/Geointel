@@ -2448,11 +2448,7 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .map-rain-cell { animation:map-rain-cell 3s ease-in-out infinite; }
 .map-rain-label { background:rgba(37,99,235,.9); color:#fff; border:0; font-weight:700; font-size:11px; box-shadow:none; }
 .map-rain-label::before { display:none; }
-@keyframes map-rain-fall { to { background-position:-40px 160px; } }
-.map-rain-fx { position:absolute; inset:0; z-index:1000; pointer-events:none;
-  background-image:repeating-linear-gradient(105deg, rgba(147,197,253,0) 0 7px, rgba(147,197,253,.55) 7px 8px, rgba(147,197,253,0) 8px 26px);
-  background-size:160px 160px; animation:map-rain-fall .55s linear infinite; mix-blend-mode:normal; }
-@media (prefers-reduced-motion: reduce) { .map-blink,.map-blink-fast,.map-rain-cell,.map-rain-fx { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .map-blink,.map-blink-fast,.map-rain-cell { animation:none; } }
 .map-badges { position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:1150; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:6px; }
 .map-rain-badge { padding:6px 14px; border-radius:999px;
   background:#2563eb; color:#fff; font-size:12px; font-weight:700; box-shadow:var(--app-shadow-md); white-space:nowrap; }
