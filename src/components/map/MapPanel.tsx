@@ -54,7 +54,8 @@ const MAP_MAX_ZOOM = 19;
 
 export type MapBasemap = 'satellite' | 'terrain' | 'streets';
 const BASEMAP_LABEL: Record<MapBasemap, string> = { satellite: 'Satellite', terrain: 'Terrain', streets: 'Streets' };
-const BASEMAP_STORAGE_KEY = 'astrikos-map-basemap';
+// v2: an earlier build saved "streets" for everyone; a new key lets the Satellite default apply once, then remembers each choice again.
+const BASEMAP_STORAGE_KEY = 'astrikos-map-basemap-v2';
 
 function isMapBasemap(v: string | null): v is MapBasemap {
   return v === 'satellite' || v === 'terrain' || v === 'streets';

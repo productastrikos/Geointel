@@ -2485,3 +2485,12 @@ body[data-theme='dark']  .leaflet-tile-pane { filter:brightness(1.05) contrast(1
 .mscrub-ticks .on { color:var(--app-text); font-weight:700; }
 @media (max-width:900px) { .mscrub-bar { width:calc(100% - 24px); bottom:150px; } }
 @media (prefers-reduced-motion: reduce) { .evac-line, .mi-critical::after { animation:none; } }
+
+/* ── Place names: bold, haloed, readable on any basemap ─────────────────────────────────────── */
+.place-icon { background:transparent; border:0; }
+.place-label { position:absolute; white-space:nowrap; pointer-events:none; font-family:'Lexend Deca',sans-serif; font-weight:700; color:#111827;
+  text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 5px #fff,0 0 8px #fff; }
+.map-sat .place-label, :root[data-theme="dark"] .place-label { color:#fff; text-shadow:0 0 2px #000,0 0 3px #000,0 0 5px #000,0 0 8px #000; }
+.place-district { font-size:14px; letter-spacing:.1em; text-transform:uppercase; transform:translate(-50%,-50%); opacity:.92; }
+.place-town { font-size:13px; transform:translate(-50%,8px); }
+.place-village { font-size:11.5px; font-weight:600; transform:translate(-50%,7px); }

@@ -27,7 +27,7 @@ import { WhatIsHappeningPanel } from '../../components/map/WhatIsHappeningPanel'
 import { locateEvent } from '../../lib/eventLocation';
 import { useStore } from '../../store/uiStore';
 import { MapLiveHud, MapLiveEffects, MapRainFx } from '../../components/map/MapLiveLayers';
-import { EvacuationRoutes, NdrfMovementLines, PopulationHeat, MapTimeline, TICKS_PER_DAY } from '../../components/map/MapExtras';
+import { EvacuationRoutes, NdrfMovementLines, PopulationHeat, PlaceLabels, MapTimeline, TICKS_PER_DAY } from '../../components/map/MapExtras';
 import { mapIcon } from '../../components/map/mapIcons';
 import { useSimKpis, useSimIncidents, useSimAssistanceRequests, useSimMovers, useSimAt, useSimTick, useSimAlerts } from '../../store/simulationStore';
 import { useMapTokens, statusColor } from '../../components/map/useMapTokens';
@@ -631,7 +631,7 @@ export default function SituationalAwareness() {
   const DEFAULT_LAYERS = {
     footprint: true, incidents: true, villages: true,
     sensors: false, shelters: true, roads: true, infra: false, cctv: false, ndrf: true, satellite: true,
-    population: false, evac: true,
+    population: false, evac: true, places: true,
   };
 
   const PRESET_LAYERS: Record<string, Partial<typeof DEFAULT_LAYERS>> = {
@@ -740,6 +740,7 @@ export default function SituationalAwareness() {
         <LayerToggle checked={layers.shelters} onChange={(v) => setLayers((l) => ({ ...l, shelters: v }))} label={`Hospitals & shelters (${shelterCount})`} />
         <LayerToggle checked={layers.sensors} onChange={(v) => setLayers((l) => ({ ...l, sensors: v }))} label={SENSOR_LABEL[hazardMode]} />
         <LayerToggle checked={layers.roads} onChange={(v) => setLayers((l) => ({ ...l, roads: v }))} label={ROADS_LABEL[hazardMode]} />
+        <LayerToggle checked={layers.places} onChange={(v) => setLayers((l) => ({ ...l, places: v }))} label="Place names" />
         <LayerToggle checked={layers.evac} onChange={(v) => setLayers((l) => ({ ...l, evac: v }))} label="Evacuation routes" />
         <LayerToggle checked={layers.population} onChange={(v) => setLayers((l) => ({ ...l, population: v }))} label="Population impact" />
         <LayerToggle checked={layers.cctv} onChange={(v) => setLayers((l) => ({ ...l, cctv: v }))} label={`CCTV (${cctvCount})`} />
@@ -1088,6 +1089,7 @@ export default function SituationalAwareness() {
             </Polyline>
           ))}
 
+          {layers.places && <PlaceLabels scenario={scenario} />}
           {layers.population && <PopulationHeat scenario={scenario} />}
           {layers.evac && <EvacuationRoutes scenario={scenario} />}
           {layers.ndrf && <NdrfMovementLines hazard={hazardMode} scenario={scenario} />}

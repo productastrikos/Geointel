@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react';
-import { Marker, Polyline, Tooltip } from 'react-leaflet';
+import { useEffect, useMemo, useState } from 'react';
+import { Marker, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
 import { Pause, Play } from 'lucide-react';
 import type { HazardMode, LatLng, ScenarioData } from '@shared';
 import { useSimIncidents, useSimNdrfPositions } from '../../store/simulationStore';
@@ -168,5 +169,41 @@ export function MapTimeline({ tick, index, onIndex, playing, onPlaying }: {
         </div>
       </div>
     </div>
+  );
+}
+
+// ── Place names ──────────────────────────────────────────────────────────────────────────────────
+
+const labelIcons = new Map<string, L.DivIcon>();
+function placeIcon(name: string, cls: 'district' | 'town' | 'village'): L.DivIcon {
+  const key = `${cls}:${name}`;
+  let icon = labelIcons.get(key);
+  if (!icon) {
+    icon = L.divIcon({ className: 'place-icon', html: `<div class="place-label place-${cls}">${name.replace(/[<>&]/g, '')}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] });
+    labelIcons.set(key, icon);
+  }
+  return icon;
+}
+
+/** Bold, high-contrast names for districts, towns and (once zoomed in) villages — drawn from the
+ * scenario's own data, with a halo so they read on satellite, terrain and street maps alike. */
+export function PlaceLabels({ scenario }: { scenario: ScenarioData }) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const towns = scenario.settlements.filter((s) => s.kind === 'town');
+  const villages = scenario.settlements.filter((s) => s.kind === 'village');
+  return (
+    <>
+      {(scenario.districts ?? []).map((d) => (
+        <Marker key={`pl-d-${d.name}`} position={d.center as any} icon={placeIcon(d.name, 'district')} interactive={false} keyboard={false} zIndexOffset={-200} />
+      ))}
+      {towns.map((t) => (
+        <Marker key={`pl-t-${t.id}`} position={t.pos as any} icon={placeIcon(t.name, 'town')} interactive={false} keyboard={false} zIndexOffset={-100} />
+      ))}
+      {zoom >= 11 && villages.map((v) => (
+        <Marker key={`pl-v-${v.id}`} position={v.pos as any} icon={placeIcon(v.name, 'village')} interactive={false} keyboard={false} zIndexOffset={-100} />
+      ))}
+    </>
   );
 }
