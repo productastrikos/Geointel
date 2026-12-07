@@ -883,13 +883,14 @@ export default function SituationalAwareness() {
           bounds={region.bounds}
           minZoom={region.minZoom}
           fitTargets={fitTargets}
-          height={500}
+          height={660}
           titleText={scenario.region}
           defaultBasemap={BASEMAP_BY_HAZARD[hazardMode]}
           controls={layersPanel}
           overlay={(
             <>
               <MapRainFx hazard={hazardMode} />
+              <div className="map-bottom">
               <MapLiveHud
                 hazard={hazardMode} scenario={scenario} incidentCount={liveIncidents.length}
                 criticalCount={liveIncidents.filter((i) => i.severity === 'critical').length}
@@ -897,6 +898,7 @@ export default function SituationalAwareness() {
                 affected={simKpis.total_affected_population ?? 0} sheltered={simKpis.displaced_population ?? 0}
               />
               <MapTimeline tick={tick} index={scrub} onIndex={setScrub} playing={scrubPlaying} onPlaying={setScrubPlaying} />
+              </div>
               {selectedAsset && (
                 <SelectedAssetCard
                   asset={selectedAsset}

@@ -17,6 +17,31 @@ export const TICKS_PER_DAY = (400 / 72) * 24;
 const dist = (a: LatLng, b: LatLng) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 111 * Math.cos((a[0] * Math.PI) / 180));
 const SEVERITY_RANK: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
 
+/** The point `frac` (0..1) of the way along a path by length — used to park each route chip clear of the
+ * district names, which sit near the middle of their areas. */
+function pointAlong(path: LatLng[], frac: number): LatLng {
+  const seg = path.slice(1).map((p, i) => dist(path[i], p));
+  let target = seg.reduce((a, b) => a + b, 0) * Math.min(0.95, frac);
+  for (let i = 0; i < seg.length; i++) {
+    if (target <= seg[i] || i === seg.length - 1) {
+      const f = seg[i] > 0 ? Math.min(1, target / seg[i]) : 0;
+      return [path[i][0] + (path[i + 1][0] - path[i][0]) * f, path[i][1] + (path[i + 1][1] - path[i][1]) * f];
+    }
+    target -= seg[i];
+  }
+  return path[0];
+}
+
+const chipIcons = new Map<number, L.DivIcon>();
+function routeChip(n: number): L.DivIcon {
+  let icon = chipIcons.get(n);
+  if (!icon) {
+    icon = L.divIcon({ className: 'place-icon', html: `<div class="evac-chip">Route ${n}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] });
+    chipIcons.set(n, icon);
+  }
+  return icon;
+}
+
 // ── Evacuation routes ────────────────────────────────────────────────────────────────────────────
 
 interface EvacRoute { id: string; label: string; path: LatLng[] }
@@ -66,8 +91,11 @@ export function EvacuationRoutes({ scenario }: { scenario: ScenarioData }) {
     <>
       {routes.map((r) => (
         <Polyline key={r.id} positions={r.path as any} pathOptions={{ color: GREEN, weight: 6, opacity: 0.9, dashArray: '12 9', className: 'evac-line' }}>
-          <Tooltip permanent direction="center" className="evac-label">{r.label}</Tooltip>
+          <Tooltip sticky className="evac-label">{r.label}</Tooltip>
         </Polyline>
+      ))}
+      {routes.map((r, i) => (
+        <Marker key={`chip-${r.id}`} position={pointAlong(r.path, 0.25 + i * 0.08) as any} icon={routeChip(i + 1)} interactive={false} keyboard={false} />
       ))}
       {routes.map((r) => <PathFlow key={`flow-${r.id}`} path={r.path} kind="chevron" color="#bbf7d0" count={4} periodSec={11} size={18} />)}
       {routes.map((r) => (
@@ -195,7 +223,7 @@ export function PlaceLabels({ scenario }: { scenario: ScenarioData }) {
   const villages = scenario.settlements.filter((s) => s.kind === 'village');
   return (
     <>
-      {(scenario.districts ?? []).map((d) => (
+      {zoom < 12 && (scenario.districts ?? []).map((d) => (
         <Marker key={`pl-d-${d.name}`} position={d.center as any} icon={placeIcon(d.name, 'district')} interactive={false} keyboard={false} zIndexOffset={-200} />
       ))}
       {towns.map((t) => (
